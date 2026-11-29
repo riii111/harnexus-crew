@@ -274,7 +274,7 @@ test "state and environment take no option" {
 test "the command names are listed in order" {
   inspect(
     command_names().join(","),
-    content="launch,review,state,resolve,name,watch,environment,check,cloud",
+    content="launch,review,state,resolve,name,watch,environment,check,cloud,outcome",
   )
 }
 
@@ -316,6 +316,8 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
         "watch dry_run=\{a.dry_run} prs=\{a.prs.join(",")} release=\{show_option(a.release)} status=\{a.status} sender=\{a.sender} link=\{show_option(a.link)}"
       Run(Cloud(a)) =>
         "cloud link=\{show_option(a.link)} prompt_file=\{show_option(a.prompt_file)} project=\{show_option(a.project)}"
+      Run(Outcome(a)) =>
+        "outcome request=\{a.request} input=\{show_option(a.input)}"
       Run(Environment) => "environment"
       Run(Check) => "check"
     }

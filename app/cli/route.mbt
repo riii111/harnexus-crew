@@ -18,6 +18,7 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @prompt.check_templates(env)
     }
     Cloud(args) => @cloud.open_chat(args, env)
+    Outcome(args) => @session.outcome(args, env)
   }
 }
 
