@@ -26,6 +26,7 @@ pub(all) struct CloudInput {
 }
 
 pub(all) struct LaunchInput {
+  record_parent : Bool
   request : String
   model : String?
   thinking : String?
@@ -33,6 +34,19 @@ pub(all) struct LaunchInput {
 
 pub(all) struct NameInput {
   pr : String
+}
+
+pub(all) struct OutcomeInput {
+  request : String
+  operation : OutcomeOperation
+  input : String?
+}
+
+pub(all) enum OutcomeOperation {
+  Open
+  Report
+  Decide
+  Show
 }
 
 pub(all) struct ResolveInput {

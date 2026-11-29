@@ -36,6 +36,8 @@ PR monitoring requires [pr-wake](https://github.com/riii111/pr-wake) on `PATH`.
 | `harnexus-crew cloud --prompt-file request.md` | Start a Claude Cloud session in the app. |
 | `harnexus-crew watch --link <PR URL>`          | Link PR monitoring to the current chat.  |
 
+For opt-in parent/worker result handoff, see [the local outcome ledger](app/workflow/session/README.md#親への成果返却).
+
 ## T3 Code
 
 `launch`, `review`, `state` and `resolve` also work in T3 Code through its `t3` CLI.

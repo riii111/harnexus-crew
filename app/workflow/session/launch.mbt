@@ -28,6 +28,12 @@ async fn launch_in(
       )
     }
 
+    if args.record_parent && state.get("parentThreadId") is None {
+      @failure.fail(
+        "this task was already launched without a recorded parent; no new worker was started",
+      )
+    }
+
     return Json::object({
       "existing": value_of(state, "threadId"),
       "state": Json::string(session.state_path),
@@ -59,10 +65,13 @@ async fn launch_in(
   apply_model_settings(ctx, sent, WorkerModel, args.model, args.thinking)
 
   let caller = @request.read_caller_id(ctx.env)
-  session.send(caller, "create_thread", sent, [
-    ("request", data),
-    ("workspace", Json::object(target)),
-  ])
+  let records = [("request", data), ("workspace", Json::object(target))]
+
+  if args.record_parent {
+    records.push(("parentThreadId", Json::string(caller)))
+  }
+
+  session.send(caller, "create_thread", sent, records)
 }
 
 ///|
@@ -80,9 +89,17 @@ fn open_launch_session(
     directory,
     ports,
     confirmed=(thread, pending, sent, _) => {
-      "threadId": Json::string(thread),
-      "request": value_of(pending, "request"),
-      "sent": sent,
+      let state : Map[String, Json] = {
+        "threadId": Json::string(thread),
+        "request": value_of(pending, "request"),
+        "sent": sent,
+      }
+
+      if pending.get("parentThreadId") is Some(String(parent)) {
+        state["parentThreadId"] = Json::string(parent)
+      }
+
+      state
     },
     summarize=(state, _) => {
       "kind": Json::string("launch"),
