@@ -110,6 +110,7 @@ class OutcomeCommands(unittest.TestCase):
             ]
 
         seen = with_rig(fields, run)
+
         self.assertEqual([0, 1, 1, 0], [a["code"] for a in seen.result])
         self.assertIn("already launched without a recorded parent", seen.result[1]["stderr"])
         self.assertIn("outcome requires a launch with a recorded parent", seen.result[2]["stderr"])
