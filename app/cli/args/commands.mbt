@@ -60,7 +60,13 @@ fn specs_of(command : String) -> Array[OptionSpec] {
 
   match command {
     "launch" =>
-      [text("request"), text("model"), text("thinking"), flag("record-parent")]
+      [
+        text("request"),
+        text("model"),
+        text("thinking"),
+        flag("record-parent"),
+        text("autonomy-generation"),
+      ]
     "review" =>
       [
         text("request"),
@@ -105,6 +111,7 @@ fn build_command(
   match command {
     "launch" =>
       Launch({
+        autonomy_generation: options.text("autonomy-generation"),
         record_parent: options.flag("record-parent"),
         request: require_text(options, "request"),
         model: options.text("model"),

@@ -1,5 +1,6 @@
 ///|
 pub(all) struct LaunchInput {
+  autonomy_generation : String?
   record_parent : Bool
   request : String
   model : String?
