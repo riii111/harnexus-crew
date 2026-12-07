@@ -147,9 +147,9 @@ async fn review_in(
   let prompt = match args.autonomy_generation {
     Some(generation) if legacy =>
       "## autonomy-review-return\n" +
-      "レビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、固定 base・head、判定と根拠を固定した親と世代 " +
+      "レビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 " +
       return_envelope(caller, generation) +
-      " へ返す。候補ごとに固定した eventId と prompt を加えた JSON を harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
+      " へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
       (ctx.prompt)(AutonomousReviewer, fields)
     Some(generation) => {
       let parent_id = parent.unwrap()

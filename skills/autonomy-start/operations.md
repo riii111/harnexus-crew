@@ -53,7 +53,7 @@
 ## 未完了案件の再確認
 
 Worker やレビューの結果を待つ間は、この親スレッドを起こす heartbeat を使う。
-依頼ごとに request の場所、対象スレッド、最後の進展とその時刻を記録する。
+親の会話と Crew の既存の起動記録から依頼と対象スレッドを確認し、そのスレッドの直近の活動時刻を調べる。
 既存の同じ案件の heartbeat を確認して再利用し、なければ `automation_update` で作成する。
 30分ごとに元の世代の状態、Crew の pending と成果台帳、対象スレッドの状態と送達履歴を照合するように指定する。
 未完了のまま1時間進展がなければ対象スレッドを調べ、送達不明の場合は実際の送達を確認するまで再送しない。
@@ -70,10 +70,14 @@ heartbeat はアプリが開いていて Mac が起動中の場合に動くた�
 操作が `not_sent` なら、原因を解消してから同じ世代・内容・ID で再実行する。
 送達が分からない場合は `harnexus autonomy history`、アプリの履歴、Crew の pending を照合する。
 送達不明のイベントを新しい ID で送り直さない。
+旧版で `not_sent` になった操作は、元の親・世代・ID と旧 CLI、当時のテンプレート、同じ依頼を使って明示的に再試行する。
+ホストが元の入力と `not_sent` を照合し、不一致や送達不明なら拒否する。
+旧入力を再現できなければ再送せず、実際の状態と残った資料を Owner に報告して止まる。
 
 作成結果が不明なら、親で `harnexus-crew state --request REQUEST` と `harnexus autonomy history` を読み、アプリの実スレッドを確認する。
 Owner がその委任で作成されたと確認した子だけを復旧する。
 Worker の復旧は元の親、レビュアーの復旧は元の親か依頼元 Worker で `harnexus-crew resolve --request REQUEST --sent --thread-id CHILD` を実行する。
 レビュアーの復旧には元の review request を使う。旧方式の親起動レビューは親だけが復旧する。
+親自身と Worker の両方にレビュー記録がある場合は、`workerChatId` に対象の ID を指定する。
 `autonomyBound: true` は元の世代への復旧、`false` は終了済み世代の確認記録を示す。
 復旧は新規作成も turn の起動も行わない。

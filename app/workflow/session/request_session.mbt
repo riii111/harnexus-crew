@@ -92,6 +92,13 @@ async fn open_requested_session(
           }
 
           if record.get("parentThreadId") == Some(Json::string(caller)) {
+            let own = open_review_session(ctx.env, ctx.ports, request, caller)
+            if own.state is Some(_) || own.pending is Some(_) {
+              @failure.fail(
+                "both caller and worker have review sessions; set workerChatId to the intended thread",
+              )
+            }
+
             id
           } else {
             caller

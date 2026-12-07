@@ -184,6 +184,10 @@ async test "a legacy parent-owned reviewer continues only from the parent" {
           "\"threadId\":\"w1\"",
         ),
       )
+      assert_eq(
+        @jsonio.as_text(value_of(payload, "prompt")),
+        "## autonomy-review-return\nレビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 {\"threadId\":\"w1\",\"generation\":\"first\"} へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\nreviewer prompt for TR1",
+      )
       let shown = show_request_state_in(parent, review)
 
       assert_eq(@jsonio.field(shown, "head"), Json::string(HEAD_2))
@@ -223,6 +227,49 @@ async test "parent finds worker's unknown review using the original request" {
       })
 
       assert_eq(@jsonio.field(resolved, "status"), Json::string("unknown"))
+    },
+  )
+}
+
+///|
+async test "ambiguous parent and worker pending reviews require an explicit worker" {
+  with_rig(
+    "autonomy-review-ambiguous",
+    [
+      done("child"),
+      @bridge.CallAnswer::failed(Unknown, error="lost parent review"),
+      @bridge.CallAnswer::failed(Unknown, error="lost worker review"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      ignore(rig.review_child(parent))
+      let review = rig.write_review_file()
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(review_in(parent, review_args(review), rig.review_cloud()))
+        }),
+      )
+      ignore(
+        @apptestkit.failure_of(() => ignore(review_autonomously(worker, review))),
+      )
+
+      let ambiguous = @apptestkit.failure_of(() => {
+        ignore(
+          resolve_in(parent, { request: review, sent: false, thread_id: None, }),
+        )
+      })
+
+      assert_true(ambiguous.contains("set workerChatId"))
+      let own = rig.write_review_file(extra=",\"workerChatId\":\"w1\"")
+      ignore(
+        resolve_in(parent, { request: own, sent: false, thread_id: None, }),
+      )
+      let child = rig.write_review_file(extra=",\"workerChatId\":\"child\"")
+      let shown = show_request_state_in(parent, child)
+
+      assert_eq(@jsonio.field(shown, "pending"), Json::string("unknown"))
+      assert_eq(@jsonio.field(shown, "pendingHead"), Json::string(HEAD_1))
     },
   )
 }

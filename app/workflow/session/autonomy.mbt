@@ -82,14 +82,10 @@ fn gate_ports(
 }
 
 ///|
-/// Select a launch by its original project/task; never substitute the caller
-/// thread for the worker, or trust an unverified Worker ID in a review request.
-fn worker_generation(
+fn confirmed_autonomous_launch(
   ctx : Context,
   request : @request.ReviewRequest,
-  parent : String,
-  worker : String,
-) -> String? raise @failure.TaskFailed {
+) -> Map[String, Json]? raise @failure.TaskFailed {
   guard request.project_id is Some(project) else { return None }
   let directory = @store.state_directory(
     ctx.env.state_root(),
@@ -97,8 +93,21 @@ fn worker_generation(
     "\{project}\n\{request.task_id}",
   )
   let records = @store.read_records(directory)
-  guard records.pending is None &&
-    records.state is Some(Object(state)) &&
+  guard records.pending is None && records.state is Some(Object(state)) else {
+    return None
+  }
+
+  Some(state)
+}
+
+///|
+fn worker_generation(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  parent : String,
+  worker : String,
+) -> String? raise @failure.TaskFailed {
+  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
     state.get("parentThreadId") == Some(Json::string(parent)) &&
     state.get("threadId") == Some(Json::string(worker)) &&
     state.get("autonomyGeneration") is Some(String(generation)) else {
@@ -114,15 +123,7 @@ fn launched_worker_for_parent(
   request : @request.ReviewRequest,
   parent : String,
 ) -> String? raise @failure.TaskFailed {
-  guard request.project_id is Some(project) else { return None }
-  let directory = @store.state_directory(
-    ctx.env.state_root(),
-    "launch",
-    "\{project}\n\{request.task_id}",
-  )
-  let records = @store.read_records(directory)
-  guard records.pending is None &&
-    records.state is Some(Object(state)) &&
+  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
     state.get("parentThreadId") == Some(Json::string(parent)) &&
     state.get("autonomyGeneration") is Some(String(_)) &&
     state.get("threadId") is Some(String(worker)) &&
@@ -140,21 +141,14 @@ fn registered_worker_parent(
   worker : String,
   generation : String,
 ) -> String? raise @failure.TaskFailed {
-  guard request.project_id is Some(project) else { return None }
-  let directory = @store.state_directory(
-    ctx.env.state_root(),
-    "launch",
-    "\{project}\n\{request.task_id}",
-  )
-  let records = @store.read_records(directory)
-  guard records.pending is None &&
-    records.state is Some(Object(state)) &&
+  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
     state.get("threadId") == Some(Json::string(worker)) &&
     state.get("autonomyGeneration") == Some(Json::string(generation)) &&
     state.get("parentThreadId") is Some(String(parent)) &&
     parent != worker else {
     return None
   }
+
   Some(parent)
 }
 
