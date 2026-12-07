@@ -261,7 +261,24 @@ async test "ambiguous parent and worker pending reviews require an explicit work
       })
 
       assert_true(ambiguous.contains("set workerChatId"))
+      let wrong = rig.write_review_file(extra=",\"workerChatId\":\"reviewer\"")
+
+      let wrong_state = @apptestkit.failure_of(() => {
+        ignore(show_request_state_in(parent, wrong))
+      })
+
+      let wrong_resolve = @apptestkit.failure_of(() => {
+        ignore(
+          resolve_in(parent, { request: wrong, sent: false, thread_id: None, }),
+        )
+      })
+
+      assert_true(wrong_state.contains("workerChatId"))
+      assert_true(wrong_resolve.contains("workerChatId"))
       let own = rig.write_review_file(extra=",\"workerChatId\":\"w1\"")
+      let own_state = show_request_state_in(parent, own)
+
+      assert_eq(@jsonio.field(own_state, "pending"), Json::string("unknown"))
       ignore(
         resolve_in(parent, { request: own, sent: false, thread_id: None, }),
       )

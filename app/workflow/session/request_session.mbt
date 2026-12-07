@@ -76,8 +76,12 @@ async fn open_requested_session(
   let caller = @request.read_caller_id(ctx.env)
 
   let worker = match request.worker_chat_id {
-    Some(id) if id != caller &&
-      worker_generation(ctx, request, caller, id) is Some(_) => id
+    Some(id) if id == caller => caller
+    Some(id) if worker_generation(ctx, request, caller, id) is Some(_) => id
+    Some(_) =>
+      @failure.fail(
+        "workerChatId must name the caller or a confirmed worker launched by the caller",
+      )
     None =>
       match launched_worker_for_parent(ctx, request, caller) {
         Some(id) => {
@@ -106,7 +110,6 @@ async fn open_requested_session(
         }
         None => caller
       }
-    _ => caller
   }
 
   open_review_session(
