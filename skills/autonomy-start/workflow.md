@@ -37,7 +37,7 @@ Worker 用 request の例を示す。
    `done` が示すのは送信結果。
    成果の採否や Owner への通知は別に確認する。
    台帳への記録だけでは親は起動しない。
-3. 親は報告と対象 head を照合する。
+3. 作成の応答より先に報告が届いたら、親は実行中の `launch` が終わり、Crew の起動記録が確定してから報告と対象 head を照合する。
    レビューが必要なら、実装した Worker の ID を `workerChatId` に入れた通常の review request を用意する。
    親が `harnexus-crew review --autonomy-generation GENERATION --request REVIEW_REQUEST` を実行する。
    返却された判定と head を確認する。
