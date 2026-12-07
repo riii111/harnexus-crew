@@ -49,9 +49,11 @@ disable-model-invocation: true
 - Worker は outcome 台帳が開いていれば先に証拠を記録する。
   起動時に渡された親と世代を使い、相談または完了を自律イベントで一度送る。
   親は対象の候補と証拠を照合し、受け入れを判断する。
-- 親が別のレビュアーを自律起動する場合は `harnexus autonomy delegate` を使う。
-  読み取り専用の依頼、対象 head、返却先、世代を渡す。
-  既存の子への差し戻しや方針変更は `harnexus autonomy continue` に `{generation,eventId,threadId,prompt}` を渡す。
+- 親は `harnexus-crew review --autonomy-generation GENERATION --request REVIEW_REQUEST` で独立レビューを依頼する。
+  既存の review request には、レビュー対象の Worker の実 ID を `workerChatId` として入れる。
+  既存テンプレート、モデル・思考設定、base/head の検証と記録を使う。
+  結果は親へ返し、修正後の候補も同じコマンドで同じレビュアーに送る。
+  Worker への差し戻しや方針変更は `harnexus autonomy continue` に `{generation,eventId,threadId,prompt}` を渡す。
   委任は Owner が許可した範囲に限る。
   マージなど Owner に留保された操作は本人の判断に戻す。
 
@@ -62,7 +64,9 @@ disable-model-invocation: true
   最終判定はホスト側が行う。
   停止、世代違い、接続断の場合は自律操作を打ち切る。
 - 送達が不明なら、`harnexus autonomy history`、アプリの履歴、Crew の pending を照合する。
+  未送信と確定した `not_sent` は原因を解消してから、同じ世代・内容・ID で再試行できる。
   送達不明のイベントを新しい ID で送り直さない。
+  作成済みと確認できた場合の復旧は[運用例](workflow.md#作成済みの子を復旧する)を参照。
 - Worker や Observer の報告は判断材料として扱う。
   通知は重要な成果、重大な問題、Owner にしかできない判断に限り、許可された通知先へ送る。
   通知の有無にかかわらず、送信の記録は `history` で確認できる。

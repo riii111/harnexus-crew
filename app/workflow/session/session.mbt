@@ -276,6 +276,14 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
   shown["actual"] = settings_of(@jsonio.field(settings, "actual"))
   shown["pending"] = @jsonio.field(pending, "status")
   shown["pendingThreadId"] = @jsonio.field(pending, "threadId")
+  let autonomy = if self.pending is Some(_) { pending } else { state }
+
+  for key in ["autonomyGeneration", "autonomyEventId"] {
+    if @jsonio.field(autonomy, key) is String(value) {
+      shown[key] = Json::string(value)
+    }
+  }
+
   shown["statePath"] = Json::string(self.state_path)
   shown["prompt"] = @jsonio.field(sent, "prompt")
   shown["refusedThreadIds"] = Json::array(

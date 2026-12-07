@@ -33,7 +33,7 @@ fn usage_line(command : String) -> String {
     "launch" =>
       "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--record-parent] [--autonomy-generation ID]"
     "review" =>
-      "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE]"
+      "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID]"
     "state" => "state [--request REQUEST]"
     "resolve" =>
       "resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]"

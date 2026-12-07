@@ -75,6 +75,7 @@ fn specs_of(command : String) -> Array[OptionSpec] {
         text("thinking"),
         flag("update-base"),
         text("recover"),
+        text("autonomy-generation"),
       ]
     "state" => [text("request")]
     "outcome" => [text("request"), text("operation"), text("input")]
@@ -163,6 +164,7 @@ fn parse_review_input(
     update_base: options.flag("update-base"),
     discard_pending,
     ask,
+    autonomy_generation: options.text("autonomy-generation"),
   }
 }
 

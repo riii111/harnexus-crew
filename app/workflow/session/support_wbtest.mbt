@@ -70,6 +70,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
     env,
     host,
     ports,
+    recover_child: fields => (ports.call)("w1", "autonomy_recover", fields),
     review_project: match @environment.app_of(env) {
       T3 => host.review_project
       Codex => _ => "p-review"
@@ -110,7 +111,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
     prompt: (kind, fields) => {
       let name = match kind {
         Worker => "worker"
-        Reviewer => "reviewer"
+        Reviewer | AutonomousReviewer => "reviewer"
       }
 
       self.prompts.push("\{name}:\{fields.get("reply_to").unwrap_or("-")}")

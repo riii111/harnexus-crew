@@ -13,13 +13,7 @@ async fn launch_in(
   ctx : Context,
   args : @workflow.LaunchInput,
 ) -> Json raise @failure.TaskFailed {
-  if args.autonomy_generation is Some(_) &&
-    @environment.parse_declared_environment(ctx.env)
-    is Some({ environment: Cloud, .. }) {
-    @failure.fail(
-      "autonomous delegation requires the harnexus host; Cloud is unsupported, do not use an ungated launch",
-    )
-  }
+  check_autonomy_host(ctx.env, args.autonomy_generation)
 
   @workflow.refuse_in_cloud(ctx.env, "launch")
 
@@ -29,28 +23,10 @@ async fn launch_in(
   )
   let data = request.to_json()
 
+  let event_id = launch_event_id(request.session_key())
+
   let ports = match args.autonomy_generation {
-    Some(generation) => {
-      ignore(@request.check_single_line(generation, "autonomy generation"))
-
-      if @environment.app_of(ctx.env) is T3 {
-        @failure.fail(
-          "autonomous delegation requires the harnexus host; T3 Code is unsupported",
-        )
-      }
-
-      let id = "crew-launch-\{@store.sha256_hex(request.session_key())}"
-      {
-        ..ctx.ports,
-        call: (caller, _, fields) => {
-          (ctx.ports.call)(caller, "autonomy_delegate", {
-            "generation": Json::string(generation),
-            "eventId": Json::string(id),
-            "arguments": Json::object(fields),
-          })
-        },
-      }
-    }
+    Some(generation) => gate_ports(ctx.ports, generation, event_id)
     None => ctx.ports
   }
 
@@ -113,22 +89,18 @@ async fn launch_in(
   let records = [("request", data), ("workspace", Json::object(target))]
 
   if args.autonomy_generation is Some(generation) {
-    records.push(("autonomyGeneration", Json::string(generation)))
-    // The envelope is fixed at launch: an old worker must never look up a fresh
-    // generation and deliver stale evidence into a later grant.
-    let envelope = Json::object({
-      "threadId": Json::string(caller),
-      "generation": Json::string(generation),
-    })
+    records.append(autonomy_metadata(caller, generation, event_id))
+    // A late worker must keep its original return route, not adopt a fresh grant.
+    let envelope = return_envelope(caller, generation)
     sent["prompt"] = Json::string(
       prompt +
       "\n\n自律委任の返却先（固定）: " +
-      envelope.stringify() +
+      envelope +
       "\nopen 済みの outcome 台帳があれば先に証拠を記録する。親への相談・完了の連絡は通常の返信手順と重ねない。この固定した返却先に eventId（task・round・candidate・報告種別で固定し、送信前に記録する）と prompt（結論・根拠の参照）を加えた JSON を harnexus autonomy event の標準入力に渡す。自分の実スレッドからだけ送り、停止・世代違い・送達不明なら別 ID での再送も別経路での起動もしない。この自律案件では task-worker の通常の起動手順よりこちらを優先し、追加の worker・reviewer・監視を起動しない。レビューが必要になったら candidate SHA を親に報告して待ち、親から届いたレビューを反映し、許可された到達点まで進める。",
     )
   }
 
-  if args.record_parent || args.autonomy_generation is Some(_) {
+  if args.record_parent && args.autonomy_generation is None {
     records.push(("parentThreadId", Json::string(caller)))
   }
 
@@ -160,8 +132,10 @@ fn open_launch_session(
         state["parentThreadId"] = Json::string(parent)
       }
 
-      if pending.get("autonomyGeneration") is Some(String(generation)) {
-        state["autonomyGeneration"] = Json::string(generation)
+      for key in ["autonomyGeneration", "autonomyEventId"] {
+        if pending.get(key) is Some(value) {
+          state[key] = value
+        }
       }
 
       state

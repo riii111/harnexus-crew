@@ -57,6 +57,7 @@ pub(all) struct ResolveInput {
 }
 
 pub(all) struct ReviewInput {
+  autonomy_generation : String?
   request : String
   model : String?
   thinking : String?

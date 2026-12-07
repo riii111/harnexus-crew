@@ -13,6 +13,8 @@ pub async fn call_t3(@environment.Env, String, Map[String, @json.Json], which~ :
 
 pub fn find_project_id(@json.Json?, String) -> String?
 
+pub async fn recover_child(@environment.Env, String?, Map[String, @json.Json]) -> CallAnswer noraise
+
 // Errors
 
 // Types and methods

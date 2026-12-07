@@ -3,6 +3,7 @@ priv struct Context {
   env : @environment.Env
   host : @host.Host
   ports : Ports
+  recover_child : async (Map[String, Json]) -> @bridge.CallAnswer noraise
   /// The project a reviewer is started in.
   review_project : async (String) -> String raise @failure.TaskFailed
   probe : @request.FileProbe
@@ -22,6 +23,9 @@ fn Context::of_env(
     env,
     host,
     ports: ports_of(host),
+    recover_child: fields => {
+      @bridge.recover_child(env, which("harnexus"), fields)
+    },
     review_project: host.review_project,
     probe: @request.FileProbe::of_machine(),
     git: @git.Git::of_env(env),

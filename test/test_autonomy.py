@@ -105,3 +105,36 @@ class AutonomySkillInstall(unittest.TestCase):
             self.assertNotEqual(0, ran.returncode)
             self.assertTrue((target / "autonomy-stop").is_symlink())
             self.assertFalse((target / "autonomy-start").is_symlink())
+
+
+class AutonomyRecovery(unittest.TestCase):
+    def test_resolve_reconciles_host_receipt_and_keeps_stopped_grant_historical(self):
+        event = "crew-launch-" + hashlib.sha256(b"project\nTR1").hexdigest()
+        base = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
+        base.update(name="recover-historical", argv=[], bridge=None, env={"CODEX_THREAD_ID": "caller", "HARNEXUS_CALL_SOCKET": "off"})
+        pending = "state/harnexus-crew/launch/" + event[len("crew-launch-"):][:16] + "/pending.json"
+        base["files"][pending] = json.dumps({
+            "status": "unknown",
+            "tool": "create_thread",
+            "threadId": "child",
+            "parentThreadId": "caller",
+            "autonomyGeneration": GEN,
+            "autonomyEventId": event,
+            "request": json.loads(base["files"]["work/launch.json"]),
+            "arguments": {"model": "opus", "thinking": "xhigh"},
+        })
+        receipt = dict(outcome="done", threadId="child", generation=GEN, eventId=event, bound=False)
+        base["commands"] = {"harnexus": {"stdout": json.dumps(receipt)}}
+        argv = ["resolve", "--request", REQUEST, "--sent", "--thread-id", "child"]
+        result = with_rig(base, lambda rig: rig.run(argv))
+        stdout = json.loads(result.result["stdout"])
+
+        self.assertEqual(0, result.result["code"], result.result)
+        self.assertEqual("child", stdout["threadId"])
+        self.assertIs(stdout["autonomyBound"], False)
+        self.assertNotIn(pending, result.files)
+        self.assertEqual([], result.requests)
+        self.assertEqual(1, len(result.commands))
+        self.assertEqual(["autonomy", "recover"], result.commands[0]["argv"])
+        self.assertEqual({"threadId": "child", "generation": GEN, "eventId": event, "verified": True},
+                         json.loads(result.commands[0]["stdin"]))
