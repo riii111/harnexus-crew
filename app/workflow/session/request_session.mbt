@@ -40,7 +40,19 @@ async fn resolve_in(
     None => None
   }
 
-  open_requested_session(ctx, args.request).resolve(args.sent, thread)
+  let session = open_requested_session(ctx, args.request)
+  if session.pending is Some(pending) &&
+    (
+      pending.contains("autonomyGeneration") ||
+      pending.contains("autonomyEventId")
+    ) {
+    return @store.with_lock(@path.dirname(session.pending_path), "resolve", () => {
+      let locked = open_requested_session(ctx, args.request)
+      resolve_autonomous(ctx, locked, args.sent, thread)
+    })
+  }
+
+  session.resolve(args.sent, thread)
 }
 
 ///|
@@ -61,7 +73,14 @@ async fn open_requested_session(
     ctx.probe,
     ctx.git,
   )
-  let worker = @request.read_caller_id(ctx.env)
+  let caller = @request.read_caller_id(ctx.env)
+
+  let worker = match request.worker_chat_id {
+    Some(id) if id != caller &&
+      worker_generation(ctx, request, caller, id) is Some(_) => id
+    _ => caller
+  }
+
   open_review_session(
     ctx.env,
     ctx.ports,

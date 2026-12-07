@@ -1,0 +1,153 @@
+"""Exercise the optional Skills installer and the native launch → host gate → outcome path."""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from harness.cases import REPO
+from harness.rig import with_rig
+
+GEN = "dc15c29c-c304-463b-bdc2-387bb2b667d4"
+# A saved receipt for project/TR1 predating this run; recovery depends on keeping its ID.
+LAUNCH_KEY = "6279de90d3447943af68adb859566212905659cbeb09be941bf6d2841673a0ac"
+LAUNCH_EVENT = "crew-launch-" + LAUNCH_KEY
+REQUEST = "launch.json"
+GATED = ["launch", "--request", REQUEST, "--autonomy-generation", GEN]
+INSTALL = REPO / "scripts" / "link-autonomy-skills.py"
+
+
+def scenario(name, outcomes, body, *, extra_env=None):
+    base = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
+    base.update(name=name, argv=[], bridge=None, commands={})
+    base["env"] = {"CODEX_THREAD_ID": "caller", "HARNEXUS_CALL_SOCKET": "off", **(extra_env or {})}
+
+    if outcomes:
+        base["env"]["HARNEXUS_CALL_SOCKET"] = "{{bridge}}"
+        base["bridge"] = [{"match": {"tool": "autonomy_delegate"}, "answer": outcome} for outcome in outcomes]
+
+    return with_rig(base, body)
+
+
+class AutonomyLaunch(unittest.TestCase):
+    def test_not_sent_reuses_the_same_generation_bound_launch_and_worker_settings(self):
+        answer = {"outcome": "done", "threadId": "w1", "model": "opus", "effort": "xhigh"}
+        argv = [*GATED, "--model", "opus", "--thinking", "xhigh"]
+
+        def exercise(rig):
+            first = rig.run(argv)
+            confirmed = rig.run(argv)
+            repeated = rig.run(argv)
+            later = rig.run([*GATED[:-1], "later"])
+            return first, confirmed, repeated, later
+
+        result = scenario("autonomy-retry", [{"outcome": "not_sent"}, answer], exercise)
+        first, confirmed, repeated, later = result.result
+        raw, retried = map(json.loads, result.requests)
+        payload = raw["arguments"]
+        sent = payload["arguments"]
+        record = next(json.loads(v) for k, v in result.files.items() if k.endswith("/state.json"))
+
+        self.assertNotEqual(0, first["code"])
+        self.assertEqual(0, confirmed["code"], confirmed)
+        self.assertEqual("w1", json.loads(repeated["stdout"])["existing"])
+        self.assertNotEqual(0, later["code"])
+        self.assertEqual(raw, retried)
+        self.assertEqual(("caller", "autonomy_delegate"), (raw["threadId"], raw["tool"]))
+        self.assertEqual(GEN, payload["generation"])
+        self.assertEqual(LAUNCH_EVENT, payload["eventId"])
+        self.assertEqual(("opus", "xhigh", "project"), (sent["model"], sent["thinking"], sent["target"]["projectId"]))
+        self.assertIn(json.dumps({"threadId": "caller", "generation": GEN}, separators=(",", ":")), sent["prompt"])
+        self.assertIn("harnexus autonomy event", sent["prompt"])
+        self.assertEqual(("caller", GEN), (record["parentThreadId"], record["autonomyGeneration"]))
+
+    def test_lost_or_unrecognized_host_answer_is_unknown_and_blocks_another_attempt(self):
+        result = scenario("autonomy-unknown", ["drop"], lambda rig: (rig.run(GATED), rig.run(GATED)))
+        pending = next(json.loads(v) for k, v in result.files.items() if k.endswith("/pending.json"))
+
+        self.assertTrue(all(step["code"] != 0 for step in result.result))
+        self.assertEqual(1, len(result.requests))
+        self.assertEqual(("unknown", GEN, LAUNCH_EVENT),
+                         (pending["status"], pending["autonomyGeneration"], pending["autonomyEventId"]))
+
+    def test_rejected_generation_cannot_fall_back_to_ordinary_launch(self):
+        reject = {"outcome": "rejected", "message": "inactive"}
+        result = scenario("autonomy-inactive", [reject], lambda rig: rig.run(GATED))
+
+        self.assertNotEqual(0, result.result["code"])
+        self.assertEqual(["autonomy_delegate"], [json.loads(line)["tool"] for line in result.requests])
+        self.assertFalse(any(k.endswith(("/state.json", "/pending.json")) for k in result.files))
+
+    def test_unsupported_hosts_are_not_substituted(self):
+        for env in ({"T3CODE_THREAD_ID": "t3"}, {"HARNEXUS_EXECUTION_ENV": "cloud"}, {}):
+            with self.subTest(env=env):
+                result = scenario("autonomy-no-host", None, lambda rig: rig.run(GATED), extra_env=env)
+
+                self.assertNotEqual(0, result.result["code"])
+                self.assertEqual([], result.commands)
+                self.assertEqual([], result.requests)
+
+
+class AutonomySkillInstall(unittest.TestCase):
+    def test_explicit_skills_link_idempotently_without_touching_other_skills(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "skills"
+
+            for _ in range(2):
+                subprocess.run([sys.executable, str(INSTALL), str(target)], check=True)
+
+            self.assertEqual(["autonomy-start", "autonomy-stop"], sorted(p.name for p in target.iterdir()))
+
+            for dest in target.iterdir():
+                self.assertTrue(dest.is_symlink())
+                self.assertEqual((REPO / "skills" / dest.name).resolve(), dest.resolve())
+                frontmatter = (dest / "SKILL.md").read_text().split("---", 2)[1]
+                self.assertIn("disable-model-invocation: true", frontmatter.splitlines())
+                agent = (dest / "agents/openai.yaml").read_text()
+                self.assertIn("  allow_implicit_invocation: false", agent.split("policy:\n", 1)[1].splitlines())
+
+                if dest.name == "autonomy-start":
+                    self.assertTrue((dest / "operations.md").is_file())
+
+    def test_conflict_is_refused_before_other_links_are_changed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            (target / "autonomy-stop").symlink_to("missing")
+            ran = subprocess.run([sys.executable, str(INSTALL), str(target)], capture_output=True)
+
+            self.assertNotEqual(0, ran.returncode)
+            self.assertTrue((target / "autonomy-stop").is_symlink())
+            self.assertFalse((target / "autonomy-start").is_symlink())
+
+
+class AutonomyRecovery(unittest.TestCase):
+    def test_resolve_recovers_legacy_receipt_id_without_reactivating_stopped_grant(self):
+        base = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
+        base.update(name="recover-historical", argv=[], bridge=None, env={"CODEX_THREAD_ID": "caller", "HARNEXUS_CALL_SOCKET": "off"})
+        pending = "state/harnexus-crew/launch/" + LAUNCH_KEY[:16] + "/pending.json"
+        base["files"][pending] = json.dumps({
+            "status": "unknown",
+            "tool": "create_thread",
+            "threadId": "child",
+            "parentThreadId": "caller",
+            "autonomyGeneration": GEN,
+            # A pending launch written before Crew saved its receipt ID.
+            "request": json.loads(base["files"]["work/launch.json"]),
+            "arguments": {"model": "opus", "thinking": "xhigh"},
+        })
+        receipt = dict(outcome="done", threadId="child", generation=GEN, eventId=LAUNCH_EVENT, bound=False)
+        base["commands"] = {"harnexus": {"stdout": json.dumps(receipt)}}
+        argv = ["resolve", "--request", REQUEST, "--sent", "--thread-id", "child"]
+        result = with_rig(base, lambda rig: rig.run(argv))
+        stdout = json.loads(result.result["stdout"])
+
+        self.assertEqual(0, result.result["code"], result.result)
+        self.assertEqual("child", stdout["threadId"])
+        self.assertIs(stdout["autonomyBound"], False)
+        self.assertNotIn(pending, result.files)
+        self.assertEqual([], result.requests)
+        self.assertEqual(1, len(result.commands))
+        self.assertEqual(["autonomy", "recover"], result.commands[0]["argv"])
+        self.assertEqual({"threadId": "child", "generation": GEN, "eventId": LAUNCH_EVENT, "verified": True},
+                         json.loads(result.commands[0]["stdin"]))

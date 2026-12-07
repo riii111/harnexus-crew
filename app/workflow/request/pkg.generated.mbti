@@ -57,6 +57,7 @@ pub fn ReviewCandidate::to_json(Self) -> @json.Json
 pub struct ReviewRequest {
   task_id : String
   worker_ai : WorkerAi
+  project_id : String?
   checkout : String
   worker_chat_id : String?
   // private fields

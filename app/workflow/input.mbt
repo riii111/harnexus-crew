@@ -1,5 +1,6 @@
 ///|
 pub(all) struct LaunchInput {
+  autonomy_generation : String?
   record_parent : Bool
   request : String
   model : String?
@@ -8,6 +9,7 @@ pub(all) struct LaunchInput {
 
 ///|
 pub(all) struct ReviewInput {
+  autonomy_generation : String?
   request : String
   model : String?
   thinking : String?

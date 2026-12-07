@@ -80,3 +80,17 @@ fn read(text : String) -> String {
     _ => "not JSON"
   }
 }
+
+///|
+test "autonomous reviewer uses the configured template without linking the standard worker-direct reply" {
+  let repo = @env.current_dir().unwrap()
+  let path = "\{repo}/test/fixtures/task-skills/task-review-cycle/references/reviewer.md"
+  let fields = @request.sample_reviewer_fields("Codex")
+  let standard = render_as(Reviewer, path, fields)
+  let autonomous = render_as(AutonomousReviewer, path, fields)
+
+  assert_true(standard.contains("/reply-Codex.md"))
+  assert_true(autonomous.contains("(#autonomy-review-return)"))
+  assert_false(autonomous.contains("/reply-Codex.md"))
+  assert_true(autonomous.contains("$ai-code-review"))
+}

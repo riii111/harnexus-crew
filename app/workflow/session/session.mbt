@@ -276,6 +276,14 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
   shown["actual"] = settings_of(@jsonio.field(settings, "actual"))
   shown["pending"] = @jsonio.field(pending, "status")
   shown["pendingThreadId"] = @jsonio.field(pending, "threadId")
+  let autonomy = if self.pending is Some(_) { pending } else { state }
+
+  for key in ["autonomyGeneration", "autonomyEventId"] {
+    if @jsonio.field(autonomy, key) is String(value) {
+      shown[key] = Json::string(value)
+    }
+  }
+
   shown["statePath"] = Json::string(self.state_path)
   shown["prompt"] = @jsonio.field(sent, "prompt")
   shown["refusedThreadIds"] = Json::array(
@@ -300,17 +308,25 @@ fn check_idle(pending : Map[String, Json]?) -> Unit raise @failure.TaskFailed {
   let thread = @jsonio.as_text(value_of(pending, "threadId"))
 
   if value_of(pending, "status") is String("refused") {
+    let retry_hint = if pending.get("autonomyGeneration") is Some(String(_)) &&
+      pending.get("request") is Some(Object(_)) &&
+      pending.get("tool") == Some(Json::string("create_thread")) {
+      ". This archives the refusal; the original delegation stays blocked. If still needed, start a new delegation with a new taskId."
+    } else {
+      ""
+    }
+
     let reason = value_of(pending, "reason")
     if truthy(reason) {
       @failure.fail(
-        "the bridge refused the first turn of thread \{thread}: \{@jsonio.as_text(reason)}; fix the cause, then resolve --not-sent",
+        "the bridge refused the first turn of thread \{thread}: \{@jsonio.as_text(reason)}; fix the cause, then resolve --not-sent\{retry_hint}",
       )
     }
 
     let expected = value_of(pending, "expected")
     let actual = value_of(pending, "actual")
     @failure.fail(
-      "thread \{thread} refused its first turn: \{refusal_text(expected, actual)}; fix the model, then resolve --not-sent",
+      "thread \{thread} refused its first turn: \{refusal_text(expected, actual)}; fix the model, then resolve --not-sent\{retry_hint}",
     )
   }
 

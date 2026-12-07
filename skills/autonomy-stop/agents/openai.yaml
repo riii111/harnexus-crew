@@ -1,0 +1,5 @@
+interface:
+  display_name: "Autonomy Stop"
+  short_description: "このスレッドの自律起動と追加委任を止める"
+policy:
+  allow_implicit_invocation: false

@@ -2,13 +2,14 @@
 pub(all) enum TemplateKind {
   Worker
   Reviewer
+  AutonomousReviewer
 }
 
 ///|
 fn TemplateKind::name(self : TemplateKind) -> String {
   match self {
     Worker => "worker"
-    Reviewer => "reviewer"
+    Reviewer | AutonomousReviewer => "reviewer"
   }
 }
 
@@ -30,7 +31,7 @@ pub fn render_task_prompt(
 
   let configured = match kind {
     Worker => config.worker
-    Reviewer => config.reviewer
+    Reviewer | AutonomousReviewer => config.reviewer
   }
 
   match configured {
@@ -79,7 +80,7 @@ fn render_as(
   path : String,
   fields : Map[String, String],
 ) -> String raise @failure.TaskFailed {
-  render(path, fields) catch {
+  render(path, fields, gated_reply=kind is AutonomousReviewer) catch {
     @failure.TaskFailed(message) =>
       @failure.fail("the \{kind.name()} template \{path}: \{message}")
   }
@@ -89,10 +90,11 @@ fn render_as(
 fn render(
   path : String,
   fields : Map[String, String],
+  gated_reply~ : Bool,
 ) -> String raise @failure.TaskFailed {
   let template = read_text(path)
   // To keep inserted values from adding links, resolve links before expanding the values.
-  @template.format(resolve_links(template, path, fields), fields)
+  @template.format(resolve_links(template, path, fields, gated_reply~), fields)
 }
 
 ///|

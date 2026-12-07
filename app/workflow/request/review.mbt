@@ -12,7 +12,7 @@ pub struct ReviewRequest {
   task_id : String
   worker_ai : WorkerAi
   /// Absent only in Cloud, where no app project is involved.
-  priv project_id : String?
+  project_id : String?
   /// The real path of the top level of a repository.
   checkout : String
   priv base_branch : String

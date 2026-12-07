@@ -37,6 +37,8 @@ async fn review_in(
   args : @workflow.ReviewInput,
   cloud : async (@workflow.ReviewInput) -> Json raise @failure.TaskFailed,
 ) -> Json raise @failure.TaskFailed {
+  check_autonomy_host(ctx.env, args.autonomy_generation)
+
   if @environment.parse_declared_environment(ctx.env)
     is Some(
       { environment: Cloud, runner: InCloud(Some(ClaudeCloud | CodexCloud)), }
@@ -56,20 +58,45 @@ async fn review_in(
   }
 
   let request = read_review_request(ctx, args.request)
-  let worker = @request.read_caller_id(ctx.env)
+  let caller = @request.read_caller_id(ctx.env)
 
-  let request = match request.worker_chat_id {
-    None => request.with_worker_chat_id(worker)
-    Some(id) if id == worker => request
-    Some(_) =>
+  let worker = match (args.autonomy_generation, request.worker_chat_id) {
+    (None, None) => caller
+    (None, Some(id)) if id == caller => caller
+    (None, Some(_)) =>
       @failure.fail(
         "workerChatId in the request must equal \{ctx.host.thread_variable}",
       )
+    (Some(generation), Some(id)) if id != caller &&
+      worker_generation(ctx, request, caller, id) == Some(generation) => id
+    (Some(_), _) =>
+      @failure.fail(
+        "autonomous review needs the workerChatId of this parent's confirmed launch in the same generation",
+      )
   }
 
+  let request = request.with_worker_chat_id(worker)
   let session = open_review_session(ctx.env, ctx.ports, request, worker)
   session.check_idle()
   let state = state_json(session.state)
+
+  if session.state is Some(kept) {
+    let generation = kept.get("autonomyGeneration")
+
+    let valid = match args.autonomy_generation {
+      None => generation is None
+      Some(id) =>
+        generation == Some(Json::string(id)) &&
+        kept.get("parentThreadId") == Some(Json::string(caller))
+    }
+
+    if !valid {
+      @failure.fail(
+        "review session belongs to a different caller or autonomy generation",
+      )
+    }
+  }
+
   let recorded = @jsonio.field(state, "candidate")
   if truthy(recorded) && !(recorded is Object(_)) {
     @failure.fail("\{session.state_path} holds an invalid candidate")
@@ -97,7 +124,17 @@ async fn review_in(
     (ctx.host.reply_to)(request.worker_ai.name()),
     ctx.probe,
   )
-  let prompt = (ctx.prompt)(Reviewer, fields)
+
+  let prompt = match args.autonomy_generation {
+    Some(generation) =>
+      "## autonomy-review-return\n" +
+      "レビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 " +
+      return_envelope(caller, generation) +
+      " へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
+      (ctx.prompt)(AutonomousReviewer, fields)
+    None => (ctx.prompt)(Reviewer, fields)
+  }
+
   let sent : Map[String, Json] = { "prompt": Json::string(prompt) }
 
   let tool = if session.state is Some(kept) {
@@ -113,7 +150,7 @@ async fn review_in(
 
     "send_message_to_thread"
   } else {
-    let project = (ctx.review_project)(worker)
+    let project = (ctx.review_project)(caller)
 
     sent["target"] = Json::object({
       "type": Json::string("project"),
@@ -126,10 +163,22 @@ async fn review_in(
     "create_thread"
   }
 
-  session.send(worker, tool, sent, [
+  let records = [
     ("candidate", data),
     ("workspace", @jsonio.field(data, "checkout")),
-  ])
+  ]
+
+  let session = match args.autonomy_generation {
+    Some(generation) => {
+      let key = request.session_key(worker)
+      let id = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
+      records.append(autonomy_metadata(caller, generation, id))
+      { ..session, ports: gate_ports(ctx.ports, generation, id), }
+    }
+    None => session
+  }
+
+  session.send(caller, tool, sent, records)
 }
 
 ///|
@@ -178,12 +227,20 @@ fn open_review_session(
         sent_settings(@jsonio.field(previous, "sent")),
       ]
 
-      {
+      let confirmed = {
         "reviewer": Json::string(thread),
         "candidate": candidate,
         "sent": sent,
         "settings": first_set(settings),
       }
+
+      for key in ["parentThreadId", "autonomyGeneration", "autonomyEventId"] {
+        if pending.get(key) is Some(value) {
+          confirmed[key] = value
+        }
+      }
+
+      confirmed
     },
     summarize=(state, pending) => {
       let candidate = @jsonio.field(state_json(state), "candidate")

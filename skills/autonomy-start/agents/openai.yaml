@@ -1,0 +1,5 @@
+interface:
+  display_name: "Autonomy Start"
+  short_description: "このスレッドに継続的な統括を委任する"
+policy:
+  allow_implicit_invocation: false

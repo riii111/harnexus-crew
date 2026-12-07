@@ -1,0 +1,38 @@
+///|
+/// The host reconciles a receipt locally; this command sends no turn and works
+/// even when the app bridge is down. A repeated matching recovery is idempotent.
+pub async fn recover_child(
+  env : @environment.Env,
+  binary : String?,
+  fields : Map[String, Json],
+) -> CallAnswer noraise {
+  guard binary is Some(path) else {
+    return not_sent(
+      "harnexus CLI is required to reconcile an autonomous create",
+    )
+  }
+  let run = @process.run_process(
+    path,
+    ["autonomy", "recover"],
+    Json::object(fields).stringify(),
+    cwd=env.home(),
+    env=env.to_map(),
+    timeout_ms=30000,
+    kill_grace_ms=5000,
+  ) catch {
+    @boundary.ProcessRunFailed(started~, message~) =>
+      return if started { unknown(message) } else { not_sent(message) }
+  }
+
+  guard run.ended is Exit else {
+    return unknown(
+      "harnexus autonomy recover did not return; inspect the receipt",
+    )
+  }
+  let answer = answer_of(run.stdout)
+  if run.status != 0 && answer.outcome == "done" {
+    unknown("harnexus autonomy recover returned an inconsistent exit status")
+  } else {
+    answer
+  }
+}

@@ -3,6 +3,7 @@ fn resolve_links(
   template : String,
   path : String,
   fields : Map[String, String],
+  gated_reply~ : Bool,
 ) -> String raise @failure.TaskFailed {
   // The layout is the one the templates were written in, so a symlinked template resolves beside its real file.
   let folder = @path.dirname(@store.resolve_real_path_or_self(path))
@@ -16,6 +17,15 @@ fn resolve_links(
     let raw_path = match hash {
       Some(at) => raw[:at].to_owned()
       None => raw
+    }
+
+    // The canonical reviewer template links to a worker-direct reply. In
+    // autonomy mode refer to the one inline parent route instead of that file.
+    if gated_reply && @path.basename(raw_path) == "reply-{reply_to}.md" {
+      out.write_view(template[last:candidate.start])
+      out.write_string("#autonomy-review-return")
+      last = candidate.end
+      continue
     }
 
     if !is_relative(@text.js_trim(without_angle(raw_path))) {
