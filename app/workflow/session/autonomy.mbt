@@ -114,6 +114,14 @@ async fn resolve_autonomous(
       "the pending autonomous operation changed; inspect state before resolving",
     )
   }
+
+  match pending.get("autonomyEventId") {
+    Some(String(id)) => ignore(@request.check_chat_id(id, "autonomy event ID"))
+    Some(_) =>
+      @failure.fail("invalid autonomy event ID in the pending operation")
+    None => () // Legacy launches derive the receipt only when it was absent.
+  }
+
   check_autonomy_host(ctx.env, Some(generation))
   let caller = @request.read_caller_id(ctx.env)
   if pending.get("parentThreadId") != Some(Json::string(caller)) {

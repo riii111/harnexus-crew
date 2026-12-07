@@ -41,8 +41,11 @@ async fn resolve_in(
   }
 
   let session = open_requested_session(ctx, args.request)
-  if @jsonio.field(state_json(session.pending), "autonomyGeneration")
-    is String(_) {
+  if session.pending is Some(pending) &&
+    (
+      pending.contains("autonomyGeneration") ||
+      pending.contains("autonomyEventId")
+    ) {
     return @store.with_lock(@path.dirname(session.pending_path), "resolve", () => {
       let locked = open_requested_session(ctx, args.request)
       resolve_autonomous(ctx, locked, args.sent, thread)

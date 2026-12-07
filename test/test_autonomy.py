@@ -122,7 +122,7 @@ class AutonomySkillInstall(unittest.TestCase):
 
 
 class AutonomyRecovery(unittest.TestCase):
-    def test_resolve_reconciles_host_receipt_and_keeps_stopped_grant_historical(self):
+    def test_resolve_recovers_legacy_receipt_id_without_reactivating_stopped_grant(self):
         base = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
         base.update(name="recover-historical", argv=[], bridge=None, env={"CODEX_THREAD_ID": "caller", "HARNEXUS_CALL_SOCKET": "off"})
         pending = "state/harnexus-crew/launch/" + LAUNCH_KEY[:16] + "/pending.json"
@@ -132,7 +132,7 @@ class AutonomyRecovery(unittest.TestCase):
             "threadId": "child",
             "parentThreadId": "caller",
             "autonomyGeneration": GEN,
-            "autonomyEventId": LAUNCH_EVENT,
+            # A pending launch written before Crew saved its receipt ID.
             "request": json.loads(base["files"]["work/launch.json"]),
             "arguments": {"model": "opus", "thinking": "xhigh"},
         })

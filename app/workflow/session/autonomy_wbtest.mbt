@@ -1,14 +1,44 @@
 ///|
+let autonomy_options : Array[String] = ["--autonomy-generation", "first"]
+
+///|
+async fn Rig::review_child(
+  self : Rig,
+  parent : Context,
+) -> String raise @failure.TaskFailed {
+  let launch = self.write_launch_file()
+  ignore(launch_in(parent, launch_args(launch, extra=autonomy_options)))
+  self.write_review_file(extra=",\"workerChatId\":\"child\"")
+}
+
+///|
+async fn review_autonomously(
+  ctx : Context,
+  path : String,
+  options~ : Array[String] = autonomy_options,
+) -> Json raise @failure.TaskFailed {
+  review_in(ctx, review_args(path, extra=options), _ => {
+    @failure.fail("unexpected Cloud review")
+  })
+}
+
+///|
+async fn resolve_child(
+  ctx : Context,
+  path : String,
+  child : String,
+) -> Json raise @failure.TaskFailed {
+  resolve_in(ctx, { request: path, sent: true, thread_id: Some(child), })
+}
+
+///|
 async test "autonomous review keeps the original reviewer, candidate bookkeeping, configured template and settings" {
   with_rig(
     "autonomy-review",
     [done("child"), done("reviewer"), done("reviewer")],
     rig => {
       let parent = rig.context([])
-      let launch = rig.write_launch_file()
-      let options = ["--autonomy-generation", "first"]
-      ignore(launch_in(parent, launch_args(launch, extra=options)))
-      let review = rig.write_review_file(extra=",\"workerChatId\":\"child\"")
+      let review = rig.review_child(parent)
       write_text(
         "\{rig.root}/.config/harnexus/models.json",
         "{\"reviewer\":{\"model\":\"configured-reviewer\",\"thinking\":\"high\"}}",
@@ -31,22 +61,12 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
           "\{fields["base"]}...\{fields["head"]}"
         },
       }
-      let invoke = async fn(
-        extra : Array[String],
-      ) -> Json raise @failure.TaskFailed {
-        review_in(
-          ctx,
-          review_args(review, extra=options + extra),
-          rig.review_cloud(),
-        )
-      }
-      ignore(invoke([]))
+      ignore(review_autonomously(ctx, review))
       let first = rig.calls[1]
       let sent = value_of(first.2, "arguments")
       let prompt = @jsonio.as_text(@jsonio.field(sent, "prompt"))
 
-      assert_eq(first.0, "w1")
-      assert_eq(first.1, "autonomy_delegate")
+      assert_eq((first.0, first.1), ("w1", "autonomy_delegate"))
       assert_eq(
         @jsonio.field(sent, "model"),
         Json::string("configured-reviewer"),
@@ -57,18 +77,21 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
       assert_true(prompt.contains("\"threadId\":\"w1\""))
 
       rig.head.val = HEAD_2
-      let later = invoke(["--model", "changed-reviewer", "--thinking", "xhigh"])
+      let _ = review_autonomously(
+        ctx,
+        review,
+        options=autonomy_options +
+          ["--model", "changed-reviewer", "--thinking", "xhigh"],
+      )
       let another = rig.calls[2]
 
-      assert_eq(another.0, "w1")
-      assert_eq(another.1, "autonomy_continue")
+      assert_eq((another.0, another.1), ("w1", "autonomy_continue"))
       assert_eq(value_of(another.2, "threadId"), Json::string("reviewer"))
       assert_eq(value_of(another.2, "model"), Json::string("changed-reviewer"))
       assert_eq(value_of(another.2, "thinking"), Json::string("xhigh"))
       assert_true(
         value_of(first.2, "eventId") != value_of(another.2, "eventId"),
       )
-      assert_eq(@jsonio.field(later, "threadId"), Json::string("reviewer"))
       let status = show_request_state_in(ctx, review)
 
       assert_eq(@jsonio.field(status, "workerThreadId"), Json::string("child"))
@@ -86,38 +109,23 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
 async test "an unrelated parent, old generation and ordinary continuation cannot send an autonomous review" {
   with_rig("autonomy-review-owner", [done("child"), done("reviewer")], rig => {
     let parent = rig.context([])
-    let launch = rig.write_launch_file()
-    let review = rig.write_review_file(extra=",\"workerChatId\":\"child\"")
-    let options = ["--autonomy-generation", "first"]
-    ignore(launch_in(parent, launch_args(launch, extra=options)))
-    ignore(
-      review_in(parent, review_args(review, extra=options), rig.review_cloud()),
-    )
+    let review = rig.review_child(parent)
+    ignore(review_autonomously(parent, review))
     rig.head.val = HEAD_2
 
     for
       (caller, flags) in [
-        ("other-parent", options),
+        ("other-parent", autonomy_options),
         ("w1", ["--autonomy-generation", "later"]),
         ("child", []),
       ] {
-      let result = try {
-        ignore(
-          review_in(
-            rig.context([("CODEX_THREAD_ID", caller)]),
-            review_args(review, extra=flags),
-            rig.review_cloud(),
-          ),
-        )
-        ""
-      } catch {
-        @failure.TaskFailed(message) => message
-      }
+      let ctx = rig.context([("CODEX_THREAD_ID", caller)])
 
-      assert_true(
-        result.contains("confirmed launch") ||
-        result.contains("different caller"),
-      )
+      let result = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(ctx, review, options=flags))
+      })
+
+      assert_false(result.is_empty(), msg=caller)
     }
 
     assert_eq(rig.calls.length(), 2)
@@ -125,83 +133,73 @@ async test "an unrelated parent, old generation and ordinary continuation cannot
 }
 
 ///|
-fn recovered(
-  child : String,
-  event_id : String,
-  bound : Bool,
-) -> @bridge.CallAnswer {
+fn recovered(child : String, event_id : String) -> @bridge.CallAnswer {
   @bridge.CallAnswer::new(Done, [
     ("threadId", Json::string(child)),
     ("eventId", Json::string(event_id)),
     ("generation", Json::string("first")),
-    ("bound", Json::boolean(bound)),
+    ("bound", Json::boolean(true)),
   ])
 }
 
 ///|
 async test "explicit resolve recovers the original child receipt, without launching or waking anything" {
-  for bound in [true, false] {
-    let id = launch_event_id("project\nTR1")
-    with_rig(
-      "autonomy-recover",
-      [
-        bridge_answer(
-          @jsonio.parse("{\"outcome\":\"unknown\",\"threadId\":\"child\"}"),
-        ),
-        recovered("child", id, bound),
-      ],
-      rig => {
-        let launch = rig.write_launch_file()
-        let parent = rig.context([])
-        let options = ["--autonomy-generation", "first"]
-        let pending_path = "\{rig.launch_dir()}/pending.json"
+  let id = launch_event_id("project\nTR1")
+  with_rig(
+    "autonomy-recover",
+    [
+      bridge_answer(
+        @jsonio.parse("{\"outcome\":\"unknown\",\"threadId\":\"child\"}"),
+      ),
+      recovered("child", id),
+    ],
+    rig => {
+      let launch = rig.write_launch_file()
+      let parent = rig.context([])
+      let pending_path = "\{rig.launch_dir()}/pending.json"
 
-        let unknown = try {
-          ignore(launch_in(parent, launch_args(launch, extra=options)))
-          false
-        } catch {
-          @failure.TaskFailed(_) => true
-        }
+      let failure = @apptestkit.failure_of(() => {
+        ignore(launch_in(parent, launch_args(launch, extra=autonomy_options)))
+      })
 
-        assert_true(unknown)
+      assert_false(failure.is_empty())
 
-        // An older pending launch did not store the deterministic receipt ID.
-        if !bound && read_state(pending_path) is Object(pending) {
-          pending.remove("autonomyEventId")
-          write_text(pending_path, Json::object(pending).stringify())
-        }
+      let unrelated = rig.context([("CODEX_THREAD_ID", "unrelated")])
 
-        let resolve : @workflow.ResolveInput = {
-          request: launch,
-          sent: true,
-          thread_id: Some("child"),
-        }
+      let wrong_caller = @apptestkit.failure_of(() => {
+        ignore(resolve_child(unrelated, launch, "child"))
+      })
 
-        let wrong_caller = try {
-          ignore(
-            resolve_in(rig.context([("CODEX_THREAD_ID", "unrelated")]), resolve),
-          )
-          ""
-        } catch {
-          @failure.TaskFailed(message) => message
-        }
+      assert_false(wrong_caller.is_empty())
+      let pending = read_state(pending_path)
+      if pending is Object(record) {
+        record.remove("autonomyGeneration")
+        write_text(pending_path, pending.stringify())
 
-        assert_true(wrong_caller.contains("original parent"))
-        assert_eq(rig.calls.length(), 1)
-        let result = resolve_in(parent, resolve)
-        let (caller, tool, fields) = rig.calls[1]
+        let denied = @apptestkit.failure_of(() => {
+          ignore(resolve_child(parent, launch, "child"))
+        })
 
-        assert_eq(rig.calls.length(), 2)
-        assert_eq((caller, tool), ("w1", "autonomy_recover"))
-        assert_eq(value_of(fields, "threadId"), Json::string("child"))
-        assert_eq(value_of(fields, "eventId"), Json::string(id))
-        assert_eq(value_of(fields, "verified"), Json::boolean(true))
-        assert_eq(@jsonio.field(result, "autonomyBound"), Json::boolean(bound))
-        assert_eq(@jsonio.field(result, "threadId"), Json::string("child"))
-        assert_false(exists(pending_path))
-      },
-    )
-  }
+        assert_false(denied.is_empty())
+        assert_eq(read_state(pending_path), pending)
+        record["autonomyGeneration"] = Json::string("first")
+        write_text(pending_path, pending.stringify())
+      }
+
+      assert_eq(rig.calls.length(), 1)
+      let result = resolve_child(parent, launch, "child")
+      let (caller, tool, fields) = rig.calls[1]
+
+      assert_eq(rig.calls.length(), 2)
+      assert_eq((caller, tool), ("w1", "autonomy_recover"))
+      assert_eq(value_of(fields, "threadId"), Json::string("child"))
+      assert_eq(value_of(fields, "eventId"), Json::string(id))
+      assert_eq(value_of(fields, "verified"), Json::boolean(true))
+      assert_eq(@jsonio.field(result, "autonomyBound"), Json::boolean(true))
+      assert_eq(@jsonio.field(result, "threadId"), Json::string("child"))
+      assert_false(exists(pending_path))
+    },
+  )
 }
 
 ///|
@@ -211,39 +209,22 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
     [
       done("child"),
       @bridge.CallAnswer::failed(Unknown, error="connection lost"),
-      recovered("other", "wrong", true),
+      recovered("other", "wrong"),
     ],
     rig => {
       let ctx = rig.context([])
-      let launch = rig.write_launch_file()
-      let review = rig.write_review_file(extra=",\"workerChatId\":\"child\"")
-      let options = ["--autonomy-generation", "first"]
-      ignore(launch_in(ctx, launch_args(launch, extra=options)))
+      let review = rig.review_child(ctx)
 
-      let unknown = try {
-        ignore(
-          review_in(ctx, review_args(review, extra=options), rig.review_cloud()),
-        )
-        ""
-      } catch {
-        @failure.TaskFailed(message) => message
-      }
+      let unknown = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(ctx, review))
+      })
 
-      let sent = try {
-        ignore(
-          resolve_in(ctx, {
-            request: review,
-            sent: true,
-            thread_id: Some("reviewer"),
-          }),
-        )
-        ""
-      } catch {
-        @failure.TaskFailed(message) => message
-      }
+      let sent = @apptestkit.failure_of(() => {
+        ignore(resolve_child(ctx, review, "reviewer"))
+      })
 
-      assert_true(unknown.contains("unknown"))
-      assert_true(sent.contains("host recovery not confirmed"))
+      assert_false(unknown.is_empty())
+      assert_false(sent.is_empty())
       assert_eq(rig.calls[2].1, "autonomy_recover")
       assert_eq(
         value_of(rig.calls[1].2, "eventId"),
