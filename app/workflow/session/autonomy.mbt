@@ -49,13 +49,22 @@ fn return_envelope(parent : String, generation : String) -> String {
 ///|
 /// Leave Session's create/send bookkeeping intact. Only the transport crosses
 /// the generation fence, and a rejection never falls back to the manual route.
-fn gate_ports(ports : Ports, generation : String, event_id : String) -> Ports {
+fn gate_ports(
+  ports : Ports,
+  generation : String,
+  event_id : String,
+  parent? : String,
+) -> Ports {
   {
     ..ports,
     call: (caller, tool, args) => {
       let payload : Map[String, Json] = {
         "generation": Json::string(generation),
         "eventId": Json::string(event_id),
+      }
+
+      if parent is Some(id) {
+        payload["parentThreadId"] = Json::string(id)
       }
 
       if tool == "create_thread" {
@@ -73,14 +82,10 @@ fn gate_ports(ports : Ports, generation : String, event_id : String) -> Ports {
 }
 
 ///|
-/// Select a launch by its original project/task; never substitute the caller
-/// thread for the worker, or trust an unverified Worker ID in a review request.
-fn worker_generation(
+fn confirmed_autonomous_launch(
   ctx : Context,
   request : @request.ReviewRequest,
-  parent : String,
-  worker : String,
-) -> String? raise @failure.TaskFailed {
+) -> Map[String, Json]? raise @failure.TaskFailed {
   guard request.project_id is Some(project) else { return None }
   let directory = @store.state_directory(
     ctx.env.state_root(),
@@ -88,8 +93,21 @@ fn worker_generation(
     "\{project}\n\{request.task_id}",
   )
   let records = @store.read_records(directory)
-  guard records.pending is None &&
-    records.state is Some(Object(state)) &&
+  guard records.pending is None && records.state is Some(Object(state)) else {
+    return None
+  }
+
+  Some(state)
+}
+
+///|
+fn worker_generation(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  parent : String,
+  worker : String,
+) -> String? raise @failure.TaskFailed {
+  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
     state.get("parentThreadId") == Some(Json::string(parent)) &&
     state.get("threadId") == Some(Json::string(worker)) &&
     state.get("autonomyGeneration") is Some(String(generation)) else {
@@ -97,6 +115,41 @@ fn worker_generation(
   }
 
   Some(generation)
+}
+
+///|
+fn launched_worker_for_parent(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  parent : String,
+) -> String? raise @failure.TaskFailed {
+  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
+    state.get("parentThreadId") == Some(Json::string(parent)) &&
+    state.get("autonomyGeneration") is Some(String(_)) &&
+    state.get("threadId") is Some(String(worker)) &&
+    worker != parent else {
+    return None
+  }
+
+  Some(worker)
+}
+
+///|
+fn registered_worker_parent(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  worker : String,
+  generation : String,
+) -> String? raise @failure.TaskFailed {
+  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
+    state.get("threadId") == Some(Json::string(worker)) &&
+    state.get("autonomyGeneration") == Some(Json::string(generation)) &&
+    state.get("parentThreadId") is Some(String(parent)) &&
+    parent != worker else {
+    return None
+  }
+
+  Some(parent)
 }
 
 ///|
@@ -124,9 +177,21 @@ async fn resolve_autonomous(
 
   check_autonomy_host(ctx.env, Some(generation))
   let caller = @request.read_caller_id(ctx.env)
-  if pending.get("parentThreadId") != Some(Json::string(caller)) {
+
+  let parent = match pending.get("parentThreadId") {
+    Some(String(id)) => id
+    _ => @failure.fail("the pending autonomous operation has no parent")
+  }
+
+  let worker = @jsonio.field(value_of(pending, "candidate"), "workerChatId")
+
+  if caller != parent &&
+    (
+      worker != Json::string(caller) ||
+      pending.get("autonomyRequesterThreadId") != Some(Json::string(caller))
+    ) {
     @failure.fail(
-      "only the original parent may resolve an autonomous operation",
+      "only the original parent or the requesting worker may resolve an autonomous operation",
     )
   }
 
@@ -168,12 +233,18 @@ async fn resolve_autonomous(
       @failure.fail("the pending autonomous operation has no creation event ID")
   }
 
-  let answer = (ctx.recover_child)({
+  let recovery = {
     "generation": Json::string(generation),
     "eventId": Json::string(event_id),
     "threadId": Json::string(child),
     "verified": Json::boolean(true),
-  })
+  }
+
+  if caller != parent {
+    recovery["parentThreadId"] = Json::string(parent)
+  }
+
+  let answer = (ctx.recover_child)(recovery)
   guard answer.outcome == "done" &&
     answer.fields.get("generation") == Some(Json::string(generation)) &&
     answer.fields.get("eventId") == Some(Json::string(event_id)) &&

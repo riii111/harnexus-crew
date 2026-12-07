@@ -76,9 +76,40 @@ async fn open_requested_session(
   let caller = @request.read_caller_id(ctx.env)
 
   let worker = match request.worker_chat_id {
-    Some(id) if id != caller &&
-      worker_generation(ctx, request, caller, id) is Some(_) => id
-    _ => caller
+    Some(id) if id == caller => caller
+    Some(id) if worker_generation(ctx, request, caller, id) is Some(_) => id
+    Some(_) =>
+      @failure.fail(
+        "workerChatId must name the caller or a confirmed worker launched by the caller",
+      )
+    None =>
+      match launched_worker_for_parent(ctx, request, caller) {
+        Some(id) => {
+          let candidate = open_review_session(ctx.env, ctx.ports, request, id)
+          let record = if candidate.pending is Some(pending) {
+            pending
+          } else {
+            match candidate.state {
+              Some(fields) => fields
+              None => {}
+            }
+          }
+
+          if record.get("parentThreadId") == Some(Json::string(caller)) {
+            let own = open_review_session(ctx.env, ctx.ports, request, caller)
+            if own.state is Some(_) || own.pending is Some(_) {
+              @failure.fail(
+                "both caller and worker have review sessions; set workerChatId to the intended thread",
+              )
+            }
+
+            id
+          } else {
+            caller
+          }
+        }
+        None => caller
+      }
   }
 
   open_review_session(
