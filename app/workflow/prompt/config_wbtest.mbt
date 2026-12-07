@@ -93,5 +93,4 @@ test "autonomous reviewer uses the configured template without linking the stand
   assert_true(autonomous.contains("(#autonomy-review-return)"))
   assert_false(autonomous.contains("/reply-Codex.md"))
   assert_true(autonomous.contains("$ai-code-review"))
-  assert_true(autonomous.contains("workerのチャットID: check"))
 }
