@@ -60,6 +60,8 @@ class AutonomyLaunch(unittest.TestCase):
         self.assertEqual(("opus", "xhigh", "project"), (sent["model"], sent["thinking"], sent["target"]["projectId"]))
         self.assertIn(json.dumps({"threadId": "caller", "generation": GEN}, separators=(",", ":")), sent["prompt"])
         self.assertIn("harnexus autonomy event", sent["prompt"])
+        self.assertIn("通常経路の reviewer や PR監視を起動しない", sent["prompt"])
+        self.assertIn("harnexus-crew review --autonomy-generation", sent["prompt"])
         self.assertEqual(("caller", GEN), (record["parentThreadId"], record["autonomyGeneration"]))
 
     def test_lost_or_unrecognized_host_answer_is_unknown_and_blocks_another_attempt(self):

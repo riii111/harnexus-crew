@@ -63,6 +63,8 @@ async fn review_in(
   let worker = match request.worker_chat_id {
     None => caller
     Some(id) if id == caller => caller
+    Some(id) if args.autonomy_generation is Some(generation) &&
+      worker_generation(ctx, request, caller, id) == Some(generation) => id
     Some(_) =>
       @failure.fail(
         "workerChatId in the request must equal \{ctx.host.thread_variable}",
@@ -70,6 +72,7 @@ async fn review_in(
   }
 
   let parent = match args.autonomy_generation {
+    Some(_) if worker != caller => Some(caller)
     Some(generation) =>
       match registered_worker_parent(ctx, request, worker, generation) {
         Some(id) => Some(id)
@@ -85,6 +88,11 @@ async fn review_in(
   let session = open_review_session(ctx.env, ctx.ports, request, worker)
   session.check_idle()
   let state = state_json(session.state)
+  let legacy = args.autonomy_generation is Some(_) && caller != worker
+
+  if legacy && session.state is None {
+    @failure.fail("only the worker may start a new autonomous review")
+  }
 
   if session.state is Some(kept) {
     let generation = kept.get("autonomyGeneration")
@@ -93,7 +101,12 @@ async fn review_in(
       None => generation is None
       Some(id) =>
         generation == Some(Json::string(id)) &&
-        kept.get("parentThreadId") == parent.map(Json::string)
+        kept.get("parentThreadId") == parent.map(Json::string) &&
+        (if legacy {
+          kept.get("autonomyRequesterThreadId") is None
+        } else {
+          kept.get("autonomyRequesterThreadId") == Some(Json::string(worker))
+        })
     }
 
     if !valid {
@@ -132,6 +145,12 @@ async fn review_in(
   )
 
   let prompt = match args.autonomy_generation {
+    Some(generation) if legacy =>
+      "## autonomy-review-return\n" +
+      "レビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、固定 base・head、判定と根拠を固定した親と世代 " +
+      return_envelope(caller, generation) +
+      " へ返す。候補ごとに固定した eventId と prompt を加えた JSON を harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
+      (ctx.prompt)(AutonomousReviewer, fields)
     Some(generation) => {
       let parent_id = parent.unwrap()
       "## autonomy-review-return\n" +
@@ -184,9 +203,15 @@ async fn review_in(
       let id = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
       let parent_id = parent.unwrap()
       records.append(autonomy_metadata(parent_id, generation, id))
-      {
-        ..session,
-        ports: gate_ports(ctx.ports, generation, id, parent=parent_id),
+
+      if legacy {
+        { ..session, ports: gate_ports(ctx.ports, generation, id), }
+      } else {
+        records.push(("autonomyRequesterThreadId", Json::string(worker)))
+        {
+          ..session,
+          ports: gate_ports(ctx.ports, generation, id, parent=parent_id),
+        }
       }
     }
     None => session
@@ -248,7 +273,10 @@ fn open_review_session(
         "settings": first_set(settings),
       }
 
-      for key in ["parentThreadId", "autonomyGeneration", "autonomyEventId"] {
+      for
+        key in [
+          "parentThreadId", "autonomyGeneration", "autonomyEventId", "autonomyRequesterThreadId",
+        ] {
         if pending.get(key) is Some(value) {
           confirmed[key] = value
         }

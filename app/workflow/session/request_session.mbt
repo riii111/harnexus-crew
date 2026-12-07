@@ -78,6 +78,27 @@ async fn open_requested_session(
   let worker = match request.worker_chat_id {
     Some(id) if id != caller &&
       worker_generation(ctx, request, caller, id) is Some(_) => id
+    None =>
+      match launched_worker_for_parent(ctx, request, caller) {
+        Some(id) => {
+          let candidate = open_review_session(ctx.env, ctx.ports, request, id)
+          let record = if candidate.pending is Some(pending) {
+            pending
+          } else {
+            match candidate.state {
+              Some(fields) => fields
+              None => {}
+            }
+          }
+
+          if record.get("parentThreadId") == Some(Json::string(caller)) {
+            id
+          } else {
+            caller
+          }
+        }
+        None => caller
+      }
     _ => caller
   }
 

@@ -109,6 +109,31 @@ fn worker_generation(
 }
 
 ///|
+fn launched_worker_for_parent(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  parent : String,
+) -> String? raise @failure.TaskFailed {
+  guard request.project_id is Some(project) else { return None }
+  let directory = @store.state_directory(
+    ctx.env.state_root(),
+    "launch",
+    "\{project}\n\{request.task_id}",
+  )
+  let records = @store.read_records(directory)
+  guard records.pending is None &&
+    records.state is Some(Object(state)) &&
+    state.get("parentThreadId") == Some(Json::string(parent)) &&
+    state.get("autonomyGeneration") is Some(String(_)) &&
+    state.get("threadId") is Some(String(worker)) &&
+    worker != parent else {
+    return None
+  }
+
+  Some(worker)
+}
+
+///|
 fn registered_worker_parent(
   ctx : Context,
   request : @request.ReviewRequest,
@@ -165,9 +190,14 @@ async fn resolve_autonomous(
   }
 
   let worker = @jsonio.field(value_of(pending, "candidate"), "workerChatId")
-  if caller != parent && worker != Json::string(caller) {
+
+  if caller != parent &&
+    (
+      worker != Json::string(caller) ||
+      pending.get("autonomyRequesterThreadId") != Some(Json::string(caller))
+    ) {
     @failure.fail(
-      "only the original parent or reviewed worker may resolve an autonomous operation",
+      "only the original parent or the requesting worker may resolve an autonomous operation",
     )
   }
 
