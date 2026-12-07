@@ -89,6 +89,57 @@ class AutonomyLaunch(unittest.TestCase):
                 self.assertEqual([], result.requests)
 
 
+class AutonomyReview(unittest.TestCase):
+    def test_worker_requests_each_candidate_and_reuses_reviewer(self):
+        launch = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
+        review = json.loads((REPO / "test/cases/review-creates-reviewer.json").read_text())
+        launch.update(name="autonomy-worker-review", argv=[], git=review["git"])
+        launch["files"].update(review["files"])
+        launch["bridge"] = [
+            {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "w1"}},
+            review["bridge"][0],
+            {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "r1"}},
+            {"match": {"tool": "autonomy_continue"}, "answer": {"outcome": "done", "threadId": "r1"}},
+        ]
+        review_args = ["review", "--request", "review.json", "--autonomy-generation", GEN]
+
+        def exercise(rig):
+            started = rig.run(GATED)
+            rig.sandbox.env["CODEX_THREAD_ID"] = "w1"
+            first = rig.run(review_args)
+            duplicate = rig.run(review_args)
+            rig.commit("test: candidate 2", "{{home}}/.codex/worktrees/ab12/repo")
+            second = rig.run(review_args)
+            state = rig.run(["state", "--request", "review.json"])
+            return started, first, duplicate, second, state
+
+        seen = with_rig(launch, exercise)
+        started, first, duplicate, second, state = seen.result
+        requests = [json.loads(line) for line in seen.requests]
+
+        self.assertEqual([0, 0, 1, 0, 0], [x["code"] for x in seen.result], seen.result)
+        self.assertIn("already sent", duplicate["stderr"])
+        self.assertEqual(["autonomy_delegate", "list_projects", "autonomy_delegate", "autonomy_continue"],
+                         [x["tool"] for x in requests])
+        created, continued = requests[2:]
+
+        self.assertEqual(("w1", "caller", GEN),
+                         (created["threadId"], created["arguments"]["parentThreadId"], created["arguments"]["generation"]))
+        self.assertEqual(("w1", "caller", "r1"),
+                         (continued["threadId"], continued["arguments"]["parentThreadId"], continued["arguments"]["threadId"]))
+        self.assertNotEqual(created["arguments"]["eventId"], continued["arguments"]["eventId"])
+        prompt = created["arguments"]["arguments"]["prompt"]
+
+        self.assertIn('"threadId":"w1"', prompt)
+        self.assertIn('parentThreadId', prompt)
+        self.assertIn('"caller"', prompt)
+        shown = json.loads(state["stdout"])
+
+        self.assertEqual(("w1", "r1", GEN), (shown["workerThreadId"], shown["reviewerThreadId"], shown["autonomyGeneration"]))
+        self.assertIn(shown["base"], continued["arguments"]["prompt"])
+        self.assertIn(shown["head"], continued["arguments"]["prompt"])
+
+
 class AutonomySkillInstall(unittest.TestCase):
     def test_explicit_skills_link_idempotently_without_touching_other_skills(self):
         with tempfile.TemporaryDirectory() as directory:

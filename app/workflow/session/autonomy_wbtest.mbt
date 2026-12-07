@@ -43,10 +43,11 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
         "\{rig.root}/.config/harnexus/models.json",
         "{\"reviewer\":{\"model\":\"configured-reviewer\",\"thinking\":\"high\"}}",
       )
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
       let ctx = {
-        ..parent,
+        ..worker,
         review_project: caller => {
-          if caller != "w1" {
+          if caller != "child" {
             @failure.fail("review project queried for the wrong caller")
           }
 
@@ -66,15 +67,24 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
       let sent = value_of(first.2, "arguments")
       let prompt = @jsonio.as_text(@jsonio.field(sent, "prompt"))
 
-      assert_eq((first.0, first.1), ("w1", "autonomy_delegate"))
+      assert_eq((first.0, first.1), ("child", "autonomy_delegate"))
+      assert_eq(value_of(first.2, "parentThreadId"), Json::string("w1"))
       assert_eq(
         @jsonio.field(sent, "model"),
         Json::string("configured-reviewer"),
       )
       assert_eq(@jsonio.field(sent, "thinking"), Json::string("high"))
       assert_true(prompt.has_suffix("\{BASE}...\{HEAD_1}"))
-      assert_true(prompt.contains("\"threadId\":\"w1\""))
+      assert_true(prompt.contains("\"threadId\":\"child\""))
+      assert_true(prompt.contains("parentThreadId"))
+      assert_true(prompt.contains("\"w1\""))
 
+      let duplicate = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(ctx, review))
+      })
+
+      assert_true(duplicate.contains("already sent"))
+      assert_eq(rig.calls.length(), 2)
       rig.head.val = HEAD_2
       let _ = review_autonomously(
         ctx,
@@ -84,7 +94,8 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
       )
       let another = rig.calls[2]
 
-      assert_eq((another.0, another.1), ("w1", "autonomy_continue"))
+      assert_eq((another.0, another.1), ("child", "autonomy_continue"))
+      assert_eq(value_of(another.2, "parentThreadId"), Json::string("w1"))
       assert_eq(value_of(another.2, "threadId"), Json::string("reviewer"))
       assert_eq(value_of(another.2, "model"), Json::string("changed-reviewer"))
       assert_eq(value_of(another.2, "thinking"), Json::string("xhigh"))
@@ -109,13 +120,15 @@ async test "an unrelated parent, old generation and ordinary continuation cannot
   with_rig("autonomy-review-owner", [done("child"), done("reviewer")], rig => {
     let parent = rig.context([])
     let review = rig.review_child(parent)
-    ignore(review_autonomously(parent, review))
+    let worker = rig.context([("CODEX_THREAD_ID", "child")])
+    ignore(review_autonomously(worker, review))
     rig.head.val = HEAD_2
 
     for
       (caller, flags) in [
         ("other-parent", autonomy_options),
-        ("w1", ["--autonomy-generation", "later"]),
+        ("w1", autonomy_options),
+        ("child", ["--autonomy-generation", "later"]),
         ("child", []),
       ] {
       let ctx = rig.context([("CODEX_THREAD_ID", caller)])
@@ -129,6 +142,39 @@ async test "an unrelated parent, old generation and ordinary continuation cannot
 
     assert_eq(rig.calls.length(), 2)
   })
+}
+
+///|
+async test "host rejection never falls back to an ungated review" {
+  with_rig(
+    "autonomy-review-stopped",
+    [
+      done("child"),
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"rejected\",\"message\":\"stale generation\"}",
+        ),
+      ),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let review = rig.review_child(parent)
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+
+      let failure = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(worker, review))
+      })
+
+      assert_true(failure.contains("not sent"))
+      assert_eq(rig.calls.length(), 2)
+      assert_eq(rig.calls[1].1, "autonomy_delegate")
+      assert_false(
+        exists(
+          "\{rig.state_dir("review", "\{rig.checkout()}\nchild")}/pending.json",
+        ),
+      )
+    },
+  )
 }
 
 ///|
@@ -214,17 +260,20 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
       let ctx = rig.context([])
       let review = rig.review_child(ctx)
 
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+
       let unknown = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(ctx, review))
+        ignore(review_autonomously(worker, review))
       })
 
       let sent = @apptestkit.failure_of(() => {
-        ignore(resolve_child(ctx, review, "reviewer"))
+        ignore(resolve_child(worker, review, "reviewer"))
       })
 
       assert_false(unknown.is_empty())
       assert_false(sent.is_empty())
       assert_eq(rig.calls[2].1, "autonomy_recover")
+      assert_eq(value_of(rig.calls[2].2, "parentThreadId"), Json::string("w1"))
       assert_eq(
         value_of(rig.calls[1].2, "eventId"),
         value_of(rig.calls[2].2, "eventId"),
