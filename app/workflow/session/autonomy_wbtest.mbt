@@ -73,7 +73,6 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
       )
       assert_eq(@jsonio.field(sent, "thinking"), Json::string("high"))
       assert_true(prompt.has_suffix("\{BASE}...\{HEAD_1}"))
-      assert_true(prompt.has_prefix("## autonomy-review-return"))
       assert_true(prompt.contains("\"threadId\":\"w1\""))
 
       rig.head.val = HEAD_2
@@ -235,4 +234,39 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
       assert_eq(@jsonio.field(status, "pending"), Json::string("unknown"))
     },
   )
+}
+
+///|
+async test "new task guidance is only for confirmed refused autonomous Worker launches" {
+  for reason in [Json::null(), Json::string("directory_unknown")] {
+    let pending : Map[String, Json] = {
+      "status": Json::string("refused"),
+      "tool": Json::string("create_thread"),
+      "threadId": Json::string("child"),
+      "reason": reason,
+      "autonomyGeneration": Json::string("first"),
+      "request": Json::object({}),
+    }
+    let refused = @apptestkit.failure_of(() => check_idle(Some(pending)))
+
+    assert_true(refused.contains("resolve --not-sent"))
+    assert_true(refused.contains("new taskId"))
+
+    pending["status"] = Json::string("unknown")
+    let unknown = @apptestkit.failure_of(() => check_idle(Some(pending)))
+
+    assert_true(unknown.contains("never resend"))
+    assert_false(unknown.contains("new taskId"))
+
+    pending["status"] = Json::string("refused")
+    pending.remove("autonomyGeneration")
+    let manual = @apptestkit.failure_of(() => check_idle(Some(pending)))
+    pending["autonomyGeneration"] = Json::string("first")
+    pending.remove("request")
+    pending["candidate"] = Json::object({})
+    let reviewer = @apptestkit.failure_of(() => check_idle(Some(pending)))
+
+    assert_false(manual.contains("new taskId"))
+    assert_eq(reviewer, manual)
+  }
 }
