@@ -63,9 +63,11 @@ else:
             self.assertEqual(0, invoke("one").returncode)
             self.assertEqual(0, invoke("two").returncode)
             config.chmod(0o644)
+
             self.assertNotEqual(0, invoke("two").returncode)
 
             bound = [json.loads(body) for operation, body in map(json.loads, calls.read_text().splitlines())
                      if operation == "bind"]
+
             self.assertEqual([{"generation": "one", "sourceThreadId": "observer"},
                               {"generation": "two", "sourceThreadId": "observer"}], bound)
