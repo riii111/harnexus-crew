@@ -186,7 +186,7 @@ async test "a legacy parent-owned reviewer continues only from the parent" {
       )
       assert_eq(
         @jsonio.as_text(value_of(payload, "prompt")),
-        "## autonomy-review-return\nレビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 {\"threadId\":\"w1\",\"generation\":\"first\"} へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n検証を終えた判定イベントには、harnexus autonomy --help に acknowledge がある場合だけ completedResult: true を加える。相談や検証不能の報告は従来どおり送る。\n\nreviewer prompt for TR1",
+        "## autonomy-review-return\nレビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 {\"threadId\":\"w1\",\"generation\":\"first\"} へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n検証を終えた判定イベントには、harnexus --help に acknowledge がある場合だけ completedResult: true を加える。相談や検証不能の報告は従来どおり送る。\n\nreviewer prompt for TR1",
       )
       let shown = show_request_state_in(parent, review)
 
