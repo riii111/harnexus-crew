@@ -20,7 +20,6 @@ python3 -m unittest discover -s test # 1つのプロセスで順に動かす
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `test_cases.py`         | `cases/` の事例を1件ずつ動かし、`expected/cases/` の期待値と照らす                                                      |
 | `test_session.py`       | `launch`・`review`・`state`・`resolve`・`name` の複数回の実行。結果不明からの再開、同時起動                             |
-| `test_outcome.py`       | 親子の成果返却・受入の複数実行。重複、古い版、結果不明の起動                                                        |
 | `test_cloud.py`         | Cloudレビューの複数回の実行。再レビュー、停止からの復旧、`ask`、ロックの取り上げ                                        |
 | `test_adapter.py`       | `adapter serve` を実プロセスで動かし、応答の行、入力の終了、往復後のfd数を確かめる                                      |
 | `test_store.py`         | `test/probes/store` を複数起動し、ロック・原子的な書き込みの競合と途中終了を確かめる                                          |

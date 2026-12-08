@@ -31,7 +31,7 @@ fn usage_error_run(
 fn usage_line(command : String) -> String {
   match command {
     "launch" =>
-      "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--record-parent] [--autonomy-generation ID]"
+      "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID]"
     "review" =>
       "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID]"
     "state" => "state [--request REQUEST]"
@@ -40,8 +40,6 @@ fn usage_line(command : String) -> String {
     "name" => "name --pr PR"
     "watch" =>
       "watch [--dry-run [--pr PR]... | --release PR | --status | --sender | --link PR]"
-    "outcome" =>
-      "outcome --request REQUEST --operation (open|report|decide|show) [--input FILE]"
     "environment" => "environment"
     "check" => "check"
     "cloud" =>

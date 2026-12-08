@@ -49,12 +49,6 @@ async fn launch_in(
       }
     }
 
-    if args.record_parent && state.get("parentThreadId") is None {
-      @failure.fail(
-        "this task was already launched without a recorded parent; no new worker was started",
-      )
-    }
-
     return Json::object({
       "existing": value_of(state, "threadId"),
       "state": Json::string(session.state_path),
@@ -100,10 +94,6 @@ async fn launch_in(
     )
   }
 
-  if args.record_parent && args.autonomy_generation is None {
-    records.push(("parentThreadId", Json::string(caller)))
-  }
-
   session.send(caller, "create_thread", sent, records)
 }
 
@@ -128,16 +118,7 @@ fn open_launch_session(
         "sent": sent,
       }
 
-      if pending.get("parentThreadId") is Some(String(parent)) {
-        state["parentThreadId"] = Json::string(parent)
-      }
-
-      for key in ["autonomyGeneration", "autonomyEventId"] {
-        if pending.get(key) is Some(value) {
-          state[key] = value
-        }
-      }
-
+      keep_autonomy(pending, state)
       state
     },
     summarize=(state, _) => {
