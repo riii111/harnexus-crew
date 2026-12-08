@@ -45,11 +45,11 @@ Worker 用 request の例を示す。
 [`$autonomy-wake-setup`](../skills/autonomy-wake-setup/SKILL.md) の初回設定を済ませてから試す。
 
 - 許可したワークスペースで親を開始すると、親がその世代に Observer を許可する。
-  Observer の実行で `harnexus observer parents` に親が並び、目的・範囲・世代を読めることを確かめる。
-- Observer が `harnexus observer event` で根拠と今の判断に効く理由を送る。
+  Observer の実行で `harnexus observer parents dot` に親が並び、目的・範囲・世代を読めることを確かめる。
+- Observer が `harnexus observer event dot` で根拠と今の判断に効く理由を送る。
   親が根拠を評価し、次の調査や計画変更を判断する。
   Worker の報告なしで発見と判断まで届くことを確かめる。
-- 停止後は `parents` から親が消え、古い世代あての発見が `rejected` になる。
-  再開後も、新しい世代で許可し直すまで発見では起動しないことを確認する。
+- 停止後は `parents` から親が消えることを確かめる。
+  停止前の世代あての発見は、再開して新しい世代で許可し直した後も `rejected` になることを確かめる。
 - 実アプリでは、有益な発見と無関係な観測を分けて通知の有無を確認する。
   アプリと OS の通知は、親から Owner への通知とは別に確認する。

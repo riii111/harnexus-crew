@@ -53,6 +53,7 @@ Owner がサンドボックスの外で一度だけ行う。
 3. **配送:** 送る直前に `parents` を読み直し、同じ `threadId` と `generation` が残っているときだけ送る。
    `eventId` は発見ごとに一度だけ作り、入力と一緒に次の実行でも読める場所に残す。
    `prompt` には根拠と、どの判断に効くかを書く。
+   入力は JSON エンコーダーで組み立て、標準入力に渡す。
 
    ```sh
    printf '%s\n' '{"threadId":"<親>","generation":"<世代>","eventId":"<ID>","prompt":"<発見>"}' | harnexus observer event dot
@@ -62,7 +63,7 @@ Owner がサンドボックスの外で一度だけ行う。
 4. **結果:** `done` は送信の受付であり、親の起動の証明ではない。
    再送してよいのは `not_sent` のときだけで、同じ `eventId` と同じ入力で送る。
    `pending`・`unknown` は送達が不明なので、新しい ID でも送り直さない。
-   `rejected` はその発見を捨てる。
+   `rejected` と `invalid` はその発見を捨てる。
    拒否や失敗を通常のメッセージ送信で代えない。
 
 ## 完了の確認
