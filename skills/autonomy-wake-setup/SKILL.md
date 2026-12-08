@@ -13,7 +13,7 @@ Ownerが初回に観測を許可したら、日常操作は親での `$autonomy-
 1. 対象のPC・ワークスペースと許可済みの情報源を確認する。業務データは承認された環境内で扱う。既存の接続や観測設定を再利用し、追加の許可が必要なら、その場で必要な許可だけを具体的に聞く。
 2. 許可されたホストで `harnexus autonomy list` から候補を見つけ、`harnexus autonomy status THREAD` で親の有効状態・世代・目的・範囲を確認する。案件ごとのリンク、Issue、PR番号、チャンネル指定を前提にしない。
 3. 同じホストから、実在する Observer スレッド自身が Dots の発見を送れる経路と、ユーザーの追加入力を待たずに実行できる既存の手段を確認する。
-   隔離した親と Observer で、[Crew の観測手順](../autonomy-start/workflow.md#dots-による観測) と [harnexus の連携仕様](https://github.com/riii111/harnexus/blob/main/docs/thread-autonomy.md) に従って試す。
+   隔離した親と Observer で、[Crew の観測手順](https://github.com/riii111/harnexus-crew/blob/main/docs/autonomy-workflow.md#dots-による観測) と [harnexus の連携仕様](https://github.com/riii111/harnexus/blob/main/docs/thread-autonomy.md) に従って試す。
    通常のメッセージ送信で認可を迂回しない。経路がなければ永続設定は作らず、最初に不足している条件を伝える。
 4. 検証できたら、`${XDG_CONFIG_HOME:-$HOME/.config}/harnexus/autonomy-observers.json` に許可されたワークスペースだけを登録する。
    ワークスペースの正規化済み絶対ルートをキーに、実在する送信元と許可リポジトリを記録する。次は形式例であり、値は実際に確認した対象に置き換える。

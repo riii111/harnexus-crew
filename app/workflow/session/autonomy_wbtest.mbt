@@ -74,10 +74,14 @@ async test "autonomous review uses the autonomous template and passes reviewer s
         Json::string("configured-reviewer"),
       )
       assert_eq(@jsonio.field(sent, "thinking"), Json::string("high"))
+      // Reviewer templates link to this heading in place of the worker-direct reply.
+      assert_true(prompt.has_prefix("## autonomy-review-return\n"))
       assert_true(prompt.has_suffix("\{BASE}...\{HEAD_1}"))
       assert_true(prompt.contains("\"threadId\":\"child\""))
       assert_true(prompt.contains("parentThreadId"))
       assert_true(prompt.contains("\"w1\""))
+      assert_true(prompt.contains("再送でも変えない"))
+      assert_true(prompt.contains("別経路への転送もしない"))
 
       rig.head.val = HEAD_2
       let _ = review_autonomously(

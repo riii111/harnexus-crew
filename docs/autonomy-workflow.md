@@ -1,6 +1,6 @@
 # 隔離スレッドで自律性を試す
 
-自律性に対応した harnexus CLI とホストを用意し、使い捨ての親スレッドで[操作手順](operations.md)を試す。
+自律性に対応した harnexus CLI とホストを用意し、使い捨ての親スレッドで[操作手順](../skills/autonomy-start/operations.md)を試す。
 
 ## Issue のない調査
 
@@ -30,7 +30,7 @@ Worker 用 request の例を示す。
 
 ## Worker の報告で親を再開する
 
-1. 親で範囲と到達点を合意し、[委任手順](operations.md#委任レビュー差し戻し)で Worker を起動する。
+1. 親で範囲と到達点を合意し、[委任手順](../skills/autonomy-start/operations.md#委任レビュー差し戻し)で Worker を起動する。
    親 ID と開始世代は Worker の最初の依頼に入る。
 2. Worker は起動時の指示に従い、技術的な相談を自律イベントで伝える。
 3. 報告が作成応答より先に届いたら、親は実行中の `launch` と Crew の起動記録の確定を待つ。
