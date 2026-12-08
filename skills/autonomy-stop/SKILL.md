@@ -19,4 +19,3 @@ disable-model-invocation: true
    既存の結果と履歴を残す。
    この案件を再確認する heartbeat があれば削除する。
 5. 通常の会話に戻る。
-   再開には Owner の新しい明示的な開始依頼を使う。

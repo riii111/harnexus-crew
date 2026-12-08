@@ -85,13 +85,7 @@ async fn launch_in(
   if args.autonomy_generation is Some(generation) {
     records.append(autonomy_metadata(caller, generation, event_id))
     // A late worker must keep its original return route, not adopt a fresh grant.
-    let envelope = return_envelope(caller, generation)
-    sent["prompt"] = Json::string(
-      prompt +
-      "\n\n自律委任の返却先（固定）: " +
-      envelope +
-      "\n親への相談・完了の連絡は通常の返信手順と重ねない。この固定した返却先に eventId（task・round・candidate・報告種別で固定し、送信前に記録する）と prompt（結論・根拠の参照）を加えた JSON を harnexus autonomy event の標準入力に渡す。自分の実スレッドからだけ送り、停止・世代違い・送達不明なら別 ID での再送も別経路での起動もしない。この自律案件では通常の起動・レビュー・PR監視の手順よりこの指示を優先し、追加の worker と通常経路の reviewer や PR監視を起動しない。レビューが必要になったら、自分のスレッドで通常の依頼 JSON に固定された世代を指定し harnexus-crew review --autonomy-generation を実行する。返ったレビューの送信元と base・head を state の固定値と照合し、現在の HEAD も固定 head と一致することを確認する。指摘を反映して同じ reviewer に再依頼する。停止・世代違い・送達不明なら別経路を使わず親へ状況を報告する。許可された到達点まで進める。",
-    )
+    sent["prompt"] = Json::string(prompt + worker_guidance(caller, generation))
   }
 
   session.send(caller, "create_thread", sent, records)

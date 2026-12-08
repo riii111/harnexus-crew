@@ -134,12 +134,7 @@ async fn review_in(
 
   let prompt = match autonomy {
     Some(launch) =>
-      "## autonomy-review-return\n" +
-      "レビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、固定 base・head、判定と根拠を worker " +
-      return_envelope(worker, launch.generation) +
-      " に返す。parentThreadId に固定された親 " +
-      Json::string(launch.parent).stringify() +
-      " を指定し、候補ごとに固定した eventId と prompt を加えた JSON を、自分の実スレッドから harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
+      reviewer_guidance(worker, launch.parent, launch.generation) +
       (ctx.prompt)(AutonomousReviewer, fields)
     None => (ctx.prompt)(Reviewer, fields)
   }

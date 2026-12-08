@@ -7,6 +7,7 @@ import {
   "riii111/harnexus-crew/app/workflow",
   "riii111/harnexus-crew/app/workflow/host",
   "riii111/harnexus-crew/app/workflow/prompt",
+  "riii111/harnexus-crew/app/workflow/prompt/template",
   "riii111/harnexus-crew/app/workflow/request",
   "riii111/harnexus-crew/app/workflow/watch",
   "riii111/harnexus-crew/share/failure",

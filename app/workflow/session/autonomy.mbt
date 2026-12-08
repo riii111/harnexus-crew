@@ -39,9 +39,32 @@ fn autonomy_metadata(
 }
 
 ///|
-fn return_envelope(parent : String, generation : String) -> String {
+fn worker_guidance(
+  parent : String,
+  generation : String,
+) -> String raise @failure.TaskFailed {
+  @template.format(worker_return_guidance, {
+    "envelope": return_envelope(parent, generation),
+    "generation": generation,
+  })
+}
+
+///|
+fn reviewer_guidance(
+  worker : String,
+  parent : String,
+  generation : String,
+) -> String raise @failure.TaskFailed {
+  @template.format(reviewer_return_guidance, {
+    "envelope": return_envelope(worker, generation),
+    "parent": Json::string(parent).stringify(),
+  })
+}
+
+///|
+fn return_envelope(thread : String, generation : String) -> String {
   Json::object({
-    "threadId": Json::string(parent),
+    "threadId": Json::string(thread),
     "generation": Json::string(generation),
   }).stringify()
 }

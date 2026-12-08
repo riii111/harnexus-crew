@@ -58,10 +58,14 @@ class AutonomyLaunch(unittest.TestCase):
         self.assertEqual(GEN, payload["generation"])
         self.assertEqual(LAUNCH_EVENT, payload["eventId"])
         self.assertEqual(("opus", "xhigh", "project"), (sent["model"], sent["thinking"], sent["target"]["projectId"]))
+        # To let the wording change, check each rule the worker must keep by its key phrase.
         self.assertIn(json.dumps({"threadId": "caller", "generation": GEN}, separators=(",", ":")), sent["prompt"])
         self.assertIn("harnexus autonomy event", sent["prompt"])
-        self.assertIn("通常経路の reviewer や PR監視を起動しない", sent["prompt"])
-        self.assertIn("harnexus-crew review --autonomy-generation", sent["prompt"])
+        self.assertIn("追加の worker、通常経路の reviewer、PR監視は起動しない", sent["prompt"])
+        self.assertIn("再送でも変えない", sent["prompt"])
+        self.assertIn("別経路での送信・起動もしない", sent["prompt"])
+        self.assertIn(f"--autonomy-generation {GEN}", sent["prompt"])
+        self.assertIn("送信元と base・head", sent["prompt"])
         self.assertEqual(("caller", GEN), (record["parentThreadId"], record["autonomyGeneration"]))
 
     def test_lost_or_unrecognized_host_answer_is_unknown_and_blocks_another_attempt(self):
