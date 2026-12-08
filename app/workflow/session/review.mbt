@@ -149,7 +149,8 @@ async fn review_in(
       "## autonomy-review-return\n" +
       "レビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 " +
       return_envelope(caller, generation) +
-      " へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
+      " へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。" +
+      "\n検証を終えた判定イベントには、harnexus autonomy --help に acknowledge がある場合だけ completedResult: true を加える。相談や検証不能の報告は従来どおり送る。\n\n" +
       (ctx.prompt)(AutonomousReviewer, fields)
     Some(generation) => {
       let parent_id = parent.unwrap()
@@ -158,7 +159,8 @@ async fn review_in(
       return_envelope(worker, generation) +
       " に返す。parentThreadId に固定された親 " +
       Json::string(parent_id).stringify() +
-      " を指定し、候補ごとに固定した eventId と prompt を加えた JSON を、自分の実スレッドから harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n\n" +
+      " を指定し、候補ごとに固定した eventId と prompt を加えた JSON を、自分の実スレッドから harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。" +
+      "\n検証を終えた判定イベントには、harnexus autonomy --help に acknowledge がある場合だけ completedResult: true を加える。相談や検証不能の報告は従来どおり送る。\n\n" +
       (ctx.prompt)(AutonomousReviewer, fields)
     }
     None => (ctx.prompt)(Reviewer, fields)

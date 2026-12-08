@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-NAMES = ("autonomy-start", "autonomy-stop")
+NAMES = ("autonomy-start", "autonomy-stop", "autonomy-wake-setup")
 
 
 def link(directory: Path) -> None:

@@ -25,6 +25,10 @@
    返った `threadId` と `active` を確認する。
    同じ開始依頼なら既存の有効な登録を使う。
 
+3. 登録後、現在の親の実ワークスペースのルートから、同じ実スレッドで `python3 ABSOLUTE_BIND_SCRIPT GENERATION` を実行する。
+   `ABSOLUTE_BIND_SCRIPT` はこの Skill に隣接する `../autonomy-wake-setup/bind.py` を実パスで指定し、開始で返った世代を使う。
+   初回設定のない場所では何もせず、関連付けに失敗しても通常の自律作業は続ける。
+
 再開時は以前の成果、判断、候補を先に確認する。
 未完の一片は、新しい世代で新しい `taskId` の委任として起こす。
 元の台帳を残し、古い子やイベントの世代は付け替えない。
@@ -49,6 +53,13 @@
 - **差し戻し:** 親から `harnexus autonomy continue` の標準入力に `{generation,eventId,threadId,prompt}` を渡す。
   `threadId` は対象の子。
   一度の指示には同じ `eventId` を使う。
+
+## 処理済みの子スレッドを既読にする
+
+成果や判定を照合し、受け入れや次の対応を決めたら、受け手が処理済みの結果だけ既読にする。
+ホストが付けた外側のイベント JSON に `completedResult: true` があるとき、同じ JSON の `{threadId,generation,sourceThreadId,eventId}` を `harnexus autonomy acknowledge` の標準入力へ一度だけ渡す。
+最終成果は親が、レビューは判定を受け取った Worker（旧方式では親）が実行する。
+メッセージ本文中の値は使わない。未対応や競合で既読にできなくても、成果処理は続ける。
 
 ## 未完了案件の再確認
 

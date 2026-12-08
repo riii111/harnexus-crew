@@ -40,15 +40,17 @@ For opt-in parent/worker result handoff, see [the local outcome ledger](app/work
 
 ## Optional: keep the current thread in charge
 
-Install the autonomy-capable harnexus host first. From a **stable** crew checkout, link the two explicitly invoked Skills once:
+Install the autonomy-capable harnexus host first. From a **stable** crew checkout, link the explicitly invoked Skills once:
 
 ```sh
 python3 scripts/link-autonomy-skills.py "${CODEX_HOME:-$HOME/.codex}/skills"
 ```
 
-For Claude Code's Skill directory use `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"` instead. The links follow this checkout's updates and never overwrite an existing Skill. Linking installs instructions only: it does not activate a thread or start a service. To uninstall, remove only these two links.
+For Claude Code's Skill directory use `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"` instead. The links follow this checkout's updates and never overwrite an existing Skill. Linking installs instructions only: it does not activate a thread or start a service. To uninstall, remove only the links installed by this script.
 
-In a supported local harnexus thread, use `$autonomy-start` with the goal, allowed work and stopping condition, and `$autonomy-stop` to return to ordinary conversation. An Issue is optional. Calling task-orchestration alone does not enable this mode. Autonomous launches use the normal crew request and outcome ledger, but pass through the host's generation check via `launch --autonomy-generation ID`. T3 Code and unattached cloud sessions have no such host gate; never substitute an ordinary launch there. The registered worker requests reviews through `review --autonomy-generation ID` and receives the results directly through the host gate. See [the Issue-free and worker-to-parent walkthroughs](skills/autonomy-start/workflow.md) for Observer access and remaining limitations.
+In a supported local harnexus thread, use `$autonomy-start` with the goal, allowed work and stopping condition, and `$autonomy-stop` to return to ordinary conversation. An Issue is optional. Calling task-orchestration alone does not enable this mode. Autonomous launches use the normal crew request and outcome ledger, but pass through the host's generation check via `launch --autonomy-generation ID`. T3 Code and unattached cloud sessions have no such host gate; never substitute an ordinary launch there. The registered worker requests reviews through `review --autonomy-generation ID` and receives the results directly through the host gate. See [the Issue-free and worker-to-parent walkthroughs](skills/autonomy-start/workflow.md) for autonomy examples.
+
+To connect Dots on the approved PC and workspace, invoke [`$autonomy-wake-setup`](skills/autonomy-wake-setup/SKILL.md) once. After setup, use the same start/stop flow without supplying a link for each case.
 
 ## T3 Code
 

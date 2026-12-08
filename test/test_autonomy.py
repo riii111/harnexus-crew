@@ -150,7 +150,8 @@ class AutonomySkillInstall(unittest.TestCase):
             for _ in range(2):
                 subprocess.run([sys.executable, str(INSTALL), str(target)], check=True)
 
-            self.assertEqual(["autonomy-start", "autonomy-stop"], sorted(p.name for p in target.iterdir()))
+            self.assertEqual(["autonomy-start", "autonomy-stop", "autonomy-wake-setup"],
+                             sorted(p.name for p in target.iterdir()))
 
             for dest in target.iterdir():
                 self.assertTrue(dest.is_symlink())
@@ -166,12 +167,12 @@ class AutonomySkillInstall(unittest.TestCase):
     def test_conflict_is_refused_before_other_links_are_changed(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)
-            (target / "autonomy-stop").symlink_to("missing")
+            (target / "autonomy-wake-setup").symlink_to("missing")
             ran = subprocess.run([sys.executable, str(INSTALL), str(target)], capture_output=True)
 
             self.assertNotEqual(0, ran.returncode)
-            self.assertTrue((target / "autonomy-stop").is_symlink())
-            self.assertFalse((target / "autonomy-start").is_symlink())
+            self.assertEqual(["autonomy-wake-setup"], [p.name for p in target.iterdir()])
+            self.assertEqual(Path("missing"), (target / "autonomy-wake-setup").readlink())
 
 
 class AutonomyRecovery(unittest.TestCase):
