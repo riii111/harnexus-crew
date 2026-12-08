@@ -1,4 +1,4 @@
-"""Exercise the optional Skills installer and the native launch → host gate → outcome path."""
+"""Exercise the optional Skills installer and the native launch → host gate → review path."""
 import json
 import subprocess
 import sys

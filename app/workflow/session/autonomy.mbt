@@ -82,10 +82,17 @@ fn gate_ports(
 }
 
 ///|
-fn confirmed_autonomous_launch(
+priv struct AutonomousLaunch {
+  parent : String
+  worker : String
+  generation : String
+}
+
+///|
+fn autonomous_launch(
   ctx : Context,
   request : @request.ReviewRequest,
-) -> Map[String, Json]? raise @failure.TaskFailed {
+) -> AutonomousLaunch? raise @failure.TaskFailed {
   guard request.project_id is Some(project) else { return None }
   let directory = @store.state_directory(
     ctx.env.state_root(),
@@ -93,63 +100,40 @@ fn confirmed_autonomous_launch(
     "\{project}\n\{request.task_id}",
   )
   let records = @store.read_records(directory)
-  guard records.pending is None && records.state is Some(Object(state)) else {
-    return None
-  }
-
-  Some(state)
-}
-
-///|
-fn worker_generation(
-  ctx : Context,
-  request : @request.ReviewRequest,
-  parent : String,
-  worker : String,
-) -> String? raise @failure.TaskFailed {
-  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
-    state.get("parentThreadId") == Some(Json::string(parent)) &&
-    state.get("threadId") == Some(Json::string(worker)) &&
-    state.get("autonomyGeneration") is Some(String(generation)) else {
-    return None
-  }
-
-  Some(generation)
-}
-
-///|
-fn launched_worker_for_parent(
-  ctx : Context,
-  request : @request.ReviewRequest,
-  parent : String,
-) -> String? raise @failure.TaskFailed {
-  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
-    state.get("parentThreadId") == Some(Json::string(parent)) &&
-    state.get("autonomyGeneration") is Some(String(_)) &&
-    state.get("threadId") is Some(String(worker)) &&
-    worker != parent else {
-    return None
-  }
-
-  Some(worker)
-}
-
-///|
-fn registered_worker_parent(
-  ctx : Context,
-  request : @request.ReviewRequest,
-  worker : String,
-  generation : String,
-) -> String? raise @failure.TaskFailed {
-  guard confirmed_autonomous_launch(ctx, request) is Some(state) &&
-    state.get("threadId") == Some(Json::string(worker)) &&
-    state.get("autonomyGeneration") == Some(Json::string(generation)) &&
+  guard records.pending is None &&
+    records.state is Some(Object(state)) &&
     state.get("parentThreadId") is Some(String(parent)) &&
+    state.get("threadId") is Some(String(worker)) &&
+    state.get("autonomyGeneration") is Some(String(generation)) &&
     parent != worker else {
     return None
   }
 
-  Some(parent)
+  Some({ parent, worker, generation, })
+}
+
+///|
+fn worker_launched_by(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  parent : String,
+) -> String? raise @failure.TaskFailed {
+  match autonomous_launch(ctx, request) {
+    Some(launch) if launch.parent == parent => Some(launch.worker)
+    _ => None
+  }
+}
+
+///|
+fn keep_autonomy(
+  pending : Map[String, Json],
+  state : Map[String, Json],
+) -> Unit {
+  for key in ["parentThreadId", "autonomyGeneration", "autonomyEventId"] {
+    if pending.get(key) is Some(value) {
+      state[key] = value
+    }
+  }
 }
 
 ///|
@@ -184,11 +168,7 @@ async fn resolve_autonomous(
 
   let worker = @jsonio.field(value_of(pending, "candidate"), "workerChatId")
 
-  if caller != parent &&
-    (
-      worker != Json::string(caller) ||
-      pending.get("autonomyRequesterThreadId") != Some(Json::string(caller))
-    ) {
+  if caller != parent && worker != Json::string(caller) {
     @failure.fail(
       "only the original parent or the requesting worker may resolve an autonomous operation",
     )
@@ -211,11 +191,7 @@ async fn resolve_autonomous(
       )
   }
 
-  if child == caller ||
-    (
-      pending.get("candidate") is Some(candidate) &&
-      @jsonio.field(candidate, "workerChatId") == Json::string(child)
-    ) {
+  if child == caller || worker == Json::string(child) {
     @failure.fail(
       "the confirmed child must differ from the parent and reviewed worker",
     )

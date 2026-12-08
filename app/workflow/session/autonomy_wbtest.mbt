@@ -32,7 +32,7 @@ async fn resolve_child(
 }
 
 ///|
-async test "autonomous review keeps the original reviewer, candidate bookkeeping, configured template and settings" {
+async test "autonomous review uses the autonomous template and passes reviewer settings through the host gate" {
   with_rig(
     "autonomy-review",
     [done("child"), done("reviewer"), done("reviewer")],
@@ -79,12 +79,6 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
       assert_true(prompt.contains("parentThreadId"))
       assert_true(prompt.contains("\"w1\""))
 
-      let duplicate = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(ctx, review))
-      })
-
-      assert_true(duplicate.contains("already sent"))
-      assert_eq(rig.calls.length(), 2)
       rig.head.val = HEAD_2
       let _ = review_autonomously(
         ctx,
@@ -99,18 +93,6 @@ async test "autonomous review keeps the original reviewer, candidate bookkeeping
       assert_eq(value_of(another.2, "threadId"), Json::string("reviewer"))
       assert_eq(value_of(another.2, "model"), Json::string("changed-reviewer"))
       assert_eq(value_of(another.2, "thinking"), Json::string("xhigh"))
-      assert_true(
-        value_of(first.2, "eventId") != value_of(another.2, "eventId"),
-      )
-      let status = show_request_state_in(ctx, review)
-
-      assert_eq(@jsonio.field(status, "workerThreadId"), Json::string("child"))
-      assert_eq(@jsonio.field(status, "head"), Json::string(HEAD_2))
-      assert_eq(@jsonio.field(status, "base"), Json::string(BASE))
-      assert_eq(
-        @jsonio.field(status, "reviewerThreadId"),
-        Json::string("reviewer"),
-      )
     },
   )
 }

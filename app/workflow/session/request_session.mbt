@@ -77,13 +77,13 @@ async fn open_requested_session(
 
   let worker = match request.worker_chat_id {
     Some(id) if id == caller => caller
-    Some(id) if worker_generation(ctx, request, caller, id) is Some(_) => id
+    Some(id) if worker_launched_by(ctx, request, caller) == Some(id) => id
     Some(_) =>
       @failure.fail(
         "workerChatId must name the caller or a confirmed worker launched by the caller",
       )
     None =>
-      match launched_worker_for_parent(ctx, request, caller) {
+      match worker_launched_by(ctx, request, caller) {
         Some(id) => {
           let candidate = open_review_session(ctx.env, ctx.ports, request, id)
           let record = if candidate.pending is Some(pending) {

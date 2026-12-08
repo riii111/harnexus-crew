@@ -9,7 +9,6 @@ pub enum Command {
   Environment
   Check
   Cloud(@workflow.CloudInput)
-  Outcome(@workflow.OutcomeInput)
 }
 
 ///|
@@ -24,7 +23,7 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "state", "resolve", "name", "watch", "environment", "check",
-    "cloud", "outcome",
+    "cloud",
   ]
 }
 
@@ -64,7 +63,6 @@ fn specs_of(command : String) -> Array[OptionSpec] {
         text("request"),
         text("model"),
         text("thinking"),
-        flag("record-parent"),
         text("autonomy-generation"),
       ]
     "review" =>
@@ -78,7 +76,6 @@ fn specs_of(command : String) -> Array[OptionSpec] {
         text("autonomy-generation"),
       ]
     "state" => [text("request")]
-    "outcome" => [text("request"), text("operation"), text("input")]
     "resolve" =>
       [text("request"), flag("sent"), flag("not-sent"), text("thread-id")]
     "name" => [text("pr")]
@@ -113,14 +110,12 @@ fn build_command(
     "launch" =>
       Launch({
         autonomy_generation: options.text("autonomy-generation"),
-        record_parent: options.flag("record-parent"),
         request: require_text(options, "request"),
         model: options.text("model"),
         thinking: options.text("thinking"),
       })
     "review" => Review(parse_review_input(options))
     "state" => State({ request: options.text("request"), })
-    "outcome" => Outcome(parse_outcome_input(options))
     "resolve" => Resolve(parse_resolve_input(options))
     "name" => Name({ pr: require_text(options, "pr"), })
     "watch" => Watch(parse_watch_input(options))
@@ -245,33 +240,4 @@ fn require_text(
     Some(value) => value
     None => raise UsageError("--\{name} is required")
   }
-}
-
-///|
-fn parse_outcome_input(
-  options : ParsedOptions,
-) -> @workflow.OutcomeInput raise UsageError {
-  let request = require_text(options, "request")
-  let operation : @workflow.OutcomeOperation = match
-    require_text(options, "operation") {
-    "open" => Open
-    "report" => Report
-    "decide" => Decide
-    "show" => Show
-    _ =>
-      raise UsageError(
-        "--operation must be one of open, report, decide and show",
-      )
-  }
-  let input = options.text("input")
-
-  if operation is Show {
-    if input is Some(_) {
-      raise UsageError("--operation show does not take --input")
-    }
-  } else if input is None {
-    raise UsageError("--input is required")
-  }
-
-  { request, operation, input, }
 }
