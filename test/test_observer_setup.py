@@ -40,7 +40,7 @@ else:
 """)
             fake.chmod(0o755)
             calls = root / "calls"
-            env = {**os.environ, "CODEX_THREAD_ID": "parent", "XDG_CONFIG_HOME": str(root),
+            env = {**os.environ, "XDG_CONFIG_HOME": str(root),
                    "PATH": str(mock) + os.pathsep + os.environ["PATH"], "calls": str(calls)}
 
             def invoke(generation, repo="example/app", cwd=workspace, **overrides):
@@ -52,8 +52,7 @@ else:
             self.assertEqual(0, invoke("one").returncode)
             self.assertFalse(calls.exists())
 
-            config.write_text(json.dumps({str(workspace): {"sourceThreadId": "observer",
-                                                           "repositories": ["example/app"]}}))
+            config.write_text(json.dumps({str(workspace): {"observer": "dot", "repositories": ["example/app"]}}))
             config.chmod(0o600)
 
             self.assertEqual(0, invoke("one", cwd=root).returncode)
@@ -69,5 +68,5 @@ else:
             bound = [json.loads(body) for operation, body in map(json.loads, calls.read_text().splitlines())
                      if operation == "bind"]
 
-            self.assertEqual([{"generation": "one", "sourceThreadId": "observer"},
-                              {"generation": "two", "sourceThreadId": "observer"}], bound)
+            self.assertEqual([{"generation": "one", "sourceThreadId": "observer:dot"},
+                              {"generation": "two", "sourceThreadId": "observer:dot"}], bound)

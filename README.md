@@ -48,7 +48,7 @@ For Claude Code's Skill directory use `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skil
 
 In a supported local harnexus thread, use `$autonomy-start` with the goal, allowed work and stopping condition, and `$autonomy-stop` to return to ordinary conversation. An Issue is optional. Calling task-orchestration alone does not enable this mode. Autonomous launches use the normal crew request, but pass through the host's generation check via `launch --autonomy-generation ID`. T3 Code and unattached cloud sessions have no such host gate; never substitute an ordinary launch there. The registered worker requests reviews through `review --autonomy-generation ID` and receives the results directly through the host gate. See [the Issue-free and worker-to-parent walkthroughs](docs/autonomy-workflow.md) for autonomy examples.
 
-To connect Dots on the approved PC and workspace, invoke [`$autonomy-wake-setup`](skills/autonomy-wake-setup/SKILL.md) once. After setup, use the same start/stop flow without supplying a link for each case.
+To let Dots wake a parent, invoke [`$autonomy-wake-setup`](skills/autonomy-wake-setup/SKILL.md) once on the approved PC. It enables harnexus's observer inbox, records which workspaces and repositories the observer may see, and gives the steps for the Dots scheduled run. After setup, `$autonomy-start` permits the observer for each generation, so no link is needed for each case.
 
 ## T3 Code
 
