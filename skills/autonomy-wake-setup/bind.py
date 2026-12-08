@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Bind the configured Observer from the approved workspace's active parent."""
+"""Permit the approved workspace's Observer on the active parent's generation."""
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
 from pathlib import Path
+
+OBSERVER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 def autonomy(operation, payload=None):
@@ -36,27 +39,25 @@ def bind(generation):
     if approved is None:
         return
 
-    source = approved["sourceThreadId"]
+    name = approved["observer"]
     repositories = approved["repositories"]
-    if (not isinstance(source, str) or not source.strip() or
+    if (not isinstance(name, str) or not OBSERVER_NAME.fullmatch(name) or
             not isinstance(repositories, list) or not repositories or
             any(not isinstance(repo, str) or not repo.strip() for repo in repositories)):
         raise ValueError("invalid observer approval")
 
-    thread = os.environ.get("CODEX_THREAD_ID")
-    if not thread or source == thread:
-        raise ValueError("run from the actual parent thread")
+    # The allowed repositories are judged on this status, so bind only the generation it describes.
     parent = autonomy("status")
-    if (parent["threadId"] != thread or parent["active"] is not True or
-            parent["generation"] != generation):
+    if parent["active"] is not True or parent["generation"] != generation:
         raise ValueError("parent is inactive or generation changed")
 
     subjects = parent["repositories"]
     if not subjects or not set(subjects) <= set(repositories):
         return
 
+    source = f"observer:{name}"
     receipt = autonomy("bind", {"generation": generation, "sourceThreadId": source})
-    if receipt != {"threadId": thread, "generation": generation, "sourceThreadId": source}:
+    if receipt != {"threadId": parent["threadId"], "generation": generation, "sourceThreadId": source}:
         raise ValueError("Observer binding was not confirmed")
 
 

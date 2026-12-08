@@ -1,45 +1,82 @@
 ---
 name: autonomy-wake-setup
-description: Dotsが有益な発見で元のオーケストレーターを起こせるよう、利用するPC・ワークスペースで初回接続を設定して確かめる。「Dotsから親を起こしたい」「案件リンクを毎回貼らずに観測させたい」と頼まれたときに使う。
+description: Dotsが有益な発見で元のオーケストレーターを起こせるよう、harnexus の Observer の受け口を初回設定し、定期実行に渡す手順と確認を示す。「Dotsから親を起こしたい」「案件リンクを毎回貼らずに観測させたい」と頼まれたときに使う。
 disable-model-invocation: true
 ---
 
 # Dotsとの初回接続を設定する
 
-Ownerが初回に観測を許可したら、日常操作は親での `$autonomy-start` と `$autonomy-stop` に集約する。Dotsは明示的に有効になった親を見つけ、次の判断に効く情報を届ける。親が情報を評価し、次の一手を決める。
+初回設定の後は、日常操作を親での `$autonomy-start` と `$autonomy-stop` に集約する。
+開始のたびに、承認したワークスペースの親が現世代で Observer を許可し、Observer はリンクなしでその親を見つけて発見を届ける。
 
-## 初回接続
+## 初回設定
 
-1. 対象のPC・ワークスペースと許可済みの情報源を確認する。業務データは承認された環境内で扱う。既存の接続や観測設定を再利用し、追加の許可が必要なら、その場で必要な許可だけを具体的に聞く。
-2. 許可されたホストで `harnexus autonomy list` から候補を見つけ、`harnexus autonomy status THREAD` で親の有効状態・世代・目的・範囲を確認する。案件ごとのリンク、Issue、PR番号、チャンネル指定を前提にしない。
-3. 同じホストから、実在する Observer スレッド自身が Dots の発見を送れる経路と、ユーザーの追加入力を待たずに実行できる既存の手段を確認する。
-   隔離した親と Observer で、[Crew の観測手順](https://github.com/riii111/harnexus-crew/blob/main/docs/autonomy-workflow.md#dots-による観測) と [harnexus の連携仕様](https://github.com/riii111/harnexus/blob/main/docs/thread-autonomy.md) に従って試す。
-   通常のメッセージ送信で認可を迂回しない。経路がなければ永続設定は作らず、最初に不足している条件を伝える。
-4. 検証できたら、`${XDG_CONFIG_HOME:-$HOME/.config}/harnexus/autonomy-observers.json` に許可されたワークスペースだけを登録する。
-   ワークスペースの正規化済み絶対ルートをキーに、実在する送信元と許可リポジトリを記録する。次は形式例であり、値は実際に確認した対象に置き換える。
+Owner がサンドボックスの外で一度だけ行う。
+
+1. 受け口を有効にし、Observer を登録する。
+
+   ```sh
+   harnexus observer enable
+   # app を終了し、harnexus open-app で開き直す
+   harnexus observer register dot
+   ```
+
+   `register` が `"sourceThreadId":"observer:dot"` を返し、`harnexus observer status` の `observers` に `dot` が並ぶことを確かめる。
+   やめるときは `harnexus observer unregister dot` で解除する。
+2. Observer に見せる親の範囲を Owner と決める。
+   業務データを承認された環境の外へ出さないため、許可したワークスペースで開始した親のうち、対象リポジトリがすべて許可リポジトリに含まれる親だけを Observer に許可する。
+   `${XDG_CONFIG_HOME:-$HOME/.config}/harnexus/autonomy-observers.json` に、ワークスペースの正規化済み絶対ルートをキーとして記録する。
+   値は実際に許可した対象に置き換える。
 
    ```json
    {
      "/absolute/workspace/path": {
-       "sourceThreadId": "actual-observer-thread-id",
+       "observer": "dot",
        "repositories": ["example/app"]
      }
    }
    ```
 
-   ファイルは本人だけが読み書きできる通常ファイル（0600）にし、再設定で別のワークスペースを上書きしない。
-   以降、親での開始時にその世代に結び付ける。無人実行は有効な親を見つけ、停止した親と古い世代を除外する。
+   ファイルは本人だけが読み書きできる通常ファイル（0600）にし、再設定で別のワークスペースの記録を上書きしない。
+3. 次節を Dots の定期実行の指示文に加える。
 
-## 観測と配送
+## Observer の定期実行に渡す手順
 
-親の目的・範囲・既知の結果をもとに、関連PR、許可済みのSlackの議論、公式資料などを選ぶ。判断を変える新事実があれば、根拠と「何の判断に効くか」を元の親へ渡す。通常の進捗や既知情報は通知せず、Ownerを中継役にしない。
+各実行で次の順に進める。
 
-探索開始前と送信直前に元の世代の状態を確認する。停止や世代変更後はその観測と配送を終える。送達が不明なら同じイベントIDと親の履歴を照合する。確実に未送信と分かれば、同じ入力で再試行する。
+1. **親の発見:** `harnexus observer parents dot` を読む。
+   `outcome` が `done` で、`parents` に並んだ親だけを対象にする。
+   空ならこの実行を終える。
+   リンクやスレッドIDを推測して補わない。
+2. **探索:** 親ごとに `purpose`・`scope`・`repositories`・`issues`・`expiresAt` を読み、その範囲で許可された情報源だけを調べる。
+   親の判断を変える新事実だけを発見とし、通常の進捗や既知の情報は送らない。
+3. **配送:** 送る直前に `parents` を読み直し、同じ `threadId` と `generation` が残っているときだけ送る。
+   `eventId` は発見ごとに一度だけ作り、入力と一緒に次の実行でも読める場所に残す。
+   `prompt` には根拠と、どの判断に効くかを書く。
+   入力は JSON エンコーダーで組み立て、標準入力に渡す。
+
+   ```sh
+   printf '%s\n' '{"threadId":"<親>","generation":"<世代>","eventId":"<ID>","prompt":"<発見>"}' | harnexus observer event dot
+   ```
+
+   `CODEX_THREAD_ID` のある実行から送る。
+4. **結果:** `done` は送信の受付であり、親の起動の証明ではない。
+   再送してよいのは `not_sent` のときだけで、同じ `eventId` と同じ入力で送る。
+   `pending`・`unknown` は送達が不明なので、新しい ID でも送り直さない。
+   `rejected` と `invalid` はその発見を捨てる。
+   拒否や失敗を通常のメッセージ送信で代えない。
 
 ## 完了の確認
 
-- 親リンクを入力せず、有効化した隔離テスト用の親を発見できた。
-- Ownerの追加入力やWorkerの報告なしに、根拠つきの発見で親が起き、元のスレッドに判断が残った。送信受付と実際の起動は別々に確認する。
-- 停止後に古い発見で親が起きないことを確かめた。
+承認したワークスペースで、許可リポジトリだけを対象にした隔離テスト用の親を `$autonomy-start` で開始し、実際の Dots の定期実行から次を順に確かめる。
 
-通った項目を短く報告する。接続、無人実行、実際の起動のうち未確認のものを明示し、Ownerの操作が必要な場合は次の一手を一つだけ伝える。
+1. `harnexus observer probe` が終了コード0で終わり、`CODEX_THREAD_ID` がある。
+   失敗したら出力の `step` と `code` を [harnexus の仕様](https://github.com/riii111/harnexus/blob/main/docs/thread-autonomy.md#observer-inbox) と照らす。
+2. リンクを渡さずに、`parents` にテスト用の親が並ぶ。
+3. 発見を送ると `done` が返る。
+   別に、親に turn が始まり、そのスレッドに判断が残ったことを確かめる。
+4. 親で `$autonomy-stop` した後、`parents` から消える。
+   停止前の世代あてに新しい発見を送ると `rejected` になり、親が起きない。
+
+通った項目を短く報告する。
+受付と起動のうち未確認のものを明示し、Owner の操作が必要なら次の一手を一つだけ伝える。
