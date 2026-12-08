@@ -1,5 +1,5 @@
 interface:
-  display_name: "Dotsから親を起こす"
+  display_name: "Autonomy Wake Setup"
   short_description: "Dotsの発見を元の親へ届ける初回接続を設定する"
 policy:
   allow_implicit_invocation: false

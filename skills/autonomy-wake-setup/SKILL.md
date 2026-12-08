@@ -4,7 +4,7 @@ description: Dotsが有益な発見で元のオーケストレーターを起こ
 disable-model-invocation: true
 ---
 
-# Dotsから親を起こす
+# Dotsとの初回接続を設定する
 
 Ownerが初回に観測を許可したら、日常操作は親での `$autonomy-start` と `$autonomy-stop` に集約する。Dotsは明示的に有効になった親を見つけ、次の判断に効く情報を届ける。親が情報を評価し、次の一手を決める。
 
