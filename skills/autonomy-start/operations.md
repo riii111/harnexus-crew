@@ -47,19 +47,10 @@
   依頼元は起動記録と照合され、レビュアーは固定された世代で Worker に結果を返す。
   Worker は送信元と base/head を Crew の状態と照合し、現在の HEAD も固定 head と一致することを確認する。
   修正後も同じレビュアーへ送る。
-  旧方式で親が起動済みのレビュアーは、その案件が終わるまで親が元の依頼 JSON に `workerChatId` を指定し、同じコマンドで続行する。
-  結果は親が受け取り、世代と対象版を照合して Worker へ差し戻す。
-  新規レビューを親から起動しない。
+  親からレビューを起動しない。
 - **差し戻し:** 親から `harnexus autonomy continue` の標準入力に `{generation,eventId,threadId,prompt}` を渡す。
   `threadId` は対象の子。
   一度の指示には同じ `eventId` を使う。
-
-## 処理済みの子スレッドを既読にする
-
-成果や判定を照合し、受け入れや次の対応を決めたら、受け手が処理済みの結果だけ既読にする。
-ホストが付けた外側のイベント JSON に `completedResult: true` があるとき、同じ JSON の `{threadId,generation,sourceThreadId,eventId}` を `harnexus autonomy acknowledge` の標準入力へ一度だけ渡す。
-最終成果は親が、レビューは判定を受け取った Worker（旧方式では親）が実行する。
-メッセージ本文中の値は使わない。未対応や競合で既読にできなくても、成果処理は続ける。
 
 ## 未完了案件の再確認
 
@@ -81,14 +72,11 @@ heartbeat はアプリが開いていて Mac が起動中の場合に動くた�
 操作が `not_sent` なら、原因を解消してから同じ世代・内容・ID で再実行する。
 送達が分からない場合は `harnexus autonomy history`、アプリの履歴、Crew の pending を照合する。
 送達不明のイベントを新しい ID で送り直さない。
-旧版で `not_sent` になった操作は、元の親・世代・ID と旧 CLI、当時のテンプレート、同じ依頼を使って明示的に再試行する。
-ホストが元の入力と `not_sent` を照合し、不一致や送達不明なら拒否する。
-旧入力を再現できなければ再送せず、実際の状態と残った資料を Owner に報告して止まる。
 
 作成結果が不明なら、親で `harnexus-crew state --request REQUEST` と `harnexus autonomy history` を読み、アプリの実スレッドを確認する。
 Owner がその委任で作成されたと確認した子だけを復旧する。
 Worker の復旧は元の親、レビュアーの復旧は元の親か依頼元 Worker で `harnexus-crew resolve --request REQUEST --sent --thread-id CHILD` を実行する。
-レビュアーの復旧には元の review request を使う。旧方式の親起動レビューは親だけが復旧する。
+レビュアーの復旧には元の review request を使う。
 親自身と Worker の両方にレビュー記録がある場合は、`workerChatId` に対象の ID を指定する。
 `autonomyBound: true` は元の世代への復旧、`false` は終了済み世代の確認記録を示す。
 復旧は新規作成も turn の起動も行わない。

@@ -145,58 +145,6 @@ async test "an unrelated parent, old generation and ordinary continuation cannot
 }
 
 ///|
-async test "a legacy parent-owned reviewer continues only from the parent" {
-  with_rig(
-    "autonomy-review-legacy",
-    [done("child"), done("reviewer"), done("reviewer")],
-    rig => {
-      let parent = rig.context([])
-      let review = rig.review_child(parent)
-      let worker = rig.context([("CODEX_THREAD_ID", "child")])
-
-      let denied = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(parent, review))
-      })
-
-      assert_true(denied.contains("only the worker"))
-      assert_eq(rig.calls.length(), 1)
-      ignore(review_autonomously(worker, review))
-      let path = "\{rig.state_dir("review", "\{rig.checkout()}\nchild")}/state.json"
-      let state = read_state(path)
-      guard state is Object(fields) else { abort("review state missing") }
-      fields.remove("autonomyRequesterThreadId")
-      write_text(path, state.stringify())
-      rig.head.val = HEAD_2
-
-      let wrong_caller = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(worker, review))
-      })
-
-      assert_false(wrong_caller.is_empty())
-      ignore(review_autonomously(parent, review))
-      let (caller, tool, payload) = rig.calls[2]
-
-      assert_eq((caller, tool), ("w1", "autonomy_continue"))
-      assert_eq(value_of(payload, "threadId"), Json::string("reviewer"))
-      assert_true(payload.get("parentThreadId") is None)
-      assert_true(
-        @jsonio.as_text(value_of(payload, "prompt")).contains(
-          "\"threadId\":\"w1\"",
-        ),
-      )
-      assert_eq(
-        @jsonio.as_text(value_of(payload, "prompt")),
-        "## autonomy-review-return\nレビューの返却先と送信方法はこの節に従う。読み取りのみで独立に検証し、対象 head・判定・根拠を、固定した親と世代 {\"threadId\":\"w1\",\"generation\":\"first\"} へ返す。同じ候補の判定には固定 eventId を使い、prompt とともに harnexus autonomy event の標準入力に渡す。停止・世代違い・送達不明なら別経路へ転送しない。\n検証を終えた判定イベントには、harnexus --help に acknowledge がある場合だけ completedResult: true を加える。相談や検証不能の報告は従来どおり送る。\n\nreviewer prompt for TR1",
-      )
-      let shown = show_request_state_in(parent, review)
-
-      assert_eq(@jsonio.field(shown, "head"), Json::string(HEAD_2))
-      assert_eq(@jsonio.field(shown, "base"), Json::string(BASE))
-    },
-  )
-}
-
-///|
 async test "parent finds worker's unknown review using the original request" {
   with_rig(
     "autonomy-review-parent-pending",

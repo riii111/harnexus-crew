@@ -168,11 +168,10 @@ async fn resolve_autonomous(
     )
   }
 
-  match pending.get("autonomyEventId") {
-    Some(String(id)) => ignore(@request.check_chat_id(id, "autonomy event ID"))
-    Some(_) =>
-      @failure.fail("invalid autonomy event ID in the pending operation")
-    None => () // Legacy launches derive the receipt only when it was absent.
+  let event_id = match pending.get("autonomyEventId") {
+    Some(String(id)) => @request.check_chat_id(id, "autonomy event ID")
+    _ =>
+      @failure.fail("the pending autonomous operation has no creation event ID")
   }
 
   check_autonomy_host(ctx.env, Some(generation))
@@ -222,17 +221,6 @@ async fn resolve_autonomous(
     )
   }
 
-  let event_id = match pending.get("autonomyEventId") {
-    Some(String(id)) => id
-    // Before the receipt was stored locally, launch already used this stable key.
-    _ if pending.get("request") is Some(Object(request)) &&
-      request.get("projectId") is Some(String(project)) &&
-      request.get("taskId") is Some(String(task)) =>
-      launch_event_id("\{project}\n\{task}")
-    _ =>
-      @failure.fail("the pending autonomous operation has no creation event ID")
-  }
-
   let recovery = {
     "generation": Json::string(generation),
     "eventId": Json::string(event_id),
@@ -262,7 +250,6 @@ async fn resolve_autonomous(
     )
   }
 
-  pending["autonomyEventId"] = Json::string(event_id)
   let result = session.resolve(true, Some(child))
   guard result is Object(fields) else { return result }
   fields["autonomyBound"] = value_of(answer.fields, "bound")
