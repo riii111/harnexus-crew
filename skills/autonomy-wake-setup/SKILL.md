@@ -59,7 +59,6 @@ Owner がサンドボックスの外で一度だけ行う。
    printf '%s\n' '{"threadId":"<親>","generation":"<世代>","eventId":"<ID>","prompt":"<発見>"}' | harnexus observer event dot
    ```
 
-   `CODEX_THREAD_ID` のある実行から送る。
 4. **結果:** `done` は送信の受付であり、親の起動の証明ではない。
    再送してよいのは `not_sent` のときだけで、同じ `eventId` と同じ入力で送る。
    `pending`・`unknown` は送達が不明なので、新しい ID でも送り直さない。
@@ -70,7 +69,7 @@ Owner がサンドボックスの外で一度だけ行う。
 
 承認したワークスペースで、許可リポジトリだけを対象にした隔離テスト用の親を `$autonomy-start` で開始し、実際の Dots の定期実行から次を順に確かめる。
 
-1. `harnexus observer probe` が終了コード0で終わり、`CODEX_THREAD_ID` がある。
+1. `harnexus observer probe` が終了コード0で終わる。
    失敗したら出力の `step` と `code` を [harnexus の仕様](https://github.com/riii111/harnexus/blob/main/docs/thread-autonomy.md#observer-inbox) と照らす。
 2. リンクを渡さずに、`parents` にテスト用の親が並ぶ。
 3. 発見を送ると `done` が返る。
