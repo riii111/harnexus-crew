@@ -28,7 +28,7 @@
     "HEAD",
     "--json"
    ],
-   "stdin": "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n"
+   "stdin": "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n\n\n起動元のチャット（T3 Code）: t3-caller\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n"
   },
   {
    "name": "t3",
@@ -45,7 +45,7 @@
  ],
  "files": {
   "config/harnexus/task.json": "{\"templates\": {\"worker\": \"<ROOT>/skills/task-session-launch/references/worker.md\", \"reviewer\": \"<ROOT>/skills/task-review-cycle/references/reviewer.md\"}}",
-  "state/harnexus-crew/launch/{{key:0}}/state.json": "{\n \"threadId\": \"t3-w1\",\n \"request\": {\n  \"taskId\": \"TR1\",\n  \"documentRefs\": [\n   \"https://example.com/task\"\n  ],\n  \"completionTarget\": \"draft_pr\",\n  \"projectId\": \"project\"\n },\n \"sent\": {\n  \"tool\": \"create_thread\",\n  \"prompt\": \"タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\",\n  \"expected\": {\n   \"model\": \"gpt-6.1-terra\",\n   \"effort\": null\n  },\n  \"actual\": {\n   \"model\": \"gpt-6.1-terra\",\n   \"effort\": null\n  },\n  \"workspace\": {\n   \"type\": \"project\",\n   \"projectId\": \"project\",\n   \"environment\": {\n    \"type\": \"worktree\"\n   }\n  },\n  \"answer\": {\n   \"outcome\": \"done\",\n   \"threadId\": \"t3-w1\",\n   \"model\": \"gpt-6.1-terra\",\n   \"effort\": null\n  }\n }\n}",
+  "state/harnexus-crew/launch/{{key:0}}/state.json": "{\n \"threadId\": \"t3-w1\",\n \"request\": {\n  \"taskId\": \"TR1\",\n  \"documentRefs\": [\n   \"https://example.com/task\"\n  ],\n  \"completionTarget\": \"draft_pr\",\n  \"projectId\": \"project\"\n },\n \"sent\": {\n  \"tool\": \"create_thread\",\n  \"prompt\": \"タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n\\n起動元のチャット（T3 Code）: t3-caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n\",\n  \"expected\": {\n   \"model\": \"gpt-6.1-terra\",\n   \"effort\": null\n  },\n  \"actual\": {\n   \"model\": \"gpt-6.1-terra\",\n   \"effort\": null\n  },\n  \"workspace\": {\n   \"type\": \"project\",\n   \"projectId\": \"project\",\n   \"environment\": {\n    \"type\": \"worktree\"\n   }\n  },\n  \"answer\": {\n   \"outcome\": \"done\",\n   \"threadId\": \"t3-w1\",\n   \"model\": \"gpt-6.1-terra\",\n   \"effort\": null\n  }\n }\n}",
   "work/launch.json": "{\"taskId\": \"TR1\", \"documentRefs\": [\"https://example.com/task\"], \"completionTarget\": \"draft_pr\", \"projectId\": \"project\"}"
  }
 }

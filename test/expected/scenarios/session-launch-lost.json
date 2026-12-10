@@ -46,7 +46,7 @@
    "threadId": "w1",
    "tool": "create_thread",
    "arguments": {
-    "prompt": "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n",
+    "prompt": "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n\n\n起動元のチャット（Codex App）: w1\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
     "target": {
      "type": "project",
      "projectId": "project",
@@ -80,7 +80,7 @@
    },
    "sent": {
     "tool": "create_thread",
-    "prompt": "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n",
+    "prompt": "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n\n\n起動元のチャット（Codex App）: w1\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
     "expected": {
      "model": "gpt-6.1-terra",
      "effort": "xhigh"

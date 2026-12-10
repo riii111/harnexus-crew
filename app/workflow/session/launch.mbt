@@ -86,6 +86,15 @@ async fn launch_in(
     records.append(autonomy_metadata(caller, generation, event_id))
     // A late worker must keep its original return route, not adopt a fresh grant.
     sent["prompt"] = Json::string(prompt + worker_guidance(caller, generation))
+  } else {
+    let app = match @environment.app_of(ctx.env) {
+      T3 => "T3 Code"
+      Codex => "Codex App"
+    }
+    sent["prompt"] = Json::string(
+      prompt +
+      "\n\n起動元のチャット（\{app}）: \{caller}\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
+    )
   }
 
   session.send(caller, "create_thread", sent, records)
