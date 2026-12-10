@@ -89,6 +89,7 @@ async test "ordinary launches grant reporting only to the actual caller on eithe
       ignore(launch_in(rig.context(vars), launch_args(path)))
       let (actual, _, args) = rig.calls[0]
       let prompt = @jsonio.as_text(value_of(args, "prompt"))
+
       assert_eq(actual, caller)
       assert_true(
         prompt.contains("起動元のチャット（\{app}）: \{caller}"),
@@ -99,6 +100,7 @@ async test "ordinary launches grant reporting only to the actual caller on eithe
         ),
       )
       ignore(launch_in(rig.context(vars), launch_args(path)))
+
       assert_eq(rig.calls.length(), 1)
     })
   }

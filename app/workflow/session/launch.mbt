@@ -91,6 +91,7 @@ async fn launch_in(
       T3 => "T3 Code"
       Codex => "Codex App"
     }
+
     sent["prompt"] = Json::string(
       prompt +
       "\n\n起動元のチャット（\{app}）: \{caller}\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
