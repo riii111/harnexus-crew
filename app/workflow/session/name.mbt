@@ -19,9 +19,13 @@ async fn name_in(
   }
 
   let worker = @request.read_caller_id(ctx.env)
-  // A worker the owner started by hand must still be watched, so the PR is linked first and for any chat.
-  // The latest worker on a PR is the one doing it, so a worker naming its PR takes it over.
-  let linked = (ctx.pr_wake)(["link", args.pr, "--take-over"])
+  let linked = @watch.link_pr(
+    ctx.env,
+    args.pr,
+    origin=ctx.origin,
+    pr_wake=ctx.pr_wake,
+  )
+
   let watched = match linked.get("watched") {
     Some(String(watched)) => Some(watched)
     _ => None
@@ -51,7 +55,8 @@ async fn name_in(
   let applied_title = if renamed { title } else { None }
 
   // A PR the watch cannot see must never be taken as watched, so this fails even after a rename.
-  guard watched is Some(watched) else {
+  if watched is None &&
+    linked.get("skipped") != Some(Json::string("autonomous")) {
     let renamed_as = match applied_title {
       Some(title) => " (the thread is named \{title})"
       None => ""
@@ -67,7 +72,11 @@ async fn name_in(
     "title": applied_title
     .map(title => Json::string(title))
     .unwrap_or(Json::null()),
-    "watched": Json::string(watched),
+    "watched": watched.map(Json::string).unwrap_or(Json::null()),
+  }
+
+  if linked.get("skipped") is Some(skipped) {
+    shown["skipped"] = skipped
   }
 
   // The PR stays watched when the app did not apply the rename, so the result says so rather than failing.

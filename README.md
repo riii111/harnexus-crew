@@ -27,6 +27,8 @@ Set prompt template paths in `~/.config/harnexus/task.json` (under `$XDG_CONFIG_
 Both `templates.worker` and `templates.reviewer` take absolute paths.
 For local reviews, add `~/review-home` as a project in Codex App.
 PR monitoring requires [pr-wake](https://github.com/riii111/pr-wake) on `PATH`.
+Local Codex reviews and PR links use `harnexus autonomy origin` when harnexus is installed; update harnexus to a version that supports it.
+Autonomous workers leave PR monitoring to their parent; ordinary links preserve an existing owner's registration.
 
 | Command                                        | Purpose                                  |
 | ---------------------------------------------- | ---------------------------------------- |
