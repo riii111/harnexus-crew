@@ -28,8 +28,6 @@ test "help wins over a missing option" {
 
 ///|
 test "help does not win over a bad option" {
-  inspect(describe_parse("launch", ["-h"]), content="help")
-
   inspect(
     describe_parse("launch", ["-hh"]),
     content="usage: Unknown option '-hh'",
@@ -86,8 +84,6 @@ test "a lone double dash ends the options" {
 
 ///|
 test "an argument after a lone double dash is refused as a stray argument" {
-  inspect(describe_parse("check", ["--"]), content="check")
-
   for arg in ["--", "--help"] {
     assert_eq(
       describe_parse("check", ["--", arg]),

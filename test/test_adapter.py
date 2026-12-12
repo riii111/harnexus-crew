@@ -20,46 +20,39 @@ class NativeAdapterProcess(unittest.TestCase):
         self.adapters = []
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
 
-    def test_writes_each_of_many_answers_given_at_once_as_one_whole_line(self):
-        adapter, (_, _, rest, unreadable_line) = self.close_after_many_requests()
+    def test_history_burst_writes_hello_and_one_complete_reply_per_request_before_clean_exit(self):
+        adapter = self.spawn()
+        requests = [
+            frame({"type": "request", "id": f"h{index}", "op": "history", "threadId": "x"}) for index in range(MANY_REQUESTS)
+        ]
+        adapter.send(HELLO + "".join(requests))
+        adapter.close_input()
+        code, errors, rest, unreadable_line = adapter.finish()
 
+        self.assertEqual((0, ""), (code, errors))
         self.assertEqual((b"", None), (rest, unreadable_line))
+        lines = adapter.snapshot()
 
-        answered = [line["id"] for line in adapter.snapshot() if line.get("type") == "response"]
+        self.assertEqual({"v": 1, "type": "hello", "adapterId": "test", "bindings": []}, lines[0])
+        answered = [line["id"] for line in lines if line.get("type") == "response"]
 
         self.assertEqual(sorted(f"h{index}" for index in range(MANY_REQUESTS)), sorted(answered))
 
-    def test_ends_with_exit_code_0_and_no_error_output_when_the_bridge_closes_its_end_after_many_requests(self):
-        _, (code, errors, _, _) = self.close_after_many_requests()
+    def test_disconnect_during_project_lookup_keeps_review_and_releases_locks(self):
+        adapter = self.spawn()
+        adapter.send(HELLO + READY + records_frame("e1", "linked", []) + records_frame("e2", "continued", review_records("aaa1111")))
+        adapter.wait_for(4)
 
-        self.assertEqual((0, ""), (code, errors))
+        self.assertEqual("list_projects", adapter.snapshot()[-1].get("op"))
+        adapter.close_input()
 
-    def test_sends_its_hello_before_the_answers_to_many_requests(self):
-        adapter, _ = self.close_after_many_requests()
-
-        self.assertEqual({"v": 1, "type": "hello", "adapterId": "test", "bindings": []}, adapter.snapshot()[0])
-
-    def test_ends_with_exit_code_0_when_the_bridge_closes_its_end_with_a_request_unanswered(self):
-        _, code = self.close_with_a_request_unanswered()
-
-        self.assertEqual(0, code)
-
-    def test_keeps_the_review_for_the_next_connection_when_the_bridge_closes_its_end_with_a_request_unanswered(self):
-        self.close_with_a_request_unanswered()
-
-        waiting = jsonvalue.loads((self.observe_directory() / "pending.json").read_text(encoding="utf-8"))
-
-        self.assertEqual(["aaa1111"], [entry["review"]["head"] for entry in waiting])
-
-    def test_releases_its_locks_when_the_bridge_closes_its_end_with_a_request_unanswered(self):
-        self.close_with_a_request_unanswered()
+        self.assertEqual(0, adapter.wait_exit_code(15))
 
         pending = self.observe_directory() / "pending.json"
-        locks = self.observe_directory() / "locks"
-        names = [path.name for path in locks.iterdir()] if locks.is_dir() else []
+        waiting = jsonvalue.loads(pending.read_text(encoding="utf-8"))
 
-        self.assertTrue(pending.is_file())
-        self.assertEqual([], [name for name in names if name.endswith(".lock")])
+        self.assertEqual(["aaa1111"], [entry["review"]["head"] for entry in waiting])
+        self.assertEqual([], list((self.observe_directory() / "locks").glob("*.lock")))
 
     def test_keeps_its_open_descriptors_flat_over_many_round_trips(self):
         reviews = Path(self.root) / "home" / ".local" / "state" / "harnexus" / "cloud-reviews"
@@ -95,29 +88,6 @@ class NativeAdapterProcess(unittest.TestCase):
 
         self.assertEqual(160, len([line for line in adapter.snapshot() if line.get("op") == "post"]))
         self.assertEqual(before, after)
-
-    def close_after_many_requests(self):
-        adapter = self.spawn()
-        requests = [
-            frame({"type": "request", "id": f"h{index}", "op": "history", "threadId": "x"}) for index in range(MANY_REQUESTS)
-        ]
-        adapter.send(HELLO + "".join(requests))
-        adapter.close_input()
-
-        return adapter, adapter.finish()
-
-    def close_with_a_request_unanswered(self):
-        adapter = self.spawn()
-        adapter.send(HELLO + READY + records_frame("e1", "linked", []) + records_frame("e2", "continued", review_records("aaa1111")))
-        adapter.wait_for(4)
-
-        self.assertEqual("list_projects", adapter.snapshot()[-1].get("op"))
-        adapter.close_input()
-        code = adapter.wait_exit_code(15)
-        if code is None:
-            adapter.kill()
-
-        return adapter, code
 
     def observe_directory(self):
         return Path(self.root) / "state" / "harnexus-crew" / "cloud-observe"
@@ -275,9 +245,6 @@ class Adapter:
                     stream.close()
                 except OSError:
                     pass
-
-    def kill(self):
-        self.process.kill()
 
     def _read_lines(self):
         while True:

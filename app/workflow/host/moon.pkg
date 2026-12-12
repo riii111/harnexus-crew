@@ -10,10 +10,7 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "moonbitlang/core/async/raw_fd",
-  "moonbitlang/core/encoding/utf8",
   "riii111/harnexus-crew/app/testkit" @apptestkit,
-  "riii111/harnexus-crew/share/os/testkit",
 } for "wbtest"
 
 options(

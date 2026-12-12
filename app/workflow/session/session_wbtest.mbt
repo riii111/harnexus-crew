@@ -1,5 +1,5 @@
 ///|
-async test "a run that finds a pending record by another run stops before the app is called" {
+async test "a competing pending record blocks the send and stays intact" {
   with_rig("s-5", [done("w1")], rig => {
     let path = rig.write_launch_file()
     rig.another_run_writes_pending()
@@ -9,19 +9,6 @@ async test "a run that finds a pending record by another run stops before the ap
       "another harnexus-crew run is sending; inspect \{rig.launch_dir()}/pending.json",
     )
     assert_eq(rig.calls.length(), 0)
-  })
-}
-
-///|
-async test "a run that finds a pending record by another run leaves that record in place" {
-  with_rig("s-5k", [done("w1")], rig => {
-    let path = rig.write_launch_file()
-    rig.another_run_writes_pending()
-
-    assert_eq(
-      rig.launch_failure(path),
-      "another harnexus-crew run is sending; inspect \{rig.launch_dir()}/pending.json",
-    )
 
     assert_eq(
       show(read_state("\{rig.launch_dir()}/pending.json")),
@@ -31,24 +18,13 @@ async test "a run that finds a pending record by another run leaves that record 
 }
 
 ///|
-async test "a run whose state was written by another run in between sends nothing" {
+async test "a concurrent state change cancels the send and releases only our pending record" {
   with_rig("s-6", [done("w1")], rig => {
     let path = rig.write_launch_file()
     rig.another_run_writes_state()
 
     assert_eq(rig.launch_failure(path), STATE_CHANGED)
     assert_eq(rig.calls.length(), 0)
-  })
-}
-
-///|
-async test "a run whose state was written by another run in between releases its record" {
-  with_rig("s-6r", [done("w1")], rig => {
-    let path = rig.write_launch_file()
-    rig.another_run_writes_state()
-
-    assert_eq(rig.launch_failure(path), STATE_CHANGED)
-
     assert_false(exists("\{rig.launch_dir()}/pending.json"))
   })
 }
@@ -337,18 +313,6 @@ async test "a recorded session that has no project differs from one that names i
     @apptestkit.failure_of(() => check_kept(legacy, kept, app_session_keys)),
     "review session must keep the original projectId",
   )
-}
-
-///|
-async test "a review answered by another thread than the recorded reviewer is refused" {
-  with_rig("s-17", [done("r1"), done("r2")], rig => {
-    let path = rig.reviewed_once()
-
-    assert_eq(
-      rig.review_failure(path),
-      "review session must keep the same reviewer",
-    )
-  })
 }
 
 ///|

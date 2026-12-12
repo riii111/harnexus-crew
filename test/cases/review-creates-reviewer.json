@@ -10,6 +10,7 @@
     "skills": "test/fixtures/task-skills"
   },
   "files": {
+    "home/review-home/.keep": "",
     "config/harnexus/task.json": "{\"templates\": {\"worker\": \"{{root}}/skills/task-session-launch/references/worker.md\", \"reviewer\": \"{{root}}/skills/task-review-cycle/references/reviewer.md\"}}",
     "work/review.json": "{\"taskId\": \"TR1\", \"workerAI\": \"Codex\", \"projectId\": \"project\", \"checkout\": \"{{home}}/.codex/worktrees/ab12/repo\", \"baseBranch\": \"base\", \"documentRefs\": [\"https://example.com/task\"], \"prUrl\": null}"
   },
@@ -48,7 +49,15 @@
               "path": "{{home}}/elsewhere"
             },
             {
+              "projectId": 3,
+              "path": "{{home}}/review-home"
+            },
+            {
               "projectId": "p-review",
+              "path": "{{home}}/review-home"
+            },
+            {
+              "projectId": "p-later",
               "path": "{{home}}/review-home"
             }
           ]
