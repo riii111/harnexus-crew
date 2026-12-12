@@ -8,6 +8,7 @@ priv enum ModelRole {
 priv struct ModelSettings {
   model : String
   thinking : String
+  configured_thinking : String?
 }
 
 ///|
@@ -18,8 +19,16 @@ priv struct TaskModels {
 
 ///|
 let built_in_models : TaskModels = {
-  worker: { model: "gpt-6.1-terra", thinking: "xhigh", },
-  reviewer: { model: "gpt-6.2-sol", thinking: "high", },
+  worker: {
+    model: "gpt-6.1-terra",
+    thinking: "xhigh",
+    configured_thinking: None,
+  },
+  reviewer: {
+    model: "gpt-6.2-sol",
+    thinking: "high",
+    configured_thinking: None,
+  },
 }
 
 ///|
@@ -90,6 +99,10 @@ fn read_model_role(
   {
     model: read_setting("model", fallback.model),
     thinking: read_setting("thinking", fallback.thinking),
+    configured_thinking: match settings.get("thinking") {
+      Some(String(value)) => Some(value)
+      _ => None
+    },
   }
 }
 
@@ -108,10 +121,17 @@ fn apply_model_settings(
     ReviewerModel => models.reviewer
   }
 
-  sent["model"] = Json::string(@text.nonempty(model).unwrap_or(settings.model))
+  let selected = @text.nonempty(model).unwrap_or(settings.model)
+  sent["model"] = Json::string(selected)
 
   match @text.nonempty(thinking) {
     Some(value) => sent["thinking"] = Json::string(value)
+    None if selected.has_prefix("cursor-") =>
+      if ctx.host.supports_thinking && selected == settings.model {
+        if settings.configured_thinking is Some(value) {
+          sent["thinking"] = Json::string(value)
+        }
+      }
     None if ctx.host.supports_thinking =>
       sent["thinking"] = Json::string(settings.thinking)
     None => ()

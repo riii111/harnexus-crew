@@ -9,6 +9,59 @@ from harness.rig import candidate_repository, codes, observed, read_recorded, wa
 
 
 class SessionCommands(ScenarioAsserts, unittest.TestCase):
+    def test_cursor_model_does_not_inherit_another_models_thinking(self):
+        for role, command, make_fields in [
+            ("worker", LAUNCH, launch_fields),
+            ("reviewer", REVIEW, review_fields),
+        ]:
+            for config, options, expected_thinking in [
+                ({"model": "other", "thinking": "high"}, ["--model", "cursor-example"], None),
+                ({"model": "cursor-example"}, [], None),
+                ({"model": "cursor-example", "thinking": "low"}, [], "low"),
+                ({"model": "other", "thinking": "high"}, ["--model", "cursor-example", "--thinking", "low"], "low"),
+            ]:
+                with self.subTest(role=role, config=config, options=options):
+                    answers = [answer("create_thread", {"outcome": "done", "threadId": "child"})]
+
+                    if role == "reviewer":
+                        answers.insert(0, LIST)
+
+                    fields = {"name": "cursor-model", **make_fields(answers)}
+                    fields["files"][MODEL_CONFIG] = jsonvalue.dumps({role: config})
+                    seen = observed(with_rig(fields, lambda rig: rig.run([*command, *options])))
+                    self.assertEqual(0, seen["result"]["code"])
+                    sent = seen["requests"][-1]["arguments"]
+                    self.assertEqual("cursor-example", sent["model"])
+                    self.assertEqual(expected_thinking, sent.get("thinking"))
+
+    def test_cursor_worker_and_reviewer_use_the_same_reviewer_for_a_new_head(self):
+        for worker_ai, reviewer_model in [("Cursor", "gpt-reviewer"), ("Codex", "cursor-reviewer")]:
+            with self.subTest(worker_ai=worker_ai, reviewer_model=reviewer_model):
+                fields = {"name": "cursor-worker-review", **review_fields([
+                    LIST,
+                    answer("create_thread", {"outcome": "done", "threadId": "r1"}),
+                    answer("send_message_to_thread", {"outcome": "done", "threadId": "r1"}),
+                ])}
+                fields["files"]["work/review.json"] = jsonvalue.dumps({**REVIEW_REQUEST, "workerAI": worker_ai})
+
+                def body(rig):
+                    first = rig.run([*REVIEW, "--model", reviewer_model])
+                    rig.commit("test: candidate 2", REPO_PATH)
+                    return [first, rig.run(REVIEW)]
+
+                seen = observed(with_rig(fields, body))
+                self.assertEqual([0, 0], codes(seen["result"]))
+                first, second = [request["arguments"] for request in seen["requests"][1:]]
+                self.assertEqual(reviewer_model, first["model"])
+
+                if reviewer_model.startswith("cursor-"):
+                    self.assertNotIn("thinking", first)
+
+                self.assertIn(f"reply-{worker_ai}.md", first["prompt"])
+                self.assertIn(f"workerの担当AI: {worker_ai}", first["prompt"])
+                self.assertEqual("r1", second["threadId"])
+                self.assertNotEqual(first["prompt"], second["prompt"])
+
     def test_launch_reads_worker_model_settings_and_prefers_explicit_options(self):
         fields = {
             "name": "session-launch-model-settings",

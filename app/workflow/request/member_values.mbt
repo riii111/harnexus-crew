@@ -23,6 +23,7 @@ fn add_optional(
 pub enum WorkerAi {
   Claude
   Codex
+  Cursor
 }
 
 ///|
@@ -30,6 +31,7 @@ pub fn WorkerAi::name(self : WorkerAi) -> String {
   match self {
     Claude => "Claude"
     Codex => "Codex"
+    Cursor => "Cursor"
   }
 }
 

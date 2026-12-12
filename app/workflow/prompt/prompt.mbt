@@ -53,7 +53,7 @@ pub fn check_templates(
 ) -> Json raise @failure.TaskFailed {
   let config_path = template_config_path(env)
   if !@store.path_exists(config_path) {
-    return checked(None, None, Json::null())
+    return checked(None, None, Json::null(), Json::null())
   }
 
   let config = read_config(config_path)
@@ -62,6 +62,7 @@ pub fn check_templates(
   }
 
   let mut t3 = Json::null()
+  let mut cursor = Json::null()
 
   if config.reviewer is Some(path) {
     for reply in replies {
@@ -69,9 +70,10 @@ pub fn check_templates(
     }
 
     t3 = check_t3_readiness(path)
+    cursor = check_reply_readiness(path, "Cursor")
   }
 
-  checked(config.worker, config.reviewer, t3)
+  checked(config.worker, config.reviewer, t3, cursor)
 }
 
 ///|
@@ -121,8 +123,13 @@ const T3_REPLY : String = "T3"
 ///|
 fn check_t3_readiness(path : String) -> Json {
   // A template written before T3 Code must still be installable, and the review in T3 Code refuses it before sending, so the T3 reply is reported apart instead of failing the check.
+  check_reply_readiness(path, T3_REPLY)
+}
+
+///|
+fn check_reply_readiness(path : String, reply : String) -> Json {
   try {
-    ignore(render_as(Reviewer, path, @request.sample_reviewer_fields(T3_REPLY)))
+    ignore(render_as(Reviewer, path, @request.sample_reviewer_fields(reply)))
     object([("ready", Json::boolean(true))])
   } catch {
     @failure.TaskFailed(reason) =>
@@ -131,7 +138,12 @@ fn check_t3_readiness(path : String) -> Json {
 }
 
 ///|
-fn checked(worker : String?, reviewer : String?, t3 : Json) -> Json {
+fn checked(
+  worker : String?,
+  reviewer : String?,
+  t3 : Json,
+  cursor : Json,
+) -> Json {
   object([
     (
       "templates",
@@ -141,6 +153,7 @@ fn checked(worker : String?, reviewer : String?, t3 : Json) -> Json {
       ]),
     ),
     ("t3", t3),
+    ("cursor", cursor),
   ])
 }
 
