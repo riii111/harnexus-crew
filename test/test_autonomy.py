@@ -80,6 +80,31 @@ class AutonomyLaunch(unittest.TestCase):
         self.assertEqual(("unknown", GEN, LAUNCH_EVENT),
                          (pending["status"], pending["autonomyGeneration"], pending["autonomyEventId"]))
 
+    def test_both_state_views_keep_the_creation_binding_when_the_thread_id_is_missing(self):
+        def exercise(rig):
+            failed = rig.run(GATED)
+            detail = rig.run(["state", "--request", REQUEST])
+            parent = rig.run(["state", "--parent", "caller", "--generation", GEN])
+            return failed, detail, parent, rig.run(GATED)
+
+        for answer, expected in [
+            ({"outcome": "done", "bound": False}, False),
+            ({"outcome": "done", "bound": True}, True),
+            ({"outcome": "done", "bound": None}, None),
+            ({"outcome": "unknown", "bound": False}, None),
+        ]:
+            with self.subTest(answer=answer):
+                result = scenario("pending-binding", [answer], exercise)
+                failed, detail, parent, retry = result.result
+                session, = json.loads(parent["stdout"])["sessions"]
+
+                self.assertEqual((1, 0, 0, 1), (failed["code"], detail["code"], parent["code"], retry["code"]))
+                self.assertEqual(1, len(result.requests))
+
+                for view in (session, json.loads(detail["stdout"])):
+                    self.assertEqual("unknown", view["pending"])
+                    self.assertIs(view["autonomyBound"], expected)
+
     def test_rejected_generation_cannot_fall_back_to_ordinary_launch(self):
         reject = {"outcome": "rejected", "message": "inactive"}
         result = scenario("autonomy-inactive", [reject], lambda rig: rig.run(GATED))
