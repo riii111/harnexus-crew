@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn creation_answer_binding(Map[String, @json.Json]) -> @json.Json
+
 pub fn recorded_creation_binding(@json.Json) -> @json.Json
 
 pub fn refuse_in_cloud(@environment.Env, String) -> Unit raise @failure.TaskFailed

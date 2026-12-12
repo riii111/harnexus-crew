@@ -309,11 +309,14 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
   }
 
   if @jsonio.field(autonomy, "autonomyGeneration") is String(_) {
+    let binding = if self.state is None && self.pending is Some(record) {
+      @workflow.creation_answer_binding(record)
+    } else {
+      @workflow.recorded_creation_binding(state)
+    }
+
     shown["autonomyBound"] = binding_value(
-      first_set([
-        @jsonio.field(pending, "autonomyBound"),
-        @workflow.recorded_creation_binding(state),
-      ]),
+      first_set([@jsonio.field(pending, "autonomyBound"), binding]),
     )
   }
 
