@@ -6,7 +6,7 @@ PRの監視をpr-wakeへ渡す層。
 公開する関数は `call(env, args)` と `run_watch_engine(env, which~)`。
 `watch` の操作選択とPR URLの判定は `app/workflow/watch` が持つ。
 
-`call` は `session` の `name` が `["link", pr, "--take-over"]` で使う。
+`call` は `name` と `watch --link` の共通処理から `["link", pr]` で使う。
 返す値は、pr-wakeが標準出力に書いたJSONオブジェクト。
 PATH上のコマンド探索 `which` は呼び出し側が注入する（`cli/registry.mbt` が `which.in_env(env)` を渡す）。
 

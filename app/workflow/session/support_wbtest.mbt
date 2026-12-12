@@ -71,6 +71,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
     host,
     ports,
     recover_child: fields => (ports.call)("w1", "autonomy_recover", fields),
+    origin: _ => false,
     review_project: match @environment.app_of(env) {
       T3 => host.review_project
       Codex => _ => "p-review"

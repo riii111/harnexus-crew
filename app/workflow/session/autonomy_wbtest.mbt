@@ -2,6 +2,56 @@
 let autonomy_options : Array[String] = ["--autonomy-generation", "first"]
 
 ///|
+async test "a delegated worker cannot start an ordinary review before or after its launch record" {
+  with_rig("origin-first-review", [done("child"), done("reviewer")], rig => {
+    let review = rig.write_review_file(extra=",\"workerChatId\":\"child\"")
+    let worker = rig.context([("CODEX_THREAD_ID", "child")])
+    let delegated = { ..worker, origin: _ => true, }
+
+    let no_record = @apptestkit.failure_of(() => {
+      ignore(review_autonomously(delegated, review, options=[]))
+    })
+
+    assert_true(no_record.contains("original autonomy generation"))
+
+    let pending = @apptestkit.failure_of(() => {
+      ignore(review_autonomously(delegated, review))
+    })
+
+    assert_true(pending.contains("confirmed launch"))
+    assert_eq(rig.calls.length(), 0)
+    let parent = rig.context([])
+    ignore(rig.review_child(parent))
+
+    let omitted = @apptestkit.failure_of(() => {
+      ignore(review_autonomously(delegated, review, options=[]))
+    })
+
+    assert_true(omitted.contains("original autonomy generation"))
+    assert_eq(rig.calls.length(), 1)
+    ignore(review_autonomously(delegated, review))
+
+    assert_eq(rig.calls[1].1, "autonomy_delegate")
+  })
+}
+
+///|
+async test "an unreadable origin never falls back to an ordinary review" {
+  with_rig("origin-error", [], rig => {
+    let review = rig.write_review_file()
+    let worker = rig.context([])
+    let ctx = { ..worker, origin: _ => @failure.fail("origin unavailable"), }
+
+    let error = @apptestkit.failure_of(() => {
+      ignore(review_in(ctx, review_args(review), rig.review_cloud()))
+    })
+
+    assert_true(error.contains("origin unavailable"))
+    assert_eq(rig.calls.length(), 0)
+  })
+}
+
+///|
 async fn Rig::review_child(
   self : Rig,
   parent : Context,
@@ -17,7 +67,7 @@ async fn review_autonomously(
   path : String,
   options~ : Array[String] = autonomy_options,
 ) -> Json raise @failure.TaskFailed {
-  review_in(ctx, review_args(path, extra=options), _ => {
+  review_in({ ..ctx, origin: _ => true, }, review_args(path, extra=options), _ => {
     @failure.fail("unexpected Cloud review")
   })
 }

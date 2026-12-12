@@ -1,7 +1,9 @@
 import {
+  "riii111/harnexus-crew/app/infra/bridge",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/infra/prwake",
   "riii111/harnexus-crew/app/workflow",
+  "riii111/harnexus-crew/app/workflow/request",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/text",
 }

@@ -3,7 +3,7 @@
  "exitCode": 1,
  "signal": null,
  "stdout": "",
- "stderr": "harnexus-crew: pr-wake watch link https://github.com/o/r/pull/3 --take-over failed with exit 1: boom\n",
+ "stderr": "harnexus-crew: pr-wake watch link https://github.com/o/r/pull/3 failed with exit 1: boom\n",
  "requests": [],
  "commands": [
   {
@@ -11,8 +11,7 @@
    "argv": [
     "watch",
     "link",
-    "https://github.com/o/r/pull/3",
-    "--take-over"
+    "https://github.com/o/r/pull/3"
    ],
    "stdin": ""
   }
