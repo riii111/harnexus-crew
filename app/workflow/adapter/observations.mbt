@@ -82,9 +82,8 @@ fn PendingReview::to_json(self : PendingReview) -> Json {
 }
 
 ///|
-fn pending_in(value : Json) -> Array[PendingReview] {
+fn pending_in(items : Array[Json]) -> Array[PendingReview] {
   let entries = []
-  guard value is Array(items) else { return entries }
 
   for item in items {
     guard item is Object(members) &&
@@ -226,20 +225,15 @@ fn Observations::drop_opening(
 }
 
 ///|
-fn Observations::read_pending(
+fn Observations::read_pending_items(
   self : Observations,
-) -> Array[PendingReview] raise @failure.TaskFailed {
+) -> Array[Json]? raise @failure.TaskFailed {
   let path = self.pending_path()
-  let loaded = @store.read_json_or_null(path)
-  if loaded is Null {
-    return []
+  match @store.read_json_or_null(path) {
+    Null => None
+    Array(items) => Some(items)
+    _ => @failure.fail("\{path} is not a list")
   }
-
-  if !(loaded is Array(_)) {
-    @failure.fail("\{path} is not a list")
-  }
-
-  pending_in(loaded)
 }
 
 ///|
@@ -283,7 +277,7 @@ async fn Observations::change_pending(
 ) -> Unit raise @failure.TaskFailed {
   // The waiting list is shared by every adapter on the machine, so each change re-reads it under a lock and touches only its own entries.
   @store.with_lock(self.locks_directory(), "pending", () => {
-    let entries = self.read_pending()
+    let entries = pending_in(self.read_pending_items().unwrap_or([]))
     self.keep_pending(change(entries))
   })
 }
