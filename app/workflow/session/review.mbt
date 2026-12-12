@@ -69,6 +69,17 @@ async fn review_in(
       )
   }
 
+  let delegated = (ctx.origin)(caller)
+  if delegated && args.autonomy_generation is None {
+    @failure.fail(
+      "an autonomous worker must supply its original autonomy generation",
+    )
+  }
+
+  if !delegated && args.autonomy_generation is Some(_) {
+    @failure.fail("autonomous review requires a delegated caller")
+  }
+
   let autonomy = match args.autonomy_generation {
     Some(generation) =>
       match autonomous_launch(ctx, request) {

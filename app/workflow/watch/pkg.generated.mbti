@@ -13,6 +13,8 @@ pub const NOT_LINKABLE : String = "the PR watch needs the URL https://github.com
 
 pub fn github_pr_number(String) -> String?
 
+pub async fn link_pr(@environment.Env, String, origin~ : async (String) -> Bool raise @failure.TaskFailed, pr_wake~ : async (Array[String]) -> Map[String, @json.Json] raise @failure.TaskFailed) -> Map[String, @json.Json] raise @failure.TaskFailed
+
 pub async fn watch(@workflow.WatchInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
 // Errors

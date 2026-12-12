@@ -100,6 +100,7 @@ class AutonomyReview(unittest.TestCase):
         launch = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
         review = json.loads((REPO / "test/cases/review-creates-reviewer.json").read_text())
         launch.update(name="autonomy-worker-review", argv=[], git=review["git"])
+        launch["env"]["FAKE_AUTONOMOUS_WORKER"] = "w1"
         launch["files"].update(review["files"])
         launch["bridge"] = [
             {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "w1"}},

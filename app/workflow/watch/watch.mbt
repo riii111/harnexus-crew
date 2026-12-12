@@ -21,12 +21,16 @@ pub async fn watch(
   }
 
   if args.link is Some(link) {
-    if !is_github_pr(link) {
-      @failure.fail("\{link} is not watched: \{NOT_LINKABLE}")
-    }
-
-    // Without --take-over pr-wake refuses a PR another chat is watched for.
-    return call_prwake(env, ["link", link])
+    return Json::object(
+      link_pr(
+        env,
+        link,
+        origin=thread => {
+          @bridge.delegated_origin(env, which("harnexus"), thread)
+        },
+        pr_wake=argv => @prwake.call(env, argv),
+      ),
+    )
   }
 
   if args.dry_run {
@@ -41,6 +45,35 @@ pub async fn watch(
   }
 
   @prwake.run_watch_engine(env, which~)
+}
+
+///|
+pub async fn link_pr(
+  env : @environment.Env,
+  link : String,
+  origin~ : async (String) -> Bool raise @failure.TaskFailed,
+  pr_wake~ : async (Array[String]) -> Map[String, Json] raise @failure.TaskFailed,
+) -> Map[String, Json] raise @failure.TaskFailed {
+  if !is_github_pr(link) {
+    @failure.fail("\{link} is not watched: \{NOT_LINKABLE}")
+  }
+
+  let variable = @environment.thread_variable(@environment.app_of(env))
+  guard env.get_nonempty(variable) is Some(_) else {
+    return pr_wake(["link", link])
+  }
+  let caller = @request.read_caller_id(env)
+  if origin(caller) {
+    return {
+      "watched": Json::null(),
+      "skipped": Json::string("autonomous"),
+      "warning": Json::string(
+        "direct monitoring skipped for autonomous worker; parent must check PR activity",
+      ),
+    }
+  }
+
+  pr_wake(["link", link])
 }
 
 ///|

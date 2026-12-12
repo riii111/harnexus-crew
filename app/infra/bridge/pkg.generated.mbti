@@ -4,12 +4,15 @@ package "riii111/harnexus-crew/app/infra/bridge"
 import {
   "moonbitlang/core/json",
   "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/share/failure",
 }
 
 // Values
 pub async fn call_app(@environment.Env, String, String, Map[String, @json.Json], timeout_ms? : Int32) -> CallAnswer noraise
 
 pub async fn call_t3(@environment.Env, String, Map[String, @json.Json], which~ : (String) -> String?) -> CallAnswer noraise
+
+pub async fn delegated_origin(@environment.Env, String?, String) -> Bool raise @failure.TaskFailed
 
 pub fn find_project_id(@json.Json?, String) -> String?
 
