@@ -7,6 +7,11 @@ import {
   "riii111/harnexus-crew/share/path",
 }
 
+import {
+  "moonbitlang/core/async",
+  "riii111/harnexus-crew/share/os/testkit",
+} for "wbtest"
+
 options(
   "allow-experimental-packages": true,
 )

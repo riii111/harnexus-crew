@@ -13,6 +13,34 @@ async fn launch_in(
   ctx : Context,
   args : @workflow.LaunchInput,
 ) -> Json raise @failure.TaskFailed {
+  if args.retry_refused && args.autonomy_generation is None {
+    @failure.fail("--retry-refused requires --autonomy-generation")
+  }
+
+  if args.autonomy_generation is Some(_) {
+    let request = @request.LaunchRequest::from_json(
+      @store.read_regular_json(args.request),
+      ctx.probe,
+    )
+    let directory = @store.state_directory(
+      ctx.env.state_root(),
+      "launch",
+      request.session_key(),
+    )
+
+    return @store.with_lock(directory, "autonomy", () => {
+      launch_locked(ctx, args)
+    })
+  }
+
+  launch_locked(ctx, args)
+}
+
+///|
+async fn launch_locked(
+  ctx : Context,
+  args : @workflow.LaunchInput,
+) -> Json raise @failure.TaskFailed {
   check_autonomy_host(ctx.env, args.autonomy_generation)
 
   @workflow.refuse_in_cloud(ctx.env, "launch")
@@ -23,14 +51,7 @@ async fn launch_in(
   )
   let data = request.to_json()
 
-  let event_id = launch_event_id(request.session_key())
-
-  let ports = match args.autonomy_generation {
-    Some(generation) => gate_ports(ctx.ports, generation, event_id)
-    None => ctx.ports
-  }
-
-  let session = open_launch_session(ctx.env, ports, request)
+  let session = open_launch_session(ctx.env, ctx.ports, request)
   if session.state is Some(state) {
     if !same_task(value_of(state, "request"), data) {
       @failure.fail(
@@ -49,10 +70,16 @@ async fn launch_in(
       }
     }
 
-    return Json::object({
+    let existing : Map[String, Json] = {
       "existing": value_of(state, "threadId"),
       "state": Json::string(session.state_path),
-    })
+    }
+
+    if state.get("autonomyGeneration") is Some(String(_)) {
+      existing["autonomyBound"] = value_of(state, "autonomyBound")
+    }
+
+    return Json::object(existing)
   }
 
   let environment : Map[String, Json] = { "type": Json::string("worktree") }
@@ -80,6 +107,20 @@ async fn launch_in(
   apply_model_settings(ctx, sent, WorkerModel, args.model, args.thinking)
 
   let caller = @request.read_caller_id(ctx.env)
+
+  let event_id = match args.autonomy_generation {
+    Some(generation) =>
+      retry_event_id(
+        session,
+        launch_event_id(request.session_key()),
+        generation,
+        caller,
+        without_name(data),
+        args.retry_refused,
+      )
+    None => launch_event_id(request.session_key())
+  }
+
   let records = [("request", data), ("workspace", Json::object(target))]
 
   if args.autonomy_generation is Some(generation) {
@@ -96,6 +137,12 @@ async fn launch_in(
       prompt +
       "\n\n起動元のチャット（\{app}）: \{caller}\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
     )
+  }
+
+  let session = match args.autonomy_generation {
+    Some(generation) =>
+      { ..session, ports: gate_ports(ctx.ports, generation, event_id), }
+    None => session
   }
 
   session.send(caller, "create_thread", sent, records)
@@ -123,6 +170,16 @@ fn open_launch_session(
       }
 
       keep_autonomy(pending, state)
+
+      if pending.get("autonomyGeneration") is Some(String(_)) {
+        state["autonomyBound"] = binding_value(
+          first_set([
+            value_of(pending, "autonomyBound"),
+            @jsonio.field(@jsonio.field(sent, "answer"), "bound"),
+          ]),
+        )
+      }
+
       state
     },
     summarize=(state, _) => {

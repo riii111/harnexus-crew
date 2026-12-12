@@ -4,6 +4,7 @@ pub(all) struct LaunchInput {
   request : String
   model : String?
   thinking : String?
+  retry_refused : Bool
 }
 
 ///|
@@ -17,11 +18,14 @@ pub(all) struct ReviewInput {
   discard_pending : Bool
   /// The file holding a message for the task's reviewer, in a Claude Code cloud session.
   ask : String?
+  retry_refused : Bool
 }
 
 ///|
 pub(all) struct StateInput {
   request : String?
+  parent : String?
+  generation : String?
 }
 
 ///|

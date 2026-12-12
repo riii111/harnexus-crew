@@ -254,6 +254,13 @@ fn Session::confirm(
 
   shown["state"] = Json::string(self.state_path)
 
+  if record.get("autonomyGeneration") is Some(String(_)) &&
+    value_of(record, "tool") == Json::string("create_thread") {
+    shown["autonomyBound"] = binding_value(
+      first_set([value_of(record, "autonomyBound"), answered("bound")]),
+    )
+  }
+
   Json::object(shown)
 }
 
@@ -284,6 +291,15 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
     }
   }
 
+  if @jsonio.field(autonomy, "autonomyGeneration") is String(_) {
+    shown["autonomyBound"] = binding_value(
+      first_set([
+        @jsonio.field(pending, "autonomyBound"),
+        @jsonio.field(state, "autonomyBound"),
+      ]),
+    )
+  }
+
   shown["statePath"] = Json::string(self.state_path)
   shown["prompt"] = @jsonio.field(sent, "prompt")
   shown["refusedThreadIds"] = Json::array(
@@ -309,9 +325,10 @@ fn check_idle(pending : Map[String, Json]?) -> Unit raise @failure.TaskFailed {
 
   if value_of(pending, "status") is String("refused") {
     let retry_hint = if pending.get("autonomyGeneration") is Some(String(_)) &&
-      pending.get("request") is Some(Object(_)) &&
-      pending.get("tool") == Some(Json::string("create_thread")) {
-      ". This archives the refusal; the original delegation stays blocked. If still needed, start a new delegation with a new taskId."
+      pending.get("tool") == Some(Json::string("create_thread")) &&
+      @jsonio.field(value_of(pending, "answer"), "outcome") ==
+      Json::string("first_turn_refused") {
+      ". This only archives the refusal; verify the first turn did not run and resolve the cause before using --retry-refused."
     } else {
       ""
     }

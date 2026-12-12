@@ -37,6 +37,33 @@ async fn review_in(
   args : @workflow.ReviewInput,
   cloud : async (@workflow.ReviewInput) -> Json raise @failure.TaskFailed,
 ) -> Json raise @failure.TaskFailed {
+  if args.retry_refused && args.autonomy_generation is None {
+    @failure.fail("--retry-refused requires --autonomy-generation")
+  }
+
+  if args.autonomy_generation is Some(_) {
+    let request = read_review_request(ctx, args.request)
+    let caller = @request.read_caller_id(ctx.env)
+    let directory = @store.state_directory(
+      ctx.env.state_root(),
+      "review",
+      request.session_key(caller),
+    )
+
+    return @store.with_lock(directory, "autonomy", () => {
+      review_locked(ctx, args, cloud)
+    })
+  }
+
+  review_locked(ctx, args, cloud)
+}
+
+///|
+async fn review_locked(
+  ctx : Context,
+  args : @workflow.ReviewInput,
+  cloud : async (@workflow.ReviewInput) -> Json raise @failure.TaskFailed,
+) -> Json raise @failure.TaskFailed {
   check_autonomy_host(ctx.env, args.autonomy_generation)
 
   if @environment.parse_declared_environment(ctx.env)
@@ -175,7 +202,15 @@ async fn review_in(
   let session = match autonomy {
     Some(launch) => {
       let key = request.session_key(worker)
-      let id = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
+      let initial = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
+      let id = retry_event_id(
+        session,
+        initial,
+        launch.generation,
+        launch.parent,
+        data,
+        args.retry_refused,
+      )
       records.append(autonomy_metadata(launch.parent, launch.generation, id))
       {
         ..session,
@@ -247,6 +282,17 @@ fn open_review_session(
       }
 
       keep_autonomy(pending, confirmed)
+
+      if pending.get("autonomyGeneration") is Some(String(_)) {
+        confirmed["autonomyBound"] = binding_value(
+          first_set([
+            value_of(pending, "autonomyBound"),
+            @jsonio.field(@jsonio.field(sent, "answer"), "bound"),
+            @jsonio.field(previous, "autonomyBound"),
+          ]),
+        )
+      }
+
       confirmed
     },
     summarize=(state, pending) => {

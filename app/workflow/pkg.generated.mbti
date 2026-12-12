@@ -30,6 +30,7 @@ pub(all) struct LaunchInput {
   request : String
   model : String?
   thinking : String?
+  retry_refused : Bool
 }
 
 pub(all) struct NameInput {
@@ -50,10 +51,13 @@ pub(all) struct ReviewInput {
   update_base : Bool
   discard_pending : Bool
   ask : String?
+  retry_refused : Bool
 }
 
 pub(all) struct StateInput {
   request : String?
+  parent : String?
+  generation : String?
 }
 
 pub(all) struct WatchInput {

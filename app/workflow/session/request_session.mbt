@@ -46,7 +46,7 @@ async fn resolve_in(
       pending.contains("autonomyGeneration") ||
       pending.contains("autonomyEventId")
     ) {
-    return @store.with_lock(@path.dirname(session.pending_path), "resolve", () => {
+    return @store.with_lock(@path.dirname(session.pending_path), "autonomy", () => {
       let locked = open_requested_session(ctx, args.request)
       resolve_autonomous(ctx, locked, args.sent, thread)
     })
