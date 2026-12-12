@@ -26,6 +26,138 @@ fn launch_event_id(session_key : String) -> String {
 }
 
 ///|
+fn binding_value(value : Json) -> Json {
+  match value {
+    True | False => value
+    _ => Json::null()
+  }
+}
+
+///|
+fn refuse_manual_after_autonomous_history(
+  session : Session,
+  task_id? : String,
+) -> Unit raise @failure.TaskFailed {
+  match @store.read_json_or_null(session.history_path) {
+    Null => ()
+    Array(entries) =>
+      for entry in entries {
+        guard entry is Object(record) else {
+          @failure.fail("invalid refusal history; inspect it before starting")
+        }
+
+        if record.contains("autonomyGeneration") ||
+          record.contains("autonomyEventId") {
+          if task_id is Some(task) {
+            let candidate_task = @jsonio.field(
+              value_of(record, "candidate"),
+              "taskId",
+            )
+            guard candidate_task is String(recorded) else {
+              @failure.fail(
+                "invalid refusal history; inspect it before starting",
+              )
+            }
+
+            if recorded != task {
+              continue
+            }
+          }
+
+          @failure.fail(
+            "autonomous refusal history requires its original generation; do not use a manual operation",
+          )
+        }
+      }
+    _ => @failure.fail("invalid refusal history; inspect it before starting")
+  }
+}
+
+///|
+fn retry_event_id(
+  session : Session,
+  initial : String,
+  generation : String,
+  parent : String,
+  identity : Json,
+  retry : Bool,
+) -> String raise @failure.TaskFailed {
+  session.check_idle()
+  let history = @store.read_json_or_null(session.history_path)
+  let entries = match history {
+    Null => []
+    Array(entries) => entries
+    _ => @failure.fail("invalid refusal history; inspect it before retrying")
+  }
+
+  let mut attempt = 0
+
+  for entry in entries {
+    guard entry is Object(record) else {
+      @failure.fail("invalid refusal history; inspect it before retrying")
+    }
+
+    let recorded_identity = if record.contains("request") {
+      without_name(value_of(record, "request"))
+    } else {
+      value_of(record, "candidate")
+    }
+
+    if recorded_identity != identity {
+      if value_of(record, "autonomyEventId") is String(id) &&
+        (id == initial || id.has_prefix("\{initial}-retry-")) {
+        @failure.fail(
+          "refusal belongs to a different request; inspect it before retrying",
+        )
+      }
+
+      continue
+    }
+
+    if value_of(record, "parentThreadId") != Json::string(parent) ||
+      value_of(record, "autonomyGeneration") != Json::string(generation) {
+      @failure.fail(
+        "refusal belongs to another parent or generation; inspect it before retrying",
+      )
+    }
+
+    let expected = if attempt == 0 {
+      initial
+    } else {
+      "\{initial}-retry-\{attempt}"
+    }
+
+    if value_of(record, "autonomyEventId") != Json::string(expected) ||
+      value_of(record, "status") != Json::string("refused") ||
+      value_of(record, "tool") != Json::string("create_thread") ||
+      @jsonio.field(value_of(record, "answer"), "outcome") !=
+      Json::string("first_turn_refused") {
+      @failure.fail(
+        "refusal history does not prove the first turn was refused; inspect it before retrying",
+      )
+    }
+
+    attempt += 1
+  }
+
+  if attempt == 0 {
+    if retry {
+      @failure.fail("no confirmed first-turn refusal to retry")
+    }
+
+    return initial
+  }
+
+  if !retry {
+    @failure.fail(
+      "refusal archived; confirm the first turn did not run and fix the cause, then explicitly use --retry-refused",
+    )
+  }
+
+  "\{initial}-retry-\{attempt}"
+}
+
+///|
 fn autonomy_metadata(
   parent : String,
   generation : String,
@@ -249,6 +381,7 @@ async fn resolve_autonomous(
     )
   }
 
+  pending["autonomyBound"] = value_of(answer.fields, "bound")
   let result = session.resolve(true, Some(child))
   guard result is Object(fields) else { return result }
   fields["autonomyBound"] = value_of(answer.fields, "bound")

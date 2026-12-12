@@ -157,11 +157,29 @@ fn Session::resolve(
       let history = @store.read_json_or_null(self.history_path)
       let kept = match history {
         Array(items) => items.copy()
-        _ => []
+        Null => []
+        _ =>
+          @failure.fail("invalid refusal history; inspect it before resolving")
       }
 
-      kept.push(Json::object(pending))
-      (self.ports.save)(self.history_path, Json::array(kept), false)
+      let record = Json::object(pending)
+      let mut archived = false
+
+      for item in kept {
+        if item == record {
+          archived = true
+        } else if value_of(pending, "autonomyEventId") is String(id) &&
+          @jsonio.field(item, "autonomyEventId") == Json::string(id) {
+          @failure.fail(
+            "refusal history conflicts with the pending event; inspect it before resolving",
+          )
+        }
+      }
+
+      if !archived {
+        kept.push(record)
+        (self.ports.save)(self.history_path, Json::array(kept), false)
+      }
     }
 
     @store.remove_record(self.pending_path)
@@ -254,6 +272,13 @@ fn Session::confirm(
 
   shown["state"] = Json::string(self.state_path)
 
+  if record.get("autonomyGeneration") is Some(String(_)) &&
+    value_of(record, "tool") == Json::string("create_thread") {
+    shown["autonomyBound"] = binding_value(
+      first_set([value_of(record, "autonomyBound"), answered("bound")]),
+    )
+  }
+
   Json::object(shown)
 }
 
@@ -284,6 +309,15 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
     }
   }
 
+  if @jsonio.field(autonomy, "autonomyGeneration") is String(_) {
+    shown["autonomyBound"] = binding_value(
+      first_set([
+        @jsonio.field(pending, "autonomyBound"),
+        @workflow.recorded_creation_binding(state),
+      ]),
+    )
+  }
+
   shown["statePath"] = Json::string(self.state_path)
   shown["prompt"] = @jsonio.field(sent, "prompt")
   shown["refusedThreadIds"] = Json::array(
@@ -309,9 +343,10 @@ fn check_idle(pending : Map[String, Json]?) -> Unit raise @failure.TaskFailed {
 
   if value_of(pending, "status") is String("refused") {
     let retry_hint = if pending.get("autonomyGeneration") is Some(String(_)) &&
-      pending.get("request") is Some(Object(_)) &&
-      pending.get("tool") == Some(Json::string("create_thread")) {
-      ". This archives the refusal; the original delegation stays blocked. If still needed, start a new delegation with a new taskId."
+      pending.get("tool") == Some(Json::string("create_thread")) &&
+      @jsonio.field(value_of(pending, "answer"), "outcome") ==
+      Json::string("first_turn_refused") {
+      ". This only archives the refusal; verify the first turn did not run and resolve the cause before using --retry-refused."
     } else {
       ""
     }

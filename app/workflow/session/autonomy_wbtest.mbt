@@ -319,6 +319,53 @@ fn recovered(child : String, event_id : String) -> @bridge.CallAnswer {
 }
 
 ///|
+async test "launch reports and persists the creation binding including a stopped generation" {
+  for bound in [Json::boolean(true), Json::boolean(false), Json::null()] {
+    with_rig(
+      "autonomy-binding",
+      [
+        @bridge.CallAnswer::new(Done, [
+          ("threadId", Json::string("child")),
+          ("bound", bound),
+        ]),
+      ],
+      rig => {
+        let parent = rig.context([])
+        let launch = rig.write_launch_file()
+        let result = launch_in(
+          parent,
+          launch_args(launch, extra=autonomy_options),
+        )
+
+        assert_eq(@jsonio.field(result, "autonomyBound"), bound)
+        let existing = launch_in(
+          parent,
+          launch_args(launch, extra=autonomy_options),
+        )
+
+        assert_eq(@jsonio.field(existing, "autonomyBound"), bound)
+        let shown = show_request_state_in(parent, launch)
+
+        assert_eq(@jsonio.field(shown, "autonomyBound"), bound)
+        let saved = read_state("\{rig.launch_dir()}/state.json")
+        guard saved is Object(fields) else { abort("missing state") }
+        fields.remove("autonomyBound")
+        write_text("\{rig.launch_dir()}/state.json", saved.stringify())
+        let legacy = launch_in(
+          parent,
+          launch_args(launch, extra=autonomy_options),
+        )
+        let legacy_shown = show_request_state_in(parent, launch)
+
+        assert_eq(@jsonio.field(legacy, "autonomyBound"), bound)
+        assert_eq(@jsonio.field(legacy_shown, "autonomyBound"), bound)
+        assert_eq(rig.calls.length(), 1)
+      },
+    )
+  }
+}
+
+///|
 async test "explicit resolve recovers the original child receipt, without launching or waking anything" {
   let id = launch_event_id("project\nTR1")
   with_rig(
@@ -373,6 +420,9 @@ async test "explicit resolve recovers the original child receipt, without launch
       assert_eq(value_of(fields, "verified"), Json::boolean(true))
       assert_eq(@jsonio.field(result, "autonomyBound"), Json::boolean(true))
       assert_eq(@jsonio.field(result, "threadId"), Json::string("child"))
+      let shown = show_request_state_in(parent, launch)
+
+      assert_eq(@jsonio.field(shown, "autonomyBound"), Json::boolean(true))
       assert_false(exists(pending_path))
     },
   )
@@ -417,7 +467,7 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
 }
 
 ///|
-async test "new task guidance is only for confirmed refused autonomous Worker launches" {
+async test "retry guidance is only for confirmed refused autonomous creations" {
   for reason in [Json::null(), Json::string("directory_unknown")] {
     let pending : Map[String, Json] = {
       "status": Json::string("refused"),
@@ -426,17 +476,18 @@ async test "new task guidance is only for confirmed refused autonomous Worker la
       "reason": reason,
       "autonomyGeneration": Json::string("first"),
       "request": Json::object({}),
+      "answer": Json::object({ "outcome": Json::string("first_turn_refused") }),
     }
     let refused = @apptestkit.failure_of(() => check_idle(Some(pending)))
 
     assert_true(refused.contains("resolve --not-sent"))
-    assert_true(refused.contains("new taskId"))
+    assert_true(refused.contains("verify the first turn did not run"))
 
     pending["status"] = Json::string("unknown")
     let unknown = @apptestkit.failure_of(() => check_idle(Some(pending)))
 
     assert_true(unknown.contains("never resend"))
-    assert_false(unknown.contains("new taskId"))
+    assert_false(unknown.contains("--retry-refused"))
 
     pending["status"] = Json::string("refused")
     pending.remove("autonomyGeneration")
@@ -446,7 +497,385 @@ async test "new task guidance is only for confirmed refused autonomous Worker la
     pending["candidate"] = Json::object({})
     let reviewer = @apptestkit.failure_of(() => check_idle(Some(pending)))
 
-    assert_false(manual.contains("new taskId"))
-    assert_eq(reviewer, manual)
+    assert_false(manual.contains("--retry-refused"))
+    assert_true(reviewer.contains("--retry-refused"))
   }
+}
+
+///|
+async test "an archived first-turn refusal requires an explicit retry and preserves the request" {
+  with_rig(
+    "retry-launch",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\",\"reason\":\"directory_unknown\"}",
+        ),
+      ),
+      done("child"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      ignore(
+        resolve_in(parent, { request: path, sent: false, thread_id: None, }),
+      )
+
+      let blocked = @apptestkit.failure_of(() => {
+        ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+      })
+
+      assert_true(blocked.contains("--retry-refused"))
+
+      let manual = @apptestkit.failure_of(() => {
+        ignore(launch_in(parent, launch_args(path)))
+      })
+
+      assert_false(manual.is_empty())
+      assert_eq(rig.calls.length(), 1)
+      let result = launch_in(
+        parent,
+        launch_args(path, extra=autonomy_options + ["--retry-refused"]),
+      )
+
+      assert_eq(@jsonio.field(result, "threadId"), Json::string("child"))
+      assert_eq(rig.calls.length(), 2)
+      assert_eq(
+        value_of(rig.calls[1].2, "eventId"),
+        Json::string(launch_event_id("project\nTR1") + "-retry-1"),
+      )
+      ignore(
+        launch_in(
+          parent,
+          launch_args(path, extra=autonomy_options + ["--retry-refused"]),
+        ),
+      )
+
+      assert_eq(rig.calls.length(), 2)
+    },
+  )
+}
+
+///|
+async test "an autonomous review retries a refused first turn at the same head" {
+  with_rig(
+    "retry-review",
+    [
+      done("child"),
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\",\"reason\":\"directory_unknown\"}",
+        ),
+      ),
+      done("reviewer"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.review_child(parent)
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+      ignore(
+        @apptestkit.failure_of(() => ignore(review_autonomously(worker, path))),
+      )
+      ignore(
+        resolve_in(worker, { request: path, sent: false, thread_id: None, }),
+      )
+
+      let manual = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(worker, path, options=[]))
+      })
+
+      assert_false(manual.is_empty())
+      assert_eq(rig.calls.length(), 2)
+      rig.base.val = HEAD_1
+      rig.head.val = HEAD_2
+
+      let changed = @apptestkit.failure_of(() => {
+        ignore(
+          review_autonomously(
+            worker,
+            path,
+            options=autonomy_options + ["--retry-refused"],
+          ),
+        )
+      })
+
+      assert_true(changed.contains("original request and head"))
+      assert_eq(rig.calls.length(), 2)
+      rig.head.val = HEAD_1
+      ignore(
+        review_autonomously(
+          worker,
+          path,
+          options=autonomy_options + ["--retry-refused"],
+        ),
+      )
+
+      assert_eq(rig.calls.length(), 3)
+      let first = @jsonio.as_text(value_of(rig.calls[1].2, "eventId"))
+
+      assert_eq(
+        value_of(rig.calls[2].2, "eventId"),
+        Json::string(first + "-retry-1"),
+      )
+      let shown = show_request_state_in(worker, path)
+
+      assert_eq(@jsonio.field(shown, "head"), Json::string(HEAD_1))
+      assert_eq(@jsonio.field(shown, "base"), Json::string(BASE))
+    },
+  )
+}
+
+///|
+async test "a waiting resolve cannot delete the next unknown attempt" {
+  with_rig(
+    "resolve-changed-pending",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\"}",
+        ),
+      ),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      let lock_path = "\{rig.launch_dir()}/autonomy.lock"
+      let token = @store.acquire(lock_path, "test")
+      let mut failure = ""
+
+      @async.with_task_group(group => {
+        group.spawn_bg(() => {
+          failure = @apptestkit.failure_of(() => {
+            ignore(
+              resolve_in(parent, {
+                request: path,
+                sent: false,
+                thread_id: None,
+              }),
+            )
+          })
+        })
+
+        @async.sleep(150)
+        let current = read_state("\{rig.launch_dir()}/pending.json")
+        write_text(
+          "\{rig.launch_dir()}/history.json",
+          Json::array([current]).stringify(),
+        )
+        guard current is Object(next) else { abort("missing pending") }
+        next["status"] = Json::string("unknown")
+        next["autonomyEventId"] = Json::string(
+          launch_event_id("project\nTR1") + "-retry-1",
+        )
+        write_text("\{rig.launch_dir()}/pending.json", current.stringify())
+        @store.release(lock_path, token)
+      })
+
+      assert_true(failure.contains("operation changed"))
+      let shown = show_request_state_in(parent, path)
+
+      assert_eq(@jsonio.field(shown, "pending"), Json::string("unknown"))
+      assert_true(exists("\{rig.launch_dir()}/pending.json"))
+      assert_eq(rig.calls.length(), 1)
+    },
+  )
+}
+
+///|
+async test "a waiting launch uses the request that selected its lock" {
+  with_rig("launch-locked-request", [done("child")], rig => {
+    let parent = rig.context([])
+    let path = rig.write_launch_file()
+    let directory = rig.launch_dir()
+    @store.prepare_directory(directory) catch {
+      _ => abort("prepare failed")
+    }
+    let token = @store.acquire("\{directory}/autonomy.lock", "test")
+
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+      })
+
+      @async.sleep(150)
+      write_text(path, launch_request_text().replace(old="TR1", new="TR2"))
+      @store.release("\{directory}/autonomy.lock", token)
+    })
+
+    let state = read_state("\{directory}/state.json")
+
+    assert_eq(
+      @jsonio.field(@jsonio.field(state, "request"), "taskId"),
+      Json::string("TR1"),
+    )
+    assert_eq(rig.calls.length(), 1)
+    assert_false(
+      exists("\{rig.state_dir("launch", "project\nTR2")}/state.json"),
+    )
+  })
+}
+
+///|
+async test "a waiting review uses the request that selected its lock" {
+  with_rig("review-locked-request", [done("child"), done("reviewer")], rig => {
+    let parent = rig.context([])
+    let path = rig.review_child(parent)
+    let worker = rig.context([("CODEX_THREAD_ID", "child")])
+    let directory = rig.state_dir("review", "\{rig.checkout()}\nchild")
+    @store.prepare_directory(directory) catch {
+      _ => abort("prepare failed")
+    }
+    let token = @store.acquire("\{directory}/autonomy.lock", "test")
+
+    @async.with_task_group(group => {
+      group.spawn_bg(() => ignore(review_autonomously(worker, path)))
+      @async.sleep(150)
+      let input = read_state(path)
+      guard input is Object(fields) else { abort("missing request") }
+      fields["taskId"] = Json::string("TR2")
+      write_text(path, input.stringify())
+      @store.release("\{directory}/autonomy.lock", token)
+    })
+
+    let state = read_state("\{directory}/state.json")
+
+    assert_eq(
+      @jsonio.field(@jsonio.field(state, "candidate"), "taskId"),
+      Json::string("TR1"),
+    )
+    assert_eq(rig.calls.length(), 2)
+  })
+}
+
+///|
+async test "concurrent explicit retries create only one worker" {
+  with_rig(
+    "retry-concurrent",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\"}",
+        ),
+      ),
+      done("child"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      ignore(
+        resolve_in(parent, { request: path, sent: false, thread_id: None, }),
+      )
+
+      @async.with_task_group(group => {
+        for _ in 0..<2 {
+          group.spawn_bg(() => {
+            ignore(
+              launch_in(
+                parent,
+                launch_args(path, extra=autonomy_options + ["--retry-refused"]),
+              ),
+            )
+          })
+        }
+      })
+
+      assert_eq(rig.calls.length(), 2)
+    },
+  )
+}
+
+///|
+async test "an unknown retry is never sent again" {
+  with_rig(
+    "retry-unknown",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\"}",
+        ),
+      ),
+      @bridge.CallAnswer::failed(Unknown, error="lost"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      ignore(
+        resolve_in(parent, { request: path, sent: false, thread_id: None, }),
+      )
+      let args = launch_args(path, extra=autonomy_options + ["--retry-refused"])
+      ignore(@apptestkit.failure_of(() => ignore(launch_in(parent, args))))
+      let failure = @apptestkit.failure_of(() => ignore(launch_in(parent, args)))
+
+      assert_true(failure.contains("never resend"))
+      assert_eq(rig.calls.length(), 2)
+    },
+  )
+}
+
+///|
+async test "resolving after history was saved retains one refusal and one retry" {
+  with_rig(
+    "retry-archive-interrupted",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\"}",
+        ),
+      ),
+      done("child"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      let pending = read_state("\{rig.launch_dir()}/pending.json")
+      write_text(
+        "\{rig.launch_dir()}/history.json",
+        Json::array([pending]).stringify(),
+      )
+      ignore(
+        resolve_in(parent, { request: path, sent: false, thread_id: None, }),
+      )
+      let history = read_state("\{rig.launch_dir()}/history.json")
+      guard history is Array(entries) else { abort("missing history") }
+
+      assert_eq(entries.length(), 1)
+      ignore(
+        launch_in(
+          parent,
+          launch_args(path, extra=autonomy_options + ["--retry-refused"]),
+        ),
+      )
+
+      assert_eq(rig.calls.length(), 2)
+      assert_eq(
+        value_of(rig.calls[1].2, "eventId"),
+        Json::string(launch_event_id("project\nTR1") + "-retry-1"),
+      )
+    },
+  )
 }

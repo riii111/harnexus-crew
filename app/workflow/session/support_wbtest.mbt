@@ -10,6 +10,7 @@ struct Rig {
   mut before_save : (String, Bool) -> Unit raise @failure.TaskFailed
   /// The commit the checkout is at.
   head : Ref[String]
+  base : Ref[String]
   /// Where the worker's checkout is, which depends on the app.
   mut checkout_path : String
   /// The kind of each prompt template filled and the reply it was filled for, as `kind:reply_to`.
@@ -49,6 +50,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
   let host = @host.host_of(env, which=_ => None)
   let checkout = self.checkout()
   let head = self.head
+  let base = self.base
 
   let ports : Ports = {
     call: (caller, tool, args) => {
@@ -97,7 +99,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
               "refs/heads/base"
             "rev-parse --symbolic-full-name --verify --end-of-options other" =>
               "refs/heads/other"
-            "rev-parse --verify refs/heads/base^{commit}" => BASE
+            "rev-parse --verify refs/heads/base^{commit}" => base.val
             "rev-parse --verify refs/heads/other^{commit}" => HEAD_1
             other if other.has_prefix("merge-base ") =>
               other.split(" ").collect()[1].to_owned()
@@ -188,6 +190,7 @@ async fn with_rig(
     calls: [],
     before_save: (_, _) => (),
     head: Ref(HEAD_1),
+    base: Ref(BASE),
     checkout_path: "\{root}/codex/worktrees/ab12/repo",
     prompts: [],
   }

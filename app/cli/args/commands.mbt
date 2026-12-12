@@ -64,6 +64,7 @@ fn specs_of(command : String) -> Array[OptionSpec] {
         text("model"),
         text("thinking"),
         text("autonomy-generation"),
+        flag("retry-refused"),
       ]
     "review" =>
       [
@@ -74,8 +75,9 @@ fn specs_of(command : String) -> Array[OptionSpec] {
         flag("update-base"),
         text("recover"),
         text("autonomy-generation"),
+        flag("retry-refused"),
       ]
-    "state" => [text("request")]
+    "state" => [text("request"), text("parent"), text("generation")]
     "resolve" =>
       [text("request"), flag("sent"), flag("not-sent"), text("thread-id")]
     "name" => [text("pr")]
@@ -113,9 +115,22 @@ fn build_command(
         request: require_text(options, "request"),
         model: options.text("model"),
         thinking: options.text("thinking"),
+        retry_refused: options.flag("retry-refused"),
       })
     "review" => Review(parse_review_input(options))
-    "state" => State({ request: options.text("request"), })
+    "state" => {
+      let request = options.text("request")
+      let parent = options.text("parent")
+      let generation = options.text("generation")
+      if (parent is Some(_)) != (generation is Some(_)) ||
+        (request is Some(_) && parent is Some(_)) {
+        raise UsageError(
+          "--parent and --generation must be used together, without --request",
+        )
+      }
+
+      State({ request, parent, generation, })
+    }
     "resolve" => Resolve(parse_resolve_input(options))
     "name" => Name({ pr: require_text(options, "pr"), })
     "watch" => Watch(parse_watch_input(options))
@@ -137,7 +152,8 @@ fn parse_review_input(
       options.flag("update-base") ||
       options.text("recover") is Some(_) ||
       options.text("model") is Some(_) ||
-      options.text("thinking") is Some(_)
+      options.text("thinking") is Some(_) ||
+      options.flag("retry-refused")
     ) {
     raise UsageError(
       "--ask takes none of --update-base, --recover, --model and --thinking",
@@ -160,6 +176,7 @@ fn parse_review_input(
     discard_pending,
     ask,
     autonomy_generation: options.text("autonomy-generation"),
+    retry_refused: options.flag("retry-refused"),
   }
 }
 

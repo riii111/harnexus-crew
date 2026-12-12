@@ -40,6 +40,16 @@ Worker 用 request の例を示す。
 4. 停止後と再開後の両方で、元の世代の報告が親を起動しないことを確かめる。
    停止前に始まった処理は実行が続き、停止後も結果や履歴として残りうる。
 
+## 状態と拒否後の復旧
+
+`harnexus-crew state --parent <親ID> --generation <世代>` は、その親と世代の起動・レビューの記録と照合先を本文なしで表示する。
+`autonomyBound` は作成時の接続結果で、`false` は返却できない状態、`null` は未確認を示す。
+現在の世代とスレッドの動作は別に確かめる。
+
+`first_turn_refused` は `resolve --not-sent` で拒否履歴に移せる。
+初回が未実行だったと確かめ、原因を直した後、同じ依頼に `--retry-refused --autonomy-generation <世代>` を付けて再依頼する。
+結果が `unknown` の場合は再送せず、保留記録、ホスト履歴、実スレッドを照合する。
+
 ## Dots による観測
 
 [`$autonomy-wake-setup`](../skills/autonomy-wake-setup/SKILL.md) の初回設定を済ませてから試す。

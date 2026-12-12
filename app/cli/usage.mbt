@@ -31,10 +31,10 @@ fn usage_error_run(
 fn usage_line(command : String) -> String {
   match command {
     "launch" =>
-      "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID]"
+      "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID] [--retry-refused]"
     "review" =>
-      "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID]"
-    "state" => "state [--request REQUEST]"
+      "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused]"
+    "state" => "state [--request REQUEST | --parent THREAD --generation ID]"
     "resolve" =>
       "resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]"
     "name" => "name --pr PR"
