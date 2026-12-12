@@ -113,25 +113,21 @@ async fn launch_locked(
 
   let caller = @request.read_caller_id(ctx.env)
 
-  let event_id = match args.autonomy_generation {
-    Some(generation) =>
-      retry_event_id(
-        session,
-        launch_event_id(request.session_key()),
-        generation,
-        caller,
-        without_name(data),
-        args.retry_refused,
-      )
-    None => launch_event_id(request.session_key())
-  }
-
   let records = [("request", data), ("workspace", Json::object(target))]
 
-  if args.autonomy_generation is Some(generation) {
+  let session = if args.autonomy_generation is Some(generation) {
+    let event_id = retry_event_id(
+      session,
+      launch_event_id(request.session_key()),
+      generation,
+      caller,
+      without_name(data),
+      args.retry_refused,
+    )
     records.append(autonomy_metadata(caller, generation, event_id))
     // A late worker must keep its original return route, not adopt a fresh grant.
     sent["prompt"] = Json::string(prompt + worker_guidance(caller, generation))
+    { ..session, ports: gate_ports(ctx.ports, generation, event_id), }
   } else {
     let app = match @environment.app_of(ctx.env) {
       T3 => "T3 Code"
@@ -142,12 +138,7 @@ async fn launch_locked(
       prompt +
       "\n\n起動元のチャット（\{app}）: \{caller}\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
     )
-  }
-
-  let session = match args.autonomy_generation {
-    Some(generation) =>
-      { ..session, ports: gate_ports(ctx.ports, generation, event_id), }
-    None => session
+    session
   }
 
   session.send(caller, "create_thread", sent, records)

@@ -21,7 +21,7 @@ priv struct Session {
   /// The content of `state.json` as read, so a later read can tell whether another run wrote it in between.
   loaded : Json
   state : Map[String, Json]?
-  mut pending : Map[String, Json]?
+  pending : Map[String, Json]?
   /// Makes the state a confirmed send leaves: the thread, the pending record, what was sent, and the state so far.
   confirmed : MakeConfirmedState
   /// The flat fields `state --request` shows for this kind of session.
@@ -124,8 +124,7 @@ async fn Session::send(
 
   if refusal is Some(refusal) {
     keep_for_resolve("refused", refusal)
-    self.pending = Some(record)
-    self.check_idle()
+    @failure.fail(pending_send_message(record))
   }
 
   let text = answer.to_json().stringify()
@@ -332,13 +331,13 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
 
 ///|
 fn Session::check_idle(self : Session) -> Unit raise @failure.TaskFailed {
-  check_idle(self.pending)
+  if self.pending is Some(record) {
+    @failure.fail(pending_send_message(record))
+  }
 }
 
 ///|
-fn check_idle(pending : Map[String, Json]?) -> Unit raise @failure.TaskFailed {
-  guard pending is Some(pending) else { return }
-
+fn pending_send_message(pending : Map[String, Json]) -> String {
   let thread = @jsonio.as_text(value_of(pending, "threadId"))
 
   if value_of(pending, "status") is String("refused") {
@@ -353,21 +352,15 @@ fn check_idle(pending : Map[String, Json]?) -> Unit raise @failure.TaskFailed {
 
     let reason = value_of(pending, "reason")
     if truthy(reason) {
-      @failure.fail(
-        "the bridge refused the first turn of thread \{thread}: \{@jsonio.as_text(reason)}; fix the cause, then resolve --not-sent\{retry_hint}",
-      )
+      return "the bridge refused the first turn of thread \{thread}: \{@jsonio.as_text(reason)}; fix the cause, then resolve --not-sent\{retry_hint}"
     }
 
     let expected = value_of(pending, "expected")
     let actual = value_of(pending, "actual")
-    @failure.fail(
-      "thread \{thread} refused its first turn: \{refusal_text(expected, actual)}; fix the model, then resolve --not-sent\{retry_hint}",
-    )
+    return "thread \{thread} refused its first turn: \{refusal_text(expected, actual)}; fix the model, then resolve --not-sent\{retry_hint}"
   }
 
-  @failure.fail(
-    "previous \{@jsonio.as_text(value_of(pending, "tool"))} ended as \{@jsonio.as_text(value_of(pending, "status"))}; never resend. Ask the user to check the App, then run resolve --sent or --not-sent",
-  )
+  "previous \{@jsonio.as_text(value_of(pending, "tool"))} ended as \{@jsonio.as_text(value_of(pending, "status"))}; never resend. Ask the user to check the App, then run resolve --sent or --not-sent"
 }
 
 ///|
