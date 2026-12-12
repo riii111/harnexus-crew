@@ -501,16 +501,21 @@ async fn Adapter::drain(self : Adapter) -> Unit noraise {
     return
   }
 
-  let waiting = self.deps.observations.read_pending() catch {
+  let waiting = self.deps.observations.read_pending_items() catch {
     failed => {
       self.log_failure("pending_unreadable", failed)
       return
     }
   }
 
+  // Missing queues still need their initial file, so skip only an existing empty list.
+  if waiting is Some([]) {
+    return
+  }
+
   let settled : Map[String, Bool] = Map([])
 
-  for entry in waiting {
+  for entry in pending_in(waiting.unwrap_or([])) {
     if !should_retry(self.deliver(entry)) {
       settled[entry.review.key] = true
     }

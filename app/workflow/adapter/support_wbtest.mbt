@@ -298,10 +298,10 @@ fn bound_chat(thread_id : String) -> Json {
 
 ///|
 fn read_pending_keys(link : Link) -> Array[String] {
-  let waiting = link.adapter.deps.observations.read_pending() catch {
+  let waiting = link.adapter.deps.observations.read_pending_items() catch {
     failed => abort(failed.message())
   }
-  waiting.map(entry => entry.review.key)
+  pending_in(waiting.unwrap_or([])).map(entry => entry.review.key)
 }
 
 ///|
