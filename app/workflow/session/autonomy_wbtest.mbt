@@ -467,7 +467,7 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
 }
 
 ///|
-async test "retry guidance is only for confirmed refused autonomous creations" {
+test "retry guidance is only for confirmed refused autonomous creations" {
   for reason in [Json::null(), Json::string("directory_unknown")] {
     let pending : Map[String, Json] = {
       "status": Json::string("refused"),
@@ -478,24 +478,24 @@ async test "retry guidance is only for confirmed refused autonomous creations" {
       "request": Json::object({}),
       "answer": Json::object({ "outcome": Json::string("first_turn_refused") }),
     }
-    let refused = @apptestkit.failure_of(() => check_idle(Some(pending)))
+    let refused = pending_send_message(pending)
 
     assert_true(refused.contains("resolve --not-sent"))
     assert_true(refused.contains("verify the first turn did not run"))
 
     pending["status"] = Json::string("unknown")
-    let unknown = @apptestkit.failure_of(() => check_idle(Some(pending)))
+    let unknown = pending_send_message(pending)
 
     assert_true(unknown.contains("never resend"))
     assert_false(unknown.contains("--retry-refused"))
 
     pending["status"] = Json::string("refused")
     pending.remove("autonomyGeneration")
-    let manual = @apptestkit.failure_of(() => check_idle(Some(pending)))
+    let manual = pending_send_message(pending)
     pending["autonomyGeneration"] = Json::string("first")
     pending.remove("request")
     pending["candidate"] = Json::object({})
-    let reviewer = @apptestkit.failure_of(() => check_idle(Some(pending)))
+    let reviewer = pending_send_message(pending)
 
     assert_false(manual.contains("--retry-refused"))
     assert_true(reviewer.contains("--retry-refused"))
