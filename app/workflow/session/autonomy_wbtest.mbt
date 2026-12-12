@@ -405,7 +405,7 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
 }
 
 ///|
-async test "new task guidance is only for confirmed refused autonomous Worker launches" {
+async test "retry guidance is only for confirmed refused autonomous creations" {
   for reason in [Json::null(), Json::string("directory_unknown")] {
     let pending : Map[String, Json] = {
       "status": Json::string("refused"),
@@ -425,7 +425,7 @@ async test "new task guidance is only for confirmed refused autonomous Worker la
     let unknown = @apptestkit.failure_of(() => check_idle(Some(pending)))
 
     assert_true(unknown.contains("never resend"))
-    assert_false(unknown.contains("new taskId"))
+    assert_false(unknown.contains("--retry-refused"))
 
     pending["status"] = Json::string("refused")
     pending.remove("autonomyGeneration")
@@ -435,7 +435,7 @@ async test "new task guidance is only for confirmed refused autonomous Worker la
     pending["candidate"] = Json::object({})
     let reviewer = @apptestkit.failure_of(() => check_idle(Some(pending)))
 
-    assert_false(manual.contains("new taskId"))
+    assert_false(manual.contains("--retry-refused"))
     assert_true(reviewer.contains("--retry-refused"))
   }
 }
@@ -469,6 +469,13 @@ async test "an archived first-turn refusal requires an explicit retry and preser
       })
 
       assert_true(blocked.contains("--retry-refused"))
+
+      let manual = @apptestkit.failure_of(() => {
+        ignore(launch_in(parent, launch_args(path)))
+      })
+
+      assert_true(manual.contains("original generation"))
+      assert_eq(rig.calls.length(), 1)
       let result = launch_in(
         parent,
         launch_args(path, extra=autonomy_options + ["--retry-refused"]),
@@ -515,6 +522,22 @@ async test "an autonomous review retries a refused first turn at the same head" 
       ignore(
         resolve_in(worker, { request: path, sent: false, thread_id: None, }),
       )
+      rig.base.val = HEAD_1
+      rig.head.val = HEAD_2
+
+      let changed = @apptestkit.failure_of(() => {
+        ignore(
+          review_autonomously(
+            worker,
+            path,
+            options=autonomy_options + ["--retry-refused"],
+          ),
+        )
+      })
+
+      assert_true(changed.contains("original request and head"))
+      assert_eq(rig.calls.length(), 2)
+      rig.head.val = HEAD_1
       ignore(
         review_autonomously(
           worker,
@@ -533,6 +556,7 @@ async test "an autonomous review retries a refused first turn at the same head" 
       let shown = show_request_state_in(worker, path)
 
       assert_eq(@jsonio.field(shown, "head"), Json::string(HEAD_1))
+      assert_eq(@jsonio.field(shown, "base"), Json::string(BASE))
     },
   )
 }
@@ -608,6 +632,54 @@ async test "an unknown retry is never sent again" {
 
       assert_true(failure.contains("never resend"))
       assert_eq(rig.calls.length(), 2)
+    },
+  )
+}
+
+///|
+async test "resolving after history was saved retains one refusal and one retry" {
+  with_rig(
+    "retry-archive-interrupted",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\"}",
+        ),
+      ),
+      done("child"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      let pending = read_state("\{rig.launch_dir()}/pending.json")
+      write_text(
+        "\{rig.launch_dir()}/history.json",
+        Json::array([pending]).stringify(),
+      )
+      ignore(
+        resolve_in(parent, { request: path, sent: false, thread_id: None, }),
+      )
+      let history = read_state("\{rig.launch_dir()}/history.json")
+      guard history is Array(entries) else { abort("missing history") }
+
+      assert_eq(entries.length(), 1)
+      ignore(
+        launch_in(
+          parent,
+          launch_args(path, extra=autonomy_options + ["--retry-refused"]),
+        ),
+      )
+
+      assert_eq(rig.calls.length(), 2)
+      assert_eq(
+        value_of(rig.calls[1].2, "eventId"),
+        Json::string(launch_event_id("project\nTR1") + "-retry-1"),
+      )
     },
   )
 }

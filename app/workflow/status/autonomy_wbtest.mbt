@@ -49,5 +49,24 @@ async test "autonomy state filters parent and generation and excludes prompts" {
 
   assert_true(archived.stringify().contains("refusal_archived"))
   assert_true(archived.stringify().contains("directory_unknown"))
+  assert_true(
+    archived.stringify().contains("does not permit an automatic retry"),
+  )
+  let review_dir = @store.state_directory(env.state_root(), "review", "c")
+  let review = Json::object({
+    "parentThreadId": Json::string("parent"),
+    "autonomyGeneration": Json::string("generation"),
+    "autonomyBound": Json::boolean(false),
+    "reviewer": Json::string("unbound-reviewer"),
+  })
+  @store.save_json("\{review_dir}/state.json", review, exclusive=false) catch {
+    _ => abort("save failed")
+  }
+  let with_review = autonomy_state_command(env, "parent", "generation") catch {
+    _ => abort("state failed")
+  }
+
+  assert_true(with_review.stringify().contains("unbound-reviewer"))
+  assert_true(with_review.stringify().contains("The creation was unbound"))
   @testkit.remove_tree(root)
 }

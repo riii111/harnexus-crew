@@ -141,8 +141,34 @@ async fn review_locked(
     _ => None
   }
 
-  let candidate = request.resolve_candidate(previous, args.update_base, ctx.git)
+  let refused = if args.retry_refused {
+    if previous is Some(_) || args.update_base {
+      @failure.fail(
+        "a refused first review must retain its original base and have no confirmed reviewer",
+      )
+    }
+
+    Some(refused_review_candidate(session, autonomy))
+  } else {
+    None
+  }
+
+  let candidate = request.resolve_candidate(
+    if refused is Some(_) {
+      refused
+    } else {
+      previous
+    },
+    args.update_base,
+    ctx.git,
+  )
   let data = candidate.to_json()
+
+  if refused is Some(recorded) && data != Json::object(recorded) {
+    @failure.fail(
+      "refused review retry must keep the original request and head",
+    )
+  }
 
   if previous is Some(previous) {
     check_kept(Json::object(previous), data, app_session_keys)
@@ -226,6 +252,44 @@ async fn review_locked(
   }
 
   session.send(caller, tool, sent, records)
+}
+
+///|
+fn refused_review_candidate(
+  session : Session,
+  autonomy : AutonomousLaunch?,
+) -> Map[String, Json] raise @failure.TaskFailed {
+  guard autonomy is Some(launch) else {
+    @failure.fail(
+      "a refused review retry requires its original autonomous launch",
+    )
+  }
+  let history = @store.read_json_or_null(session.history_path)
+  guard history is Array(entries) else {
+    @failure.fail("no confirmed first-turn refusal to retry")
+  }
+
+  for i = entries.length() - 1; i >= 0; i = i - 1 {
+    guard entries[i] is Object(record) else {
+      @failure.fail("invalid refusal history; inspect it before retrying")
+    }
+
+    if value_of(record, "parentThreadId") == Json::string(launch.parent) &&
+      value_of(record, "autonomyGeneration") == Json::string(launch.generation) {
+      guard value_of(record, "status") == Json::string("refused") &&
+        value_of(record, "tool") == Json::string("create_thread") &&
+        @jsonio.field(value_of(record, "answer"), "outcome") ==
+        Json::string("first_turn_refused") &&
+        value_of(record, "candidate") is Object(candidate) else {
+        @failure.fail(
+          "refusal history does not prove the first review was refused",
+        )
+      }
+      return candidate
+    }
+  }
+
+  @failure.fail("no confirmed first-turn refusal to retry")
 }
 
 ///|

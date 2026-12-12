@@ -84,19 +84,27 @@ pub fn autonomy_state_command(
         Json::null()
       }
 
+      let refusal_outcome = match selected.get("answer") {
+        Some(Object(answer)) => answer.get("outcome").unwrap_or(Json::null())
+        _ => Json::null()
+      }
+
       let next = if conflict {
         "Records disagree; do not resend. Inspect both records, host history, and actual threads."
       } else {
         match status {
           String("refused") =>
             "Inspect the refusal and confirm the first turn did not run before resolving."
-          String("refusal_archived") =>
+          String("refusal_archived") if refusal_outcome ==
+            Json::string("first_turn_refused") =>
             "Confirm the first turn did not run and fix the cause before an explicit retry."
+          String("refusal_archived") =>
+            "Inspect the refusal and host history; this record does not permit an automatic retry."
           String(_) =>
             "Do not resend; inspect the pending record, host history, and actual thread."
-          _ if kind == "launch" && bound == Json::boolean(false) =>
+          _ if bound == Json::boolean(false) =>
             "The creation was unbound; inspect the actual thread and current generation."
-          _ if kind == "launch" && bound is Null =>
+          _ if bound is Null =>
             "Creation binding is unknown; inspect the host history and actual thread."
           _ => "Check the current generation and actual thread."
         }
@@ -134,6 +142,7 @@ pub fn autonomy_state_command(
           "head": candidate.get("head").unwrap_or(Json::null()),
           "pending": status,
           "reason": selected.get("reason").unwrap_or(Json::null()),
+          "refusalOutcome": refusal_outcome,
           "autonomyBound": bound,
           "statePath": Json::string(records.state_path),
           "pendingPath": Json::string(records.pending_path),

@@ -157,11 +157,29 @@ fn Session::resolve(
       let history = @store.read_json_or_null(self.history_path)
       let kept = match history {
         Array(items) => items.copy()
-        _ => []
+        Null => []
+        _ =>
+          @failure.fail("invalid refusal history; inspect it before resolving")
       }
 
-      kept.push(Json::object(pending))
-      (self.ports.save)(self.history_path, Json::array(kept), false)
+      let record = Json::object(pending)
+      let mut archived = false
+
+      for item in kept {
+        if item == record {
+          archived = true
+        } else if value_of(pending, "autonomyEventId") is String(id) &&
+          @jsonio.field(item, "autonomyEventId") == Json::string(id) {
+          @failure.fail(
+            "refusal history conflicts with the pending event; inspect it before resolving",
+          )
+        }
+      }
+
+      if !archived {
+        kept.push(record)
+        (self.ports.save)(self.history_path, Json::array(kept), false)
+      }
     }
 
     @store.remove_record(self.pending_path)

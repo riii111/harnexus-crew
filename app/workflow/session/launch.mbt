@@ -17,23 +17,22 @@ async fn launch_in(
     @failure.fail("--retry-refused requires --autonomy-generation")
   }
 
-  if args.autonomy_generation is Some(_) {
-    let request = @request.LaunchRequest::from_json(
-      @store.read_regular_json(args.request),
-      ctx.probe,
-    )
-    let directory = @store.state_directory(
-      ctx.env.state_root(),
-      "launch",
-      request.session_key(),
-    )
+  @workflow.refuse_in_cloud(ctx.env, "launch")
+  let request = @request.LaunchRequest::from_json(
+    @store.read_regular_json(args.request),
+    ctx.probe,
+  )
 
-    return @store.with_lock(directory, "autonomy", () => {
-      launch_locked(ctx, args)
-    })
+  if args.autonomy_generation is None {
+    open_launch_session(ctx.env, ctx.ports, request).check_idle()
   }
 
-  launch_locked(ctx, args)
+  let directory = @store.state_directory(
+    ctx.env.state_root(),
+    "launch",
+    request.session_key(),
+  )
+  @store.with_lock(directory, "autonomy", () => launch_locked(ctx, args))
 }
 
 ///|
@@ -80,6 +79,10 @@ async fn launch_locked(
     }
 
     return Json::object(existing)
+  }
+
+  if args.autonomy_generation is None {
+    refuse_manual_after_autonomous_history(session)
   }
 
   let environment : Map[String, Json] = { "type": Json::string("worktree") }
