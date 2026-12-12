@@ -70,3 +70,39 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   assert_true(with_review.stringify().contains("The creation was unbound"))
   @testkit.remove_tree(root)
 }
+
+///|
+async test "a pending successful creation exposes binding while prohibiting resend" {
+  let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
+  let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
+  let directory = @store.state_directory(env.state_root(), "review", "pending")
+  let pending = Json::object({
+    "parentThreadId": Json::string("parent"),
+    "autonomyGeneration": Json::string("generation"),
+    "tool": Json::string("create_thread"),
+    "status": Json::string("unknown"),
+    "answer": Json::object({
+      "outcome": Json::string("done"),
+      "bound": Json::boolean(false),
+    }),
+  })
+  @store.save_json("\{directory}/pending.json", pending, exclusive=false) catch {
+    _ => abort("save failed")
+  }
+  let shown = autonomy_state_command(env, "parent", "generation") catch {
+    _ => abort("state failed")
+  }
+  guard shown is Object(fields) &&
+    fields.get("sessions") is Some(Array(sessions)) &&
+    sessions.length() == 1 &&
+    sessions[0] is Object(session) else {
+    abort("missing session")
+  }
+
+  assert_eq(session.get("autonomyBound"), Some(Json::boolean(false)))
+  assert_eq(session.get("pending"), Some(Json::string("unknown")))
+  assert_true(
+    session.get("next").unwrap().stringify().contains("Do not resend"),
+  )
+  @testkit.remove_tree(root)
+}

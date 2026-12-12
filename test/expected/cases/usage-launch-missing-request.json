@@ -3,7 +3,7 @@
  "exitCode": 2,
  "signal": null,
  "stdout": "",
- "stderr": "usage:\n  harnexus-crew launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID]\nharnexus-crew: --request is required\n",
+ "stderr": "usage:\n  harnexus-crew launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID] [--retry-refused]\nharnexus-crew: --request is required\n",
  "requests": [],
  "commands": [],
  "files": {}

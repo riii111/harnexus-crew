@@ -36,6 +36,7 @@ fn binding_value(value : Json) -> Json {
 ///|
 fn refuse_manual_after_autonomous_history(
   session : Session,
+  task_id? : String,
 ) -> Unit raise @failure.TaskFailed {
   match @store.read_json_or_null(session.history_path) {
     Null => ()
@@ -47,8 +48,24 @@ fn refuse_manual_after_autonomous_history(
 
         if record.contains("autonomyGeneration") ||
           record.contains("autonomyEventId") {
+          if task_id is Some(task) {
+            let candidate_task = @jsonio.field(
+              value_of(record, "candidate"),
+              "taskId",
+            )
+            guard candidate_task is String(recorded) else {
+              @failure.fail(
+                "invalid refusal history; inspect it before starting",
+              )
+            }
+
+            if recorded != task {
+              continue
+            }
+          }
+
           @failure.fail(
-            "autonomous refusal history requires its original generation; do not use a manual launch",
+            "autonomous refusal history requires its original generation; do not use a manual operation",
           )
         }
       }

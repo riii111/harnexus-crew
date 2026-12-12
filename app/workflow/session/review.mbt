@@ -41,29 +41,6 @@ async fn review_in(
     @failure.fail("--retry-refused requires --autonomy-generation")
   }
 
-  if args.autonomy_generation is Some(_) {
-    let request = read_review_request(ctx, args.request)
-    let caller = @request.read_caller_id(ctx.env)
-    let directory = @store.state_directory(
-      ctx.env.state_root(),
-      "review",
-      request.session_key(caller),
-    )
-
-    return @store.with_lock(directory, "autonomy", () => {
-      review_locked(ctx, args, cloud)
-    })
-  }
-
-  review_locked(ctx, args, cloud)
-}
-
-///|
-async fn review_locked(
-  ctx : Context,
-  args : @workflow.ReviewInput,
-  cloud : async (@workflow.ReviewInput) -> Json raise @failure.TaskFailed,
-) -> Json raise @failure.TaskFailed {
   check_autonomy_host(ctx.env, args.autonomy_generation)
 
   if @environment.parse_declared_environment(ctx.env)
@@ -75,7 +52,6 @@ async fn review_locked(
 
   @workflow.refuse_in_cloud(ctx.env, "review")
 
-  // In the app the reviewer is a chat of its own, which is asked there.
   if args.ask is Some(_) {
     @failure.fail("--ask applies to review only in a cloud session")
   }
@@ -87,6 +63,28 @@ async fn review_locked(
   let request = read_review_request(ctx, args.request)
   let caller = @request.read_caller_id(ctx.env)
 
+  if args.autonomy_generation is None {
+    open_review_session(ctx.env, ctx.ports, request, caller).check_idle()
+  }
+
+  let directory = @store.state_directory(
+    ctx.env.state_root(),
+    "review",
+    request.session_key(caller),
+  )
+
+  @store.with_lock(directory, "autonomy", () => {
+    review_locked(ctx, args, request, caller)
+  })
+}
+
+///|
+async fn review_locked(
+  ctx : Context,
+  args : @workflow.ReviewInput,
+  request : @request.ReviewRequest,
+  caller : String,
+) -> Json raise @failure.TaskFailed {
   let worker = match request.worker_chat_id {
     None => caller
     Some(id) if id == caller => caller
@@ -112,6 +110,11 @@ async fn review_locked(
   let request = request.with_worker_chat_id(worker)
   let session = open_review_session(ctx.env, ctx.ports, request, worker)
   session.check_idle()
+
+  if autonomy is None {
+    refuse_manual_after_autonomous_history(session, task_id=request.task_id)
+  }
+
   let state = state_json(session.state)
 
   if session.state is Some(kept) {

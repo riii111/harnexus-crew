@@ -80,6 +80,19 @@ pub fn autonomy_state_command(
 
       let bound = if matches(state) {
         state.get("autonomyBound").unwrap_or(Json::null())
+      } else if state.is_empty() &&
+        matches(pending) &&
+        pending.get("tool") == Some(Json::string("create_thread")) {
+        match pending.get("answer") {
+          Some(Object(answer)) if answer.get("outcome") ==
+            Some(Json::string("done")) =>
+            match answer.get("bound") {
+              Some(True) => Json::boolean(true)
+              Some(False) => Json::boolean(false)
+              _ => Json::null()
+            }
+          _ => Json::null()
+        }
       } else {
         Json::null()
       }

@@ -522,6 +522,13 @@ async test "an autonomous review retries a refused first turn at the same head" 
       ignore(
         resolve_in(worker, { request: path, sent: false, thread_id: None, }),
       )
+
+      let manual = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(worker, path, options=[]))
+      })
+
+      assert_true(manual.contains("original generation"))
+      assert_eq(rig.calls.length(), 2)
       rig.base.val = HEAD_1
       rig.head.val = HEAD_2
 
@@ -559,6 +566,133 @@ async test "an autonomous review retries a refused first turn at the same head" 
       assert_eq(@jsonio.field(shown, "base"), Json::string(BASE))
     },
   )
+}
+
+///|
+async test "a waiting resolve cannot delete the next unknown attempt" {
+  with_rig(
+    "resolve-changed-pending",
+    [
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\"}",
+        ),
+      ),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let path = rig.write_launch_file()
+      ignore(
+        @apptestkit.failure_of(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        }),
+      )
+      let lock_path = "\{rig.launch_dir()}/autonomy.lock"
+      let token = @store.acquire(lock_path, "test")
+      let mut failure = ""
+
+      @async.with_task_group(group => {
+        group.spawn_bg(() => {
+          failure = @apptestkit.failure_of(() => {
+            ignore(
+              resolve_in(parent, {
+                request: path,
+                sent: false,
+                thread_id: None,
+              }),
+            )
+          })
+        })
+
+        @async.sleep(150)
+        let current = read_state("\{rig.launch_dir()}/pending.json")
+        write_text(
+          "\{rig.launch_dir()}/history.json",
+          Json::array([current]).stringify(),
+        )
+        guard current is Object(next) else { abort("missing pending") }
+        next["status"] = Json::string("unknown")
+        next["autonomyEventId"] = Json::string(
+          launch_event_id("project\nTR1") + "-retry-1",
+        )
+        write_text("\{rig.launch_dir()}/pending.json", current.stringify())
+        @store.release(lock_path, token)
+      })
+
+      assert_true(failure.contains("operation changed"))
+      let shown = show_request_state_in(parent, path)
+
+      assert_eq(@jsonio.field(shown, "pending"), Json::string("unknown"))
+      assert_true(exists("\{rig.launch_dir()}/pending.json"))
+      assert_eq(rig.calls.length(), 1)
+    },
+  )
+}
+
+///|
+async test "a waiting launch uses the request that selected its lock" {
+  with_rig("launch-locked-request", [done("child")], rig => {
+    let parent = rig.context([])
+    let path = rig.write_launch_file()
+    let directory = rig.launch_dir()
+    @store.prepare_directory(directory) catch {
+      _ => abort("prepare failed")
+    }
+    let token = @store.acquire("\{directory}/autonomy.lock", "test")
+
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+      })
+
+      @async.sleep(150)
+      write_text(path, launch_request_text().replace(old="TR1", new="TR2"))
+      @store.release("\{directory}/autonomy.lock", token)
+    })
+
+    let state = read_state("\{directory}/state.json")
+
+    assert_eq(
+      @jsonio.field(@jsonio.field(state, "request"), "taskId"),
+      Json::string("TR1"),
+    )
+    assert_eq(rig.calls.length(), 1)
+    assert_false(
+      exists("\{rig.state_dir("launch", "project\nTR2")}/state.json"),
+    )
+  })
+}
+
+///|
+async test "a waiting review uses the request that selected its lock" {
+  with_rig("review-locked-request", [done("child"), done("reviewer")], rig => {
+    let parent = rig.context([])
+    let path = rig.review_child(parent)
+    let worker = rig.context([("CODEX_THREAD_ID", "child")])
+    let directory = rig.state_dir("review", "\{rig.checkout()}\nchild")
+    @store.prepare_directory(directory) catch {
+      _ => abort("prepare failed")
+    }
+    let token = @store.acquire("\{directory}/autonomy.lock", "test")
+
+    @async.with_task_group(group => {
+      group.spawn_bg(() => ignore(review_autonomously(worker, path)))
+      @async.sleep(150)
+      let input = read_state(path)
+      guard input is Object(fields) else { abort("missing request") }
+      fields["taskId"] = Json::string("TR2")
+      write_text(path, input.stringify())
+      @store.release("\{directory}/autonomy.lock", token)
+    })
+
+    let state = read_state("\{directory}/state.json")
+
+    assert_eq(
+      @jsonio.field(@jsonio.field(state, "candidate"), "taskId"),
+      Json::string("TR1"),
+    )
+    assert_eq(rig.calls.length(), 2)
+  })
 }
 
 ///|

@@ -32,22 +32,22 @@ async fn launch_in(
     "launch",
     request.session_key(),
   )
-  @store.with_lock(directory, "autonomy", () => launch_locked(ctx, args))
+
+  @store.with_lock(directory, "autonomy", () => {
+    launch_locked(ctx, args, request)
+  })
 }
 
 ///|
 async fn launch_locked(
   ctx : Context,
   args : @workflow.LaunchInput,
+  request : @request.LaunchRequest,
 ) -> Json raise @failure.TaskFailed {
   check_autonomy_host(ctx.env, args.autonomy_generation)
 
   @workflow.refuse_in_cloud(ctx.env, "launch")
 
-  let request = @request.LaunchRequest::from_json(
-    @store.read_regular_json(args.request),
-    ctx.probe,
-  )
   let data = request.to_json()
 
   let session = open_launch_session(ctx.env, ctx.ports, request)

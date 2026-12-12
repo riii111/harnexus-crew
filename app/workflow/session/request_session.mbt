@@ -48,6 +48,13 @@ async fn resolve_in(
     ) {
     return @store.with_lock(@path.dirname(session.pending_path), "autonomy", () => {
       let locked = open_requested_session(ctx, args.request)
+      if locked.pending_path != session.pending_path ||
+        state_json(locked.pending) != Json::object(pending) {
+        @failure.fail(
+          "the pending autonomous operation changed; inspect state before resolving",
+        )
+      }
+
       resolve_autonomous(ctx, locked, args.sent, thread)
     })
   }
