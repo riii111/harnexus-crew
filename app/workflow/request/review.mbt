@@ -161,7 +161,8 @@ fn parse_worker_ai(value : Json?) -> WorkerAi raise @failure.TaskFailed {
   match value {
     Some(String("Claude")) => Claude
     Some(String("Codex")) => Codex
-    _ => @failure.fail("workerAI must be Claude or Codex")
+    Some(String("Cursor")) => Cursor
+    _ => @failure.fail("workerAI must be Claude, Codex or Cursor")
   }
 }
 

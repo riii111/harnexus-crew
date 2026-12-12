@@ -61,6 +61,9 @@ class AutonomyLaunch(unittest.TestCase):
         # To let the wording change, check each rule the worker must keep by its key phrase.
         self.assertIn(json.dumps({"threadId": "caller", "generation": GEN}, separators=(",", ":")), sent["prompt"])
         self.assertIn("harnexus autonomy event", sent["prompt"])
+        self.assertIn("autonomy_event", sent["prompt"])
+        self.assertIn("current_thread_id", sent["prompt"])
+        self.assertIn("CLIを使えなければレビューを依頼済みにせず", sent["prompt"])
         self.assertIn("追加の worker、通常経路の reviewer、PR監視は起動しない", sent["prompt"])
         self.assertIn("再送でも変えない", sent["prompt"])
         self.assertIn("別経路での送信・起動もしない", sent["prompt"])
@@ -139,6 +142,7 @@ class AutonomyReview(unittest.TestCase):
 
         self.assertIn('"threadId":"w1"', prompt)
         self.assertIn('parentThreadId', prompt)
+        self.assertIn('autonomy_event', prompt)
         self.assertIn('"caller"', prompt)
         shown = json.loads(state["stdout"])
 

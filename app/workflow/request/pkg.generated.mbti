@@ -75,6 +75,7 @@ pub(all) enum ReviewScope {
 pub enum WorkerAi {
   Claude
   Codex
+  Cursor
 }
 pub fn WorkerAi::name(Self) -> String
 
