@@ -313,7 +313,7 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
     shown["autonomyBound"] = binding_value(
       first_set([
         @jsonio.field(pending, "autonomyBound"),
-        @jsonio.field(state, "autonomyBound"),
+        @workflow.recorded_creation_binding(state),
       ]),
     )
   }

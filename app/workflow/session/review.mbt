@@ -365,8 +365,12 @@ fn open_review_session(
         confirmed["autonomyBound"] = binding_value(
           first_set([
             value_of(pending, "autonomyBound"),
-            @jsonio.field(@jsonio.field(sent, "answer"), "bound"),
-            @jsonio.field(previous, "autonomyBound"),
+            if @jsonio.field(sent, "tool") == Json::string("create_thread") {
+              @jsonio.field(@jsonio.field(sent, "answer"), "bound")
+            } else {
+              Json::null()
+            },
+            @workflow.recorded_creation_binding(previous),
           ]),
         )
       }

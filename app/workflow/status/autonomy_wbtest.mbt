@@ -106,3 +106,38 @@ async test "a pending successful creation exposes binding while prohibiting rese
   )
   @testkit.remove_tree(root)
 }
+
+///|
+async test "legacy creation binding remains visible to the parent" {
+  for bound in [Json::boolean(true), Json::boolean(false)] {
+    let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
+    let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
+    let directory = @store.state_directory(env.state_root(), "launch", "legacy")
+    let state = Json::object({
+      "parentThreadId": Json::string("parent"),
+      "autonomyGeneration": Json::string("generation"),
+      "threadId": Json::string("child"),
+      "sent": Json::object({
+        "tool": Json::string("create_thread"),
+        "answer": Json::object({
+          "outcome": Json::string("done"),
+          "bound": bound,
+        }),
+      }),
+    })
+    @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
+      _ => abort("save failed")
+    }
+    let shown = autonomy_state_command(env, "parent", "generation") catch {
+      _ => abort("state failed")
+    }
+    guard shown is Object(fields) &&
+      fields.get("sessions") is Some(Array(sessions)) &&
+      sessions.length() == 1 &&
+      sessions[0] is Object(session) else {
+      abort("missing session")
+    }
+    assert_eq(session.get("autonomyBound"), Some(bound))
+    @testkit.remove_tree(root)
+  }
+}

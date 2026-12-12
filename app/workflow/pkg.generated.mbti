@@ -2,11 +2,14 @@
 package "riii111/harnexus-crew/app/workflow"
 
 import {
+  "moonbitlang/core/json",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/share/failure",
 }
 
 // Values
+pub fn recorded_creation_binding(@json.Json) -> @json.Json
+
 pub fn refuse_in_cloud(@environment.Env, String) -> Unit raise @failure.TaskFailed
 
 pub fn refuse_in_t3(@environment.Env, String, String) -> Unit raise @failure.TaskFailed

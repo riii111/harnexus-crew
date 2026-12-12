@@ -75,7 +75,9 @@ async fn launch_locked(
     }
 
     if state.get("autonomyGeneration") is Some(String(_)) {
-      existing["autonomyBound"] = value_of(state, "autonomyBound")
+      existing["autonomyBound"] = @workflow.recorded_creation_binding(
+        Json::object(state),
+      )
     }
 
     return Json::object(existing)

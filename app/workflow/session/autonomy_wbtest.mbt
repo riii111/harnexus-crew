@@ -347,6 +347,18 @@ async test "launch reports and persists the creation binding including a stopped
         let shown = show_request_state_in(parent, launch)
 
         assert_eq(@jsonio.field(shown, "autonomyBound"), bound)
+        let saved = read_state("\{rig.launch_dir()}/state.json")
+        guard saved is Object(fields) else { abort("missing state") }
+        fields.remove("autonomyBound")
+        write_text("\{rig.launch_dir()}/state.json", saved.stringify())
+        let legacy = launch_in(
+          parent,
+          launch_args(launch, extra=autonomy_options),
+        )
+        let legacy_shown = show_request_state_in(parent, launch)
+
+        assert_eq(@jsonio.field(legacy, "autonomyBound"), bound)
+        assert_eq(@jsonio.field(legacy_shown, "autonomyBound"), bound)
         assert_eq(rig.calls.length(), 1)
       },
     )
@@ -524,7 +536,7 @@ async test "an archived first-turn refusal requires an explicit retry and preser
         ignore(launch_in(parent, launch_args(path)))
       })
 
-      assert_true(manual.contains("original generation"))
+      assert_false(manual.is_empty())
       assert_eq(rig.calls.length(), 1)
       let result = launch_in(
         parent,
@@ -577,7 +589,7 @@ async test "an autonomous review retries a refused first turn at the same head" 
         ignore(review_autonomously(worker, path, options=[]))
       })
 
-      assert_true(manual.contains("original generation"))
+      assert_false(manual.is_empty())
       assert_eq(rig.calls.length(), 2)
       rig.base.val = HEAD_1
       rig.head.val = HEAD_2

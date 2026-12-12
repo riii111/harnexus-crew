@@ -79,7 +79,7 @@ pub fn autonomy_state_command(
       }
 
       let bound = if matches(state) {
-        state.get("autonomyBound").unwrap_or(Json::null())
+        @workflow.recorded_creation_binding(Json::object(state))
       } else if state.is_empty() &&
         matches(pending) &&
         pending.get("tool") == Some(Json::string("create_thread")) {
