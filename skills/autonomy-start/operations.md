@@ -18,7 +18,10 @@
    }
    ```
 
-   関連 Issue は `issues`、合意した期限は UTC の `expiresAt`、ほかの終了条件と確認方法は `scope` に記す。
+   定時dispatchが同じ仕事を起動しないよう、`issues` には今回担当するIssueをすべて `owner/repo#番号` で指定する。
+   実装先と異なる場合もIssue側のリポジトリを使い、参考資料や担当外の兄弟Issueは含めない。
+   Issueのない手動登録は台帳の `manual:名前` を使う。
+   合意した期限は UTC の `expiresAt`、ほかの終了条件と確認方法は `scope` に記す。
    返った `threadId` と `active` を確かめる。
    同じ開始依頼なら既存の有効な登録が返る。
 3. 現在の親の実ワークスペースのルートから、同じ実スレッドで `python3 ABSOLUTE_BIND_SCRIPT GENERATION` を実行する。
