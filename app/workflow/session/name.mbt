@@ -55,8 +55,7 @@ async fn name_in(
   let applied_title = if renamed { title } else { None }
 
   // A PR the watch cannot see must never be taken as watched, so this fails even after a rename.
-  if watched is None &&
-    linked.get("skipped") != Some(Json::string("autonomous")) {
+  if watched is None && linked.get("skipped") is None {
     let renamed_as = match applied_title {
       Some(title) => " (the thread is named \{title})"
       None => ""
@@ -75,8 +74,13 @@ async fn name_in(
     "watched": watched.map(Json::string).unwrap_or(Json::null()),
   }
 
+  // A PR left to the chat it is watched for is reported with that chat, so the worker can tell its parent.
   if linked.get("skipped") is Some(skipped) {
     shown["skipped"] = skipped
+  }
+
+  if linked.get("watchedBy") is Some(other) {
+    shown["watchedBy"] = other
   }
 
   // The PR stays watched when the app did not apply the rename, so the result says so rather than failing.
