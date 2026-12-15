@@ -1,5 +1,7 @@
 ///|
-fn status_listing(entries : Array[(String, String, String)]) -> Map[String, Json] {
+fn status_listing(
+  entries : Array[(String, String, String)],
+) -> Map[String, Json] {
   let prs = entries.map(entry => {
     let (pr, worker, status) = entry
     Json::object({
@@ -136,6 +138,38 @@ async test "an autonomous worker leaves a PR watched for another chat as it is" 
     assert_eq(left.get("watchedBy"), Some(Json::string("other")))
     assert_true(left.get("warning") is Some(String(_)))
     assert_eq(calls, [["status", "--json"]])
+  })
+}
+
+///|
+async test "an autonomous worker takes a stopped watch over before the engine resumes it" {
+  @app_testkit.with_fake_cli("w-resume", mock="pr-wake.sh", stand_ins=[], rig => {
+    let env = rig.env([("CODEX_THREAD_ID", "worker")])
+    let holders = [("https://github.com/o/r/pull/3", "gone", "stopped")]
+
+    let invoke : async (Array[String]) -> Map[String, Json] raise @failure.TaskFailed = argv => {
+      if argv[0] == "link" {
+        holders[0] = ("https://github.com/o/r/pull/3", "worker", "stopped")
+        let answer : Map[String, Json] = {
+          "watched": Json::string("https://github.com/o/r/pull/3"),
+        }
+        answer
+      } else {
+        status_listing(holders)
+      }
+    }
+
+    let linked = link_pr(
+      env,
+      "https://github.com/o/r/pull/3",
+      origin=_ => true,
+      pr_wake=invoke,
+    )
+
+    assert_eq(
+      linked.get("watched"),
+      Some(Json::string("https://github.com/o/r/pull/3")),
+    )
   })
 }
 

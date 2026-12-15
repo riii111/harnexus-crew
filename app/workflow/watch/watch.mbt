@@ -82,7 +82,8 @@ async fn link_own_pr(
     @failure.fail("\{link} is not watched: \{NOT_LINKABLE}")
   }
 
-  if watched_for(pr_wake(["status", "--json"]), pr) is Some(other) &&
+  let before = pr_wake(["status", "--json"])
+  if watched_for(before, pr, free=["stopped", "ended"]) is Some(other) &&
     other != worker {
     return {
       "watched": Json::null(),
@@ -95,7 +96,9 @@ async fn link_own_pr(
   }
 
   let linked = pr_wake(["link", link])
-  guard watched_for(pr_wake(["status", "--json"]), pr) is Some(holder) &&
+  let after = pr_wake(["status", "--json"])
+  // A stopped watch linked to a new chat is resumed by the engine later, so only an ended one fails the check.
+  guard watched_for(after, pr, free=["ended"]) is Some(holder) &&
     holder == worker else {
     @failure.fail(
       "\{link} is not watched for \{worker}: the PR watch records no such link after linking",
@@ -106,8 +109,12 @@ async fn link_own_pr(
 }
 
 ///|
-/// The chat a PR is watched for, as `pr-wake watch status --json` lists it; a stopped or ended watch is held for none.
-fn watched_for(status : Map[String, Json], pr : String) -> String? {
+/// The chat a PR is linked to, as `pr-wake watch status --json` lists it, unless its watch is in one of the `free` states.
+fn watched_for(
+  status : Map[String, Json],
+  pr : String,
+  free~ : Array[String],
+) -> String? {
   guard status.get("prs") is Some(Array(entries)) else { return None }
 
   for entry in entries {
@@ -115,7 +122,7 @@ fn watched_for(status : Map[String, Json], pr : String) -> String? {
       fields.get("pr") is Some(String(url)) &&
       pr_key(url) == Some(pr) &&
       fields.get("worker") is Some(String(worker)) &&
-      !(fields.get("status") is Some(String("stopped" | "ended"))) {
+      !(fields.get("status") is Some(String(state)) && free.contains(state)) {
       return Some(worker)
     }
   }
