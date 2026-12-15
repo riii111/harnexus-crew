@@ -40,6 +40,22 @@ pub fn github_pr_number(value : String) -> String? {
 }
 
 ///|
+/// A github.com pull request URL as `owner/repo#number`, with the repository in lower case as GitHub matches it.
+fn pr_key(value : String) -> String? {
+  guard github_pr_number(value) is Some(number) else { return None }
+  let prefix = "https://github.com/"
+  let units = value.code_units().map(unit => unit.to_int())
+
+  guard after_name(units, prefix.length()) is Some(repository) &&
+    after_name(units, repository) is Some(pull) else {
+    return None
+  }
+
+  let name = value[prefix.length():pull - 1].to_owned().to_lower()
+  Some("\{name}#\{number}")
+}
+
+///|
 fn is_github_pr(value : String) -> Bool {
   github_pr_number(value) is Some(_)
 }
