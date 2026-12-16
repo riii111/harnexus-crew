@@ -72,6 +72,8 @@ class AutonomyLaunch(unittest.TestCase):
         self.assertIn("親へは転送しない", sent["prompt"])
         self.assertNotIn("作業を再開しない", sent["prompt"])
         self.assertIn("停止・世代違いと分かっているときも、届いた指摘はこのPRの範囲で直して push する", sent["prompt"])
+        self.assertIn("親への報告・相談と再レビューの依頼は送らず", sent["prompt"])
+        self.assertIn("範囲外の指摘は手を付けずに残す", sent["prompt"])
         self.assertIn("再送でも変えない", sent["prompt"])
         self.assertIn("別経路での送信・起動もしない", sent["prompt"])
         self.assertIn(f"--autonomy-generation {GEN}", sent["prompt"])
