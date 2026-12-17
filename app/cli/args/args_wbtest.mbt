@@ -133,6 +133,7 @@ test "compact state requires a request" {
     assert_eq(
       describe_parse("state", args),
       "usage: --compact requires --request",
+      msg=args.join(" "),
     )
   }
 }

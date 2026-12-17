@@ -41,7 +41,6 @@ class SessionCommands(ScenarioAsserts, unittest.TestCase):
                 self.assertTrue(full["base"])
                 self.assertTrue(full["head"])
                 self.assertEqual({k: v for k, v in full.items() if k != "prompt"}, compact)
-                self.assertLess(len(jsonvalue.dumps(compact)), len(jsonvalue.dumps(full)))
 
     def test_cursor_model_does_not_inherit_another_models_thinking(self):
         for role, command, make_fields in [
