@@ -77,7 +77,8 @@ fn specs_of(command : String) -> Array[OptionSpec] {
         text("autonomy-generation"),
         flag("retry-refused"),
       ]
-    "state" => [text("request"), text("parent"), text("generation")]
+    "state" =>
+      [text("request"), text("parent"), text("generation"), flag("compact")]
     "resolve" =>
       [text("request"), flag("sent"), flag("not-sent"), text("thread-id")]
     "name" => [text("pr")]
@@ -129,7 +130,12 @@ fn build_command(
         )
       }
 
-      State({ request, parent, generation, })
+      let compact = options.flag("compact")
+      if compact && request is None {
+        raise UsageError("--compact requires --request")
+      }
+
+      State({ request, parent, generation, compact, })
     }
     "resolve" => Resolve(parse_resolve_input(options))
     "name" => Name({ pr: require_text(options, "pr"), })
