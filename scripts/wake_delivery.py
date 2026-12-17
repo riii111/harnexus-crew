@@ -32,7 +32,7 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     event_id = "crew-wake-" + hashlib.sha256(identity.encode()).hexdigest()
     lines = [f"- {finding_text(target, reason)}" for target, reason in new]
     event = {"threadId": parent, "generation": generation, "eventId": event_id,
-             "prompt": "定期観測で確認が必要な状態を検出しました。元の世代と対象を再確認してください。\n" + "\n".join(lines)}
+             "prompt": "\n".join(lines) + "\n\n元の世代と対象を再確認してください。"}
     state["pending"].append({"outcome": "sending", "event": event, "findings": new})
     return state, event
 

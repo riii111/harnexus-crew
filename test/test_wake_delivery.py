@@ -35,10 +35,10 @@ class WakeDeliveryTest(unittest.TestCase):
     def test_ci_failure_message_puts_reason_first_and_url_once(self):
         url = "https://github.com/a/b/pull/1"
         _, event = plan(None, [(f"pr:TASK-1:{url}", f"ci_failed:{url}:abc123")])
-        line = event["prompt"].splitlines()[-1]
+        line = event["prompt"].splitlines()[0]
 
         self.assertEqual(line, f"- 必須CIが失敗しました（対象版: abc123）: TASK-1（PR: {url}）")
-        self.assertEqual(line.count(url), 1)
+        self.assertTrue(event["prompt"].endswith("元の世代と対象を再確認してください。"))
 
     def test_not_sent_retries_the_original_input(self):
         reserved, event = plan(None, [("worker", "stalled")])
