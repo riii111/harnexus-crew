@@ -4,51 +4,105 @@ import hashlib
 import json
 
 
-def prepare(state, *, parent, generation, findings, uncertain_targets=()):
+def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     if state is None:
         state = {"parent": parent, "generation": generation, "sequence": 0,
-                 "reported": [], "pending": None}
+                 "reported": [], "pending": []}
     if (state["parent"], state["generation"]) != (parent, generation):
         raise ValueError("delivery belongs to a different parent or generation")
     state = json.loads(json.dumps(state))
-    pending = state["pending"]
-    if pending is not None:
-        if pending["outcome"] == "not_sent":
-            pending["outcome"] = "sending"
-            return state, pending["event"]
-        return state, None
-
     active = {tuple(item) for item in findings}
-    uncertain = set(uncertain_targets)
+    uncertain = {tuple(item) for item in uncertain_findings}
     reported = {tuple(item) for item in state["reported"]}
-    reported = {item for item in reported if item in active or item[0] in uncertain}
+    reported = {item for item in reported if item in active or item in uncertain}
     state["reported"] = sorted(map(list, reported))
-    new = sorted(active - reported)
+    reserved = {tuple(item) for pending in state["pending"] for item in pending["findings"]}
+    new = sorted(active - reported - reserved)
     if not new:
+        for pending in state["pending"]:
+            if pending["outcome"] == "not_sent":
+                pending["outcome"] = "sending"
+                return state, pending["event"]
         return state, None
 
     state["sequence"] += 1
     identity = json.dumps([parent, generation, state["sequence"]], separators=(",", ":"))
     event_id = "crew-wake-" + hashlib.sha256(identity.encode()).hexdigest()
-    lines = [f"- {target}: {reason}" for target, reason in new]
+    lines = [f"- {finding_text(target, reason)}" for target, reason in new]
     event = {"threadId": parent, "generation": generation, "eventId": event_id,
              "prompt": "定期観測で確認が必要な状態を検出しました。元の世代と対象を再確認してください。\n" + "\n".join(lines)}
-    state["pending"] = {"outcome": "sending", "event": event, "findings": new}
+    state["pending"].append({"outcome": "sending", "event": event, "findings": new})
     return state, event
 
 
-def settle(state, outcome):
+def finding_text(target, reason):
+    parts = target.split(":", 2)
+    if len(parts) == 3 and parts[0] in {"launch", "review"}:
+        role = "ワーカー" if parts[0] == "launch" else "レビュアー"
+        subject = f"{parts[1]}（{role}: {parts[2]}）"
+    elif len(parts) == 3 and parts[0] == "pr":
+        subject = f"{parts[1]}（PR: {parts[2]}）"
+    else:
+        subject = target
+
+    kind, _, detail = reason.partition(":")
+    descriptions = {
+        "stalled": "進捗が60分以上確認できません",
+        "failed": "turnが失敗しました",
+        "interrupted": "turnが中断されました",
+        "unavailable": "進捗を取得できません",
+        "collection_unavailable": "監視対象を取得できません",
+        "crew_pending": "Crewの操作に未確定の記録があります",
+        "binding_unconfirmed": "委任の紐付けを確認できません",
+        "delivery_unknown": "送達を確認できません",
+        "coverage_unknown": "送達履歴の確認が途切れています",
+        "ci_failed": "必須CIが失敗しました",
+        "ci_passed": "必須CIが完了しました",
+        "ci_unknown": "必須CIを判定できません",
+        "pr_watch_unavailable": "PRの監視を確認できません",
+        "pr_notice_pending": "PRの指摘が未処理です",
+        "pr_unavailable": "PRを取得できません",
+        "pr_conflict": "PRにコンフリクトがあります",
+        "pr_closed": "PRがクローズされました",
+        "pr_merged": "PRがマージされました",
+        "review_unresolved": "未解決のレビュー指摘があります",
+    }
+    message = descriptions.get(kind, reason)
+    if detail:
+        message += f"（{detail}）"
+    return f"{subject}: {message}"
+
+
+def settle(state, event_id, outcome):
     state = json.loads(json.dumps(state))
-    pending = state["pending"]
+    pending = next((item for item in state["pending"] if item["event"]["eventId"] == event_id), None)
     if pending is None:
         raise ValueError("no event is pending")
     if outcome == "done":
         reported = {tuple(item) for item in state["reported"]}
         reported.update(map(tuple, pending["findings"]))
         state["reported"] = sorted(map(list, reported))
-        state["pending"] = None
+        state["pending"].remove(pending)
     elif outcome == "not_sent":
         pending["outcome"] = "not_sent"
     else:
         pending["outcome"] = "unknown"
+    return state
+
+
+def reconcile(state, receipts, observer, resolved):
+    if state is None:
+        return None
+    source = f"observer:{observer}"
+    explicit = {tuple(item) for item in resolved}
+    for pending in list(state["pending"]):
+        event_id = pending["event"]["eventId"]
+        identity = (source, "event", event_id)
+        matching = [item for item in receipts if isinstance(item, dict)
+                    and (item.get("caller"), item.get("kind"), item.get("eventId")) == identity
+                    and item.get("generation") == state["generation"]]
+        if identity in explicit or any(item.get("outcome") == "done" for item in matching):
+            state = settle(state, event_id, "done")
+        elif any(item.get("outcome") == "not_sent" for item in matching):
+            state = settle(state, event_id, "not_sent")
     return state

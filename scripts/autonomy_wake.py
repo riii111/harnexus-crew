@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from scripts.wake_decision import evaluate
-from scripts.wake_delivery import prepare, settle
+from scripts.wake_delivery import prepare, reconcile, settle
 from scripts.wake_history import observe
 from scripts.wake_observe import ObservationError, collect, require_parent, run_command
 
@@ -21,40 +21,51 @@ def cycle(manifest, state, run, save, now, clock=None):
     if state["parent"] != parent or state["generation"] != generation:
         raise ObservationError("state belongs to another parent or generation")
     require_parent(run, observer, parent, generation)
-    uncertain = set()
+    uncertain_targets = {}
     findings = []
     try:
         targets = collect(run, observer=observer, parent=parent, generation=generation,
                           tasks=manifest["tasks"], clock=clock or (lambda: now))
         decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
                                       now=now, targets=targets)
-        uncertain = {key for key, target in targets.items() if target["progress"] is None or any(
-            issue.startswith(("pr_unavailable:", "pr_watch_unavailable:")) for issue in target["issues"]
-        )}
+        for key, target in targets.items():
+            categories = set()
+            if target["progress"] is None:
+                categories.update({"stalled", "failed", "interrupted"} if not key.startswith("pr:") else
+                                  {"ci_failed", "ci_passed", "ci_unknown", "review_unresolved", "pr_conflict", "pr_closed", "pr_merged"})
+            if any(issue.startswith("pr_watch_unavailable:") for issue in target["issues"]):
+                categories.add("pr_notice_pending")
+            uncertain_targets[key] = categories
     except ObservationError:
         require_parent(run, observer, parent, generation)
         decision = state.get("decision")
         findings = [("observer", "collection_unavailable")]
-        uncertain.update(item[0] for item in (state.get("delivery") or {}).get("reported", []))
+        uncertain_targets = {item[0]: None for item in (state.get("delivery") or {}).get("reported", [])
+                             if not item[0].startswith("receipt:") and item[0] != "history"}
     try:
         receipts = run(["harnexus", "autonomy", "history", parent], None)
         history, history_findings = observe(state.get("history"), receipts, generation=generation,
                                             reconciled=manifest["historyReconciled"],
                                             resolved=manifest["resolvedEvents"])
         findings.extend(history_findings)
+        state["delivery"] = reconcile(state.get("delivery"), receipts, observer, manifest["resolvedEvents"])
     except (ObservationError, ValueError):
         history = state.get("history")
         findings.append(("history", "unavailable"))
-        uncertain.update(item[0] for item in (state.get("delivery") or {}).get("reported", []))
+        uncertain_targets.update({item[0]: None for item in (state.get("delivery") or {}).get("reported", [])
+                                  if item[0].startswith("receipt:") or item[0] == "history"})
+    uncertain = [item for item in (state.get("delivery") or {}).get("reported", [])
+                 if item[0] in uncertain_targets and (uncertain_targets[item[0]] is None or
+                    item[1].partition(":")[0] in uncertain_targets[item[0]])]
     delivery, event = prepare(state.get("delivery"), parent=parent, generation=generation,
-                              findings=findings, uncertain_targets=uncertain)
+                              findings=findings, uncertain_findings=uncertain)
     state.update({"decision": decision, "history": history, "delivery": delivery})
     save(state)
     if event is not None:
         try:
             require_parent(run, observer, parent, generation)
         except ObservationError:
-            state["delivery"] = settle(delivery, "not_sent")
+            state["delivery"] = settle(delivery, event["eventId"], "not_sent")
             save(state)
             raise
         try:
@@ -62,13 +73,13 @@ def cycle(manifest, state, run, save, now, clock=None):
             outcome = answer.get("outcome") if isinstance(answer, dict) else "unknown"
         except ObservationError:
             outcome = "unknown"
-        state["delivery"] = settle(delivery, outcome)
+        state["delivery"] = settle(delivery, event["eventId"], outcome)
         save(state)
     pending = state["delivery"]["pending"]
-    incomplete = bool(uncertain or history is None or history["gap"] or pending or any(
-        reason in {"collection_unavailable", "unavailable"} for _, reason in findings
+    incomplete = bool(any(value is None or value for value in uncertain_targets.values()) or history is None or history["gap"] or history["unknown"] or pending or any(
+        reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"} or reason.startswith("ci_unknown:") for _, reason in findings
     ))
-    return {"findings": findings, "delivery": pending["outcome"] if pending else None,
+    return {"findings": findings, "delivery": [item["outcome"] for item in pending],
             "coverage": "incomplete" if incomplete else "observed"}
 
 

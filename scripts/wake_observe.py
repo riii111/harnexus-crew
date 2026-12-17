@@ -47,6 +47,12 @@ def collect(run, *, observer, parent, generation, tasks, clock=time.time):
             raise ObservationError("task scope or PR list is not confirmed")
         if not isinstance(specification.get("acknowledged"), bool) or not isinstance(specification.get("prs"), list):
             raise ObservationError("invalid task scope")
+        accepted = specification.get("acceptedReviews", [])
+        if not isinstance(accepted, list) or any(
+            not isinstance(item, dict) or not isinstance(item.get("base"), str) or not isinstance(item.get("head"), str)
+            for item in accepted
+        ):
+            raise ObservationError("invalid accepted reviews")
         worker = specification.get("worker")
         if not isinstance(worker, str) or not worker:
             raise ObservationError("invalid task worker")
@@ -72,10 +78,15 @@ def collect(run, *, observer, parent, generation, tasks, clock=time.time):
         try:
             result = run(["harnexus", "observer", "progress", observer], payload)
             target = target_from_progress(child, result, int(clock() * 1000)) if isinstance(result, dict) else None
+            if (target is not None and kind == "review" and result.get("status") == "completed"
+                    and any(item["base"] == session.get("base") and item["head"] == session.get("head") for item in accepted)):
+                target["complete"] = True
         except ObservationError:
             target = None
         if target is None:
             target = {"progress": None, "complete": False, "issues": []}
+        if kind == "review" and target["progress"] is not None:
+            target["progress"] = json.dumps([session.get("base"), session.get("head"), target["progress"]])
         target["issues"].extend(issues)
         targets[key] = target
 
@@ -127,7 +138,10 @@ def pr_observation(run, watch, now):
         fresh = 0 <= now - checked_at <= 600
     except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
         fresh = False
-    if watch.get("status") == "watching" and (watch.get("reason") or not fresh):
+    status = watch.get("status")
+    counts_valid = all(type(watch.get(key)) is int and watch[key] >= 0 for key in ("pending", "followUp"))
+    if (status not in {"watching", "ended"} or not counts_valid or watch.get("handingOver") is not False
+            or (status == "watching" and (watch.get("reason") or not fresh))):
         issues.append(f"pr_watch_unavailable:{url}")
     if watch.get("pending", 0) or watch.get("followUp", 0):
         issues.append(f"pr_notice_pending:{url}")
@@ -139,22 +153,30 @@ def pr_observation(run, watch, now):
         data = result["data"]
         pr = data["pullRequest"]
         checks = data["checks"]
+        all_checks = checks["all"]
         threads = data["reviewThreads"]
         if pr["url"] != url or not isinstance(pr["headRefOid"], str) or pr["state"] not in {"OPEN", "CLOSED", "MERGED"}:
             raise ObservationError("PR head unavailable")
         if not isinstance(pr["mergeStateStatus"], str):
             raise ObservationError("PR merge state unavailable")
+        if status == "ended" and pr["state"] == "OPEN":
+            issues.append(f"pr_watch_unavailable:{url}")
         if any(type(checks[key]) is not int or checks[key] < 0 for key in ("required", "passed", "pending", "failed")) or type(threads["unresolved"]) is not int:
             raise ObservationError("PR checks unavailable")
         if sum(checks[key] for key in ("passed", "pending", "failed")) != checks["required"] or threads["unresolved"] < 0:
             raise ObservationError("inconsistent PR checks")
+        if (not isinstance(all_checks, dict) or any(type(all_checks.get(key)) is not int or all_checks[key] < 0
+            for key in ("total", "passed", "pending", "failed")) or
+            sum(all_checks[key] for key in ("passed", "pending", "failed")) != all_checks["total"]):
+            raise ObservationError("all PR checks unavailable")
         if pr["state"] != "OPEN":
             observed_issues.append(f"pr_{pr['state'].lower()}:{url}:{pr['headRefOid']}")
         if pr["mergeStateStatus"] == "DIRTY":
             observed_issues.append(f"pr_conflict:{url}:{pr['headRefOid']}")
         if checks["failed"]:
             observed_issues.append(f"ci_failed:{url}:{pr['headRefOid']}")
-        elif checks["required"] and checks["passed"] >= checks["required"] and not checks["pending"]:
+        elif (checks["required"] and checks["passed"] >= checks["required"] and not checks["pending"]
+              and not all_checks["pending"] and pr["mergeStateStatus"] in {"CLEAN", "UNSTABLE", "HAS_HOOKS"}):
             observed_issues.append(f"ci_passed:{url}:{pr['headRefOid']}")
         elif not checks["required"]:
             observed_issues.append(f"ci_unknown:{url}:{pr['headRefOid']}")

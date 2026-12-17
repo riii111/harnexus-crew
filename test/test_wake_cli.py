@@ -26,6 +26,7 @@ class WakeCliTest(unittest.TestCase):
             options = ["--manifest", str(manifest), "--state", str(state)]
             subprocess.run(command + ["init"] + options, env=environment, cwd=Path(__file__).resolve().parent.parent, check=True, capture_output=True)
             first = subprocess.run(command + ["run"] + options, env=environment, cwd=Path(__file__).resolve().parent.parent, check=True, capture_output=True, text=True)
+
             self.assertEqual(json.loads(first.stdout)["findings"], [])
             self.assertFalse(event_log.exists())
             saved = json.loads(state.read_text())
@@ -34,8 +35,9 @@ class WakeCliTest(unittest.TestCase):
             subprocess.run(command + ["run"] + options, env=environment, cwd=Path(__file__).resolve().parent.parent, check=True, capture_output=True)
             subprocess.run(command + ["run"] + options, env=environment, cwd=Path(__file__).resolve().parent.parent, check=True, capture_output=True)
             events = event_log.read_text().splitlines()
+
             self.assertEqual(len(events), 1)
-            self.assertIn("stalled", json.loads(events[0])["prompt"])
+            self.assertIn("進捗が60分以上確認できません", json.loads(events[0])["prompt"])
 
 
 SHIM = '''#!/usr/bin/env python3

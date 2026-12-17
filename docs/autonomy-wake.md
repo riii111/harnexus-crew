@@ -17,6 +17,8 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
 新たなPRは `prs` に追加する。pr-wakeに正しいworkerで登録されたPRも自動的に確認する。
 親が最終報告を受理したタスクだけ `acknowledged` を `true` にする。
 子のturn終了だけではタスク完了にならない。
+レビュー結果をworkerが受理したら、そのレビューの固定baseとheadを `acceptedReviews` に記録する。
+同じ版で終了したreviewerは停滞とせず、別の版への再レビューは引き続き監視する。
 
 ```json
 {
@@ -30,6 +32,7 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
       "worker": "workerの実スレッドID",
       "prsKnown": true,
       "prs": ["https://github.com/owner/repo/pull/1"],
+      "acceptedReviews": [{"base": "レビュー基点のSHA", "head": "レビュー対象のSHA"}],
       "acknowledged": false
     }
   }
@@ -55,7 +58,8 @@ python3 -m scripts.autonomy_wake run --manifest /absolute/manifest.json --state 
 
 `run` は1回分の観測を行う。
 状態と送信内容は送信前に保存され、`not_sent` のときだけ同じ内容を再送する。
-結果不明や送信途中の終了では自動再送しない。
+結果不明や送信途中の終了では同じ事象を自動再送せず、別の事象は別に届ける。
+元のイベントの `done` を履歴で確認するか、照合済みの識別子を `resolvedEvents` に追加すると保留を解消する。
 出力の `coverage: incomplete`、不明な配送、コマンドの失敗は従来のheartbeatで調べる。
 `coverage: observed` はその回の取得結果であり、親のturn開始や通知の受理を保証しない。
 
@@ -64,5 +68,13 @@ macOSではLaunchAgentの `StartInterval` を1800秒にして `run` を定期実
 LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認できる場所に保存する。
 同時実行は状態ファイルのロックで拒否する。
 
-隔離環境でObserverの拒否・配送・親のturnを含む実経路を確認し、監視プロセス自体や配送経路の停止を別に検知できるまで、既存のheartbeatを維持する。
+次の条件をすべて満たした場合は、既存のheartbeatを停止できる。
+この間は変化のない定期観測でモデルを起動しない。
+
+- 対象とPRの一覧、各レビューの受理、送達履歴を親が維持できる。
+- 隔離環境で定期実行、無変化時の無送信、停滞時の配送、親のturn開始、世代違いの拒否を確認した。
+- 監視処理そのものと配送経路の停止を別の仕組みで検知し、親または本人に知らせる動作を確認した。
+- 最新の実行が `coverage: observed` で完了し、結果不明の配送が残っていない。
+
+条件を満たせないときや途中で崩れたときはheartbeatを維持または再開する。
 このコマンドだけではプロセスが起動しなかったことや、配送経路とObserverが同時に停止したことを親に知らせられない。
