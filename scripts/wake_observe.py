@@ -175,9 +175,6 @@ def pr_observation(run, watch, now):
             observed_issues.append(f"pr_conflict:{url}:{pr['headRefOid']}")
         if checks["failed"]:
             observed_issues.append(f"ci_failed:{url}:{pr['headRefOid']}")
-        elif (checks["required"] and checks["passed"] >= checks["required"] and not checks["pending"]
-              and not all_checks["pending"] and pr["mergeStateStatus"] in {"CLEAN", "UNSTABLE", "HAS_HOOKS"}):
-            observed_issues.append(f"ci_passed:{url}:{pr['headRefOid']}")
         elif not checks["required"]:
             observed_issues.append(f"ci_unknown:{url}:{pr['headRefOid']}")
         if threads["unresolved"]:

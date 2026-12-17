@@ -20,6 +20,9 @@ def cycle(manifest, state, run, save, now, clock=None):
     observer = manifest["observer"]
     if state["parent"] != parent or state["generation"] != generation:
         raise ObservationError("state belongs to another parent or generation")
+    prior_delivery = state.get("delivery") or {}
+    known = list(prior_delivery.get("reported", []))
+    known.extend(item for pending in prior_delivery.get("pending", []) for item in pending["findings"])
     require_parent(run, observer, parent, generation)
     uncertain_targets = {}
     findings = []
@@ -32,7 +35,7 @@ def cycle(manifest, state, run, save, now, clock=None):
             categories = set()
             if target["progress"] is None:
                 categories.update({"stalled", "failed", "interrupted"} if not key.startswith("pr:") else
-                                  {"ci_failed", "ci_passed", "ci_unknown", "review_unresolved", "pr_conflict", "pr_closed", "pr_merged"})
+                                  {"ci_failed", "ci_unknown", "review_unresolved", "pr_conflict", "pr_closed", "pr_merged"})
             if any(issue.startswith("pr_watch_unavailable:") for issue in target["issues"]):
                 categories.add("pr_notice_pending")
             uncertain_targets[key] = categories
@@ -40,21 +43,24 @@ def cycle(manifest, state, run, save, now, clock=None):
         require_parent(run, observer, parent, generation)
         decision = state.get("decision")
         findings = [("observer", "collection_unavailable")]
-        uncertain_targets = {item[0]: None for item in (state.get("delivery") or {}).get("reported", [])
+        uncertain_targets = {item[0]: None for item in known
                              if not item[0].startswith("receipt:") and item[0] != "history"}
     try:
         receipts = run(["harnexus", "autonomy", "history", parent], None)
         history, history_findings = observe(state.get("history"), receipts, generation=generation,
                                             reconciled=manifest["historyReconciled"],
                                             resolved=manifest["resolvedEvents"])
-        findings.extend(history_findings)
+        own_pending = {item["event"]["eventId"] for item in prior_delivery.get("pending", [])}
+        own_findings = {("receipt:" + ":".join((f"observer:{observer}", "event", event_id)), "delivery_unknown")
+                        for event_id in own_pending}
+        findings.extend(item for item in history_findings if item not in own_findings)
         state["delivery"] = reconcile(state.get("delivery"), receipts, observer, manifest["resolvedEvents"])
     except (ObservationError, ValueError):
         history = state.get("history")
         findings.append(("history", "unavailable"))
-        uncertain_targets.update({item[0]: None for item in (state.get("delivery") or {}).get("reported", [])
+        uncertain_targets.update({item[0]: None for item in known
                                   if item[0].startswith("receipt:") or item[0] == "history"})
-    uncertain = [item for item in (state.get("delivery") or {}).get("reported", [])
+    uncertain = [item for item in known
                  if item[0] in uncertain_targets and (uncertain_targets[item[0]] is None or
                     item[1].partition(":")[0] in uncertain_targets[item[0]])]
     delivery, event = prepare(state.get("delivery"), parent=parent, generation=generation,

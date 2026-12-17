@@ -42,6 +42,24 @@ class WakeDeliveryTest(unittest.TestCase):
 
         self.assertIsNone(after_interruption)
 
+    def test_resolved_unsent_findings_are_not_retried(self):
+        reserved, first = plan(None, [("worker-a", "stalled"), ("worker-b", "failed")])
+        retryable = settle(reserved, first["eventId"], "not_sent")
+        state, replacement = plan(retryable, [("worker-b", "failed")])
+
+        self.assertNotEqual(first["eventId"], replacement["eventId"])
+        self.assertIn("worker-b", replacement["prompt"])
+        self.assertNotIn("worker-a", replacement["prompt"])
+        self.assertEqual(len(state["pending"]), 1)
+
+    def test_uncertain_unsent_finding_is_kept_for_safe_retry(self):
+        reserved, first = plan(None, [("worker", "stalled")])
+        retryable = settle(reserved, first["eventId"], "not_sent")
+        _, retry = prepare(retryable, parent="p", generation="g", findings=[],
+                           uncertain_findings=[("worker", "stalled")])
+
+        self.assertEqual(retry, first)
+
     def test_interrupted_send_is_not_retried(self):
         reserved, event = plan(None, [("worker", "stalled")])
 

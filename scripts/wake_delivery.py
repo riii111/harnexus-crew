@@ -13,6 +13,8 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     state = json.loads(json.dumps(state))
     active = {tuple(item) for item in findings}
     uncertain = {tuple(item) for item in uncertain_findings}
+    state["pending"] = [pending for pending in state["pending"] if pending["outcome"] != "not_sent"
+                        or {tuple(item) for item in pending["findings"]} <= active | uncertain]
     reported = {tuple(item) for item in state["reported"]}
     reported = {item for item in reported if item in active or item in uncertain}
     state["reported"] = sorted(map(list, reported))
@@ -57,7 +59,6 @@ def finding_text(target, reason):
         "delivery_unknown": "送達を確認できません",
         "coverage_unknown": "送達履歴の確認が途切れています",
         "ci_failed": "必須CIが失敗しました",
-        "ci_passed": "必須CIが完了しました",
         "ci_unknown": "必須CIを判定できません",
         "pr_watch_unavailable": "PRの監視を確認できません",
         "pr_notice_pending": "PRの指摘が未処理です",

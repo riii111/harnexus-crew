@@ -37,7 +37,8 @@ def evaluate(previous, *, parent, generation, now, targets):
         if observation is not None:
             findings.extend((target, issue) for issue in sorted(set(observation["issues"])))
         if observation is None or observation.get("progress") is None:
-            findings.append((target, "unavailable"))
+            if observation is None or not any(issue.startswith("pr_unavailable:") for issue in observation["issues"]):
+                findings.append((target, "unavailable"))
             continue
 
         progress = observation["progress"]
