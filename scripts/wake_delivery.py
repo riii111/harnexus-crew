@@ -69,9 +69,17 @@ def finding_text(target, reason):
         "review_unresolved": "未解決のレビュー指摘があります",
     }
     message = descriptions.get(kind, reason)
+    if len(parts) == 3 and parts[0] == "pr":
+        url = parts[2]
+        if detail == url:
+            detail = ""
+        elif detail.startswith(url + ":"):
+            value = detail[len(url) + 1:]
+            label = "指摘" if kind == "review_unresolved" else "対象版"
+            detail = f"{label}: {value}"
     if detail:
         message += f"（{detail}）"
-    return f"{subject}: {message}"
+    return f"{message}: {subject}"
 
 
 def settle(state, event_id, outcome):

@@ -30,7 +30,15 @@ class WakeDeliveryTest(unittest.TestCase):
     def test_stall_message_preserves_task_and_thread_identity(self):
         _, event = plan(None, [("launch:TASK-1:worker-1", "stalled")])
 
-        self.assertIn("TASK-1（ワーカー: worker-1）: 進捗が60分以上確認できません", event["prompt"])
+        self.assertIn("進捗が60分以上確認できません: TASK-1（ワーカー: worker-1）", event["prompt"])
+
+    def test_ci_failure_message_puts_reason_first_and_url_once(self):
+        url = "https://github.com/a/b/pull/1"
+        _, event = plan(None, [(f"pr:TASK-1:{url}", f"ci_failed:{url}:abc123")])
+        line = event["prompt"].splitlines()[-1]
+
+        self.assertEqual(line, f"- 必須CIが失敗しました（対象版: abc123）: TASK-1（PR: {url}）")
+        self.assertEqual(line.count(url), 1)
 
     def test_not_sent_retries_the_original_input(self):
         reserved, event = plan(None, [("worker", "stalled")])
