@@ -34,7 +34,8 @@ fn usage_line(command : String) -> String {
       "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID] [--retry-refused]"
     "review" =>
       "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused]"
-    "state" => "state [--request REQUEST | --parent THREAD --generation ID]"
+    "state" =>
+      "state [--request REQUEST [--compact] | --parent THREAD --generation ID]"
     "resolve" =>
       "resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]"
     "name" => "name --pr PR"

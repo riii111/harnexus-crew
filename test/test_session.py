@@ -9,6 +9,40 @@ from harness.rig import candidate_repository, codes, observed, read_recorded, wa
 
 
 class SessionCommands(ScenarioAsserts, unittest.TestCase):
+    def test_compact_state_omits_only_prompt_for_confirmed_and_unknown_reviews(self):
+        fields = {"name": "compact-review-state", **review_fields([
+            LIST,
+            answer("create_thread", {"outcome": "done", "threadId": "r1", "model": "review-model", "effort": "high"}),
+            answer("send_message_to_thread", {"outcome": "unknown", "threadId": "r1", "error": "timed out"}),
+        ])}
+
+        def body(rig):
+            first = rig.run(REVIEW)
+            confirmed = [rig.run(["state", "--request", "review.json"]),
+                         rig.run(["state", "--request", "review.json", "--compact"])]
+            rig.commit("test: candidate 2", REPO_PATH)
+            lost = rig.run(REVIEW)
+            pending = [rig.run(["state", "--request", "review.json"]),
+                       rig.run(["state", "--request", "review.json", "--compact"])]
+            return [first, confirmed, lost, pending]
+
+        first, confirmed, lost, pending = observed(with_rig(fields, body))["result"]
+
+        self.assertEqual(0, first["code"])
+        self.assertEqual(1, lost["code"])
+
+        for pair, expected_pending in [(confirmed, None), (pending, "unknown")]:
+            with self.subTest(pending=expected_pending):
+                self.assertEqual([0, 0], codes(pair))
+                full, compact = [step["stdout"] for step in pair]
+                self.assertTrue(full["prompt"])
+                self.assertEqual(expected_pending, full["pending"])
+                self.assertEqual("r1", full["reviewerThreadId"])
+                self.assertTrue(full["base"])
+                self.assertTrue(full["head"])
+                self.assertEqual({k: v for k, v in full.items() if k != "prompt"}, compact)
+                self.assertLess(len(jsonvalue.dumps(compact)), len(jsonvalue.dumps(full)))
+
     def test_cursor_model_does_not_inherit_another_models_thinking(self):
         for role, command, make_fields in [
             ("worker", LAUNCH, launch_fields),

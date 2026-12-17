@@ -127,6 +127,17 @@ test "a missing option value is named" {
 }
 
 ///|
+test "compact state requires a request" {
+  for
+    args in [["--compact"], ["--parent", "p", "--generation", "g", "--compact"]] {
+    assert_eq(
+      describe_parse("state", args),
+      "usage: --compact requires --request",
+    )
+  }
+}
+
+///|
 test "a flag takes no value" {
   let flags = [
     (["--request", "a", "--update-base=1"], "--update-base"),

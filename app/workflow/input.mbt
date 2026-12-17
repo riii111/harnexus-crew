@@ -26,6 +26,7 @@ pub(all) struct StateInput {
   request : String?
   parent : String?
   generation : String?
+  compact : Bool
 }
 
 ///|

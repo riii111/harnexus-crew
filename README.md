@@ -38,6 +38,8 @@ PR links, including an autonomous worker's, preserve an existing owner's registr
 | `harnexus-crew cloud --prompt-file request.md` | Start a Claude Cloud session in the app. |
 | `harnexus-crew watch --link <PR URL>`          | Link PR monitoring to the current chat.  |
 
+Use `harnexus-crew state --request review.json --compact` to inspect a session without its last prompt.
+
 ## Optional: keep the current thread in charge
 
 Install the autonomy-capable harnexus host first. From a **stable** crew checkout, link the explicitly invoked Skills once:
