@@ -1,0 +1,139 @@
+"""Run a generation-bound observer check from a scheduler."""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+
+from scripts.wake_decision import evaluate
+from scripts.wake_delivery import prepare, reconcile, settle
+from scripts.wake_history import observe
+from scripts.wake_observe import ObservationError, collect, require_parent, run_command
+
+
+def cycle(manifest, state, run, save, now, clock=None):
+    parent = manifest["parent"]
+    generation = manifest["generation"]
+    observer = manifest["observer"]
+    if state["parent"] != parent or state["generation"] != generation:
+        raise ObservationError("state belongs to another parent or generation")
+    prior_delivery = state.get("delivery") or {}
+    known = list(prior_delivery.get("reported", []))
+    known.extend(item for pending in prior_delivery.get("pending", []) for item in pending["findings"])
+    require_parent(run, observer, parent, generation)
+    uncertain_targets = {}
+    findings = []
+    try:
+        targets = collect(run, observer=observer, parent=parent, generation=generation,
+                          tasks=manifest["tasks"], clock=clock or (lambda: now))
+        decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
+                                      now=now, targets=targets)
+        for key, target in targets.items():
+            categories = set()
+            if target["progress"] is None:
+                categories.update({"stalled", "failed", "interrupted"} if not key.startswith("pr:") else
+                                  {"ci_failed", "ci_unknown", "review_unresolved", "pr_conflict", "pr_closed", "pr_merged"})
+            if any(issue.startswith("pr_watch_unavailable:") for issue in target["issues"]):
+                categories.add("pr_notice_pending")
+            uncertain_targets[key] = categories
+    except ObservationError:
+        require_parent(run, observer, parent, generation)
+        decision = state.get("decision")
+        findings = [("observer", "collection_unavailable")]
+        uncertain_targets = {item[0]: None for item in known
+                             if not item[0].startswith("receipt:") and item[0] != "history"}
+    try:
+        receipts = run(["harnexus", "autonomy", "history", parent], None)
+        history, history_findings = observe(state.get("history"), receipts, generation=generation,
+                                            reconciled=manifest["historyReconciled"],
+                                            resolved=manifest["resolvedEvents"])
+        own_pending = {item["event"]["eventId"] for item in prior_delivery.get("pending", [])}
+        own_findings = {("receipt:" + ":".join((f"observer:{observer}", "event", event_id)), "delivery_unknown")
+                        for event_id in own_pending}
+        findings.extend(item for item in history_findings if item not in own_findings)
+        state["delivery"] = reconcile(state.get("delivery"), receipts, observer, manifest["resolvedEvents"])
+    except (ObservationError, ValueError):
+        history = state.get("history")
+        findings.append(("history", "unavailable"))
+        uncertain_targets.update({item[0]: None for item in known
+                                  if item[0].startswith("receipt:") or item[0] == "history"})
+    uncertain = [item for item in known
+                 if item[0] in uncertain_targets and (uncertain_targets[item[0]] is None or
+                    item[1].partition(":")[0] in uncertain_targets[item[0]])]
+    delivery, event = prepare(state.get("delivery"), parent=parent, generation=generation,
+                              findings=findings, uncertain_findings=uncertain)
+    state.update({"decision": decision, "history": history, "delivery": delivery})
+    save(state)
+    if event is not None:
+        try:
+            require_parent(run, observer, parent, generation)
+        except ObservationError:
+            state["delivery"] = settle(delivery, event["eventId"], "not_sent")
+            save(state)
+            raise
+        try:
+            answer = run(["harnexus", "observer", "event", observer], event)
+            outcome = answer.get("outcome") if isinstance(answer, dict) else "unknown"
+        except ObservationError:
+            outcome = "unknown"
+        state["delivery"] = settle(delivery, event["eventId"], outcome)
+        save(state)
+    pending = state["delivery"]["pending"]
+    incomplete = bool(any(value is None or value for value in uncertain_targets.values()) or history is None or history["gap"] or history["unknown"] or pending or any(
+        reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"} or reason.startswith("ci_unknown:") for _, reason in findings
+    ))
+    return {"findings": findings, "delivery": [item["outcome"] for item in pending],
+            "coverage": "incomplete" if incomplete else "observed"}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["init", "run"])
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--state", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        manifest = json.loads(args.manifest.read_text())
+        if args.action == "init":
+            initial = {"parent": manifest["parent"], "generation": manifest["generation"]}
+            descriptor = os.open(args.state, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w") as file:
+                json.dump(initial, file)
+                file.flush()
+                os.fsync(file.fileno())
+            return
+        with args.state.with_suffix(args.state.suffix + ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.state.is_symlink() or not args.state.is_file():
+                raise ObservationError("state must be a regular file")
+            state = json.loads(args.state.read_text())
+            result = cycle(manifest, state, run_command, lambda value: save_state(args.state, value),
+                           time.time(), clock=time.time)
+            print(json.dumps(result, ensure_ascii=False))
+    except (OSError, ValueError, KeyError, TypeError, ObservationError) as exc:
+        parser.exit(1, f"autonomy wake: {exc}\n")
+
+
+def save_state(path, state):
+    fd, name = tempfile.mkstemp(prefix=".wake-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as file:
+            json.dump(state, file, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(name, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+if __name__ == "__main__":
+    main()
