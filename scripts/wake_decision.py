@@ -1,0 +1,55 @@
+"""Classify normalized observations for an autonomous parent's next check."""
+
+import json
+
+
+def target_from_progress(child, result, now_ms):
+    if result.get("outcome") != "done" or result.get("childThreadId") != child:
+        return None
+    observed_at = result.get("observedAt")
+    if type(observed_at) is not int or not now_ms - 120000 <= observed_at <= now_ms + 30000:
+        return None
+    turn = result.get("turnId")
+    status = result.get("status")
+    if not isinstance(turn, str) or not turn or status not in {
+        "inProgress", "completed", "failed", "interrupted"
+    }:
+        return None
+    token = result.get("progressToken")
+    issues = [status] if status in {"failed", "interrupted"} else []
+    if status == "inProgress" and (not isinstance(token, str) or not token):
+        return {"progress": None, "complete": False, "issues": issues}
+    progress = json.dumps([turn, status, token], separators=(",", ":"))
+    return {"progress": progress, "complete": False, "issues": issues}
+
+
+def evaluate(previous, *, parent, generation, now, targets):
+    if previous is not None:
+        if (previous["parent"], previous["generation"]) != (parent, generation):
+            raise ValueError("observation belongs to a different parent or generation")
+        if now < previous["observed_at"]:
+            raise ValueError("observation time moved backwards")
+
+    old_targets = {} if previous is None else previous["targets"]
+    next_targets = {}
+    findings = []
+    for target, observation in sorted(targets.items()):
+        if observation is not None:
+            findings.extend((target, issue) for issue in sorted(set(observation["issues"])))
+        if observation is None or observation.get("progress") is None:
+            findings.append((target, "unavailable"))
+            continue
+
+        progress = observation["progress"]
+        old = old_targets.get(target)
+        since = old["since"] if old and old["progress"] == progress else now
+        next_targets[target] = {"progress": progress, "since": since}
+        if not observation["complete"] and now - since >= 3600:
+            findings.append((target, "stalled"))
+
+    return {
+        "parent": parent,
+        "generation": generation,
+        "observed_at": now,
+        "targets": next_targets,
+    }, findings
