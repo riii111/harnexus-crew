@@ -8,14 +8,8 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       { request: None, parent: Some(parent), generation: Some(generation), .. }
     ) => @status.autonomy_state_command(env, parent, generation)
     State({ request: None, .. }) => @status.state_command(env)
-    State({ request: Some(request), compact, .. }) => {
-      let state = @session.show_request_state(request, env, which~)
-      if compact && state is Object(fields) {
-        fields.remove("prompt")
-      }
-
-      state
-    }
+    State({ request: Some(request), compact, .. }) =>
+      @session.show_request_state(request, env, which~, compact~)
     Launch(args) => @session.launch(args, env, which~)
     Review(args) =>
       @session.review(args, env, which~, cloud=args => @cloud.review(args, env))

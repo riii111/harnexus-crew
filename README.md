@@ -39,6 +39,7 @@ PR links, including an autonomous worker's, preserve an existing owner's registr
 | `harnexus-crew watch --link <PR URL>`          | Link PR monitoring to the current chat.  |
 
 Use `harnexus-crew state --request review.json --compact` to inspect a session without its last prompt.
+If the caller has no matching state or pending record, compact output says so and points to the parent and generation listing.
 
 ## Optional: keep the current thread in charge
 

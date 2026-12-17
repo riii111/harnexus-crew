@@ -283,7 +283,10 @@ fn Session::confirm(
 
 ///|
 /// The session as flat fields, with null for anything unknown, so a reader never has to guess where a value is nested.
-fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
+fn Session::show(
+  self : Session,
+  compact~ : Bool = false,
+) -> Json raise @failure.TaskFailed {
   let refused = @store.read_json_or_null(self.history_path)
   let state = state_json(self.state)
   let sent = @jsonio.field(state, "sent")
@@ -321,7 +324,16 @@ fn Session::show(self : Session) -> Json raise @failure.TaskFailed {
   }
 
   shown["statePath"] = Json::string(self.state_path)
-  shown["prompt"] = @jsonio.field(sent, "prompt")
+
+  if !compact {
+    shown["prompt"] = @jsonio.field(sent, "prompt")
+  } else if self.state is None && self.pending is None {
+    shown["recordFound"] = Json::boolean(false)
+    shown["guidance"] = Json::string(
+      "No state or pending record for this request and caller. To list records for a parent and generation, use state --parent THREAD --generation ID.",
+    )
+  }
+
   shown["refusedThreadIds"] = Json::array(
     match refused {
       Array(items) => items.map(item => @jsonio.field(item, "threadId"))

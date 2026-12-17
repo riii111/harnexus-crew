@@ -9,6 +9,31 @@ from harness.rig import candidate_repository, codes, observed, read_recorded, wa
 
 
 class SessionCommands(ScenarioAsserts, unittest.TestCase):
+    def test_compact_state_distinguishes_another_caller_from_an_unknown_send(self):
+        fields = {"name": "compact-other-caller", **review_fields([
+            LIST,
+            answer("create_thread", {"outcome": "unknown", "threadId": "r1", "error": "timed out"}),
+        ])}
+
+        def body(rig):
+            lost = rig.run(REVIEW)
+            pending = rig.run(["state", "--request", "review.json", "--compact"])
+            rig.sandbox.env["CODEX_THREAD_ID"] = "stranger"
+            empty = rig.run(["state", "--request", "review.json", "--compact"])
+            normal = rig.run(["state", "--request", "review.json"])
+            return [lost, pending, empty, normal]
+
+        lost, pending, empty, normal = observed(with_rig(fields, body))["result"]
+
+        self.assertEqual([1, 0, 0, 0], codes([lost, pending, empty, normal]))
+        self.assertEqual("unknown", pending["stdout"]["pending"])
+        self.assertEqual("r1", pending["stdout"]["pendingThreadId"])
+        self.assertNotIn("recordFound", pending["stdout"])
+        self.assertEqual(False, empty["stdout"]["recordFound"])
+        self.assertIn("state --parent THREAD --generation ID", empty["stdout"]["guidance"])
+        self.assertNotIn("recordFound", normal["stdout"])
+        self.assertIn("prompt", normal["stdout"])
+
     def test_compact_state_omits_only_prompt_for_confirmed_and_unknown_reviews(self):
         fields = {"name": "compact-review-state", **review_fields([
             LIST,
