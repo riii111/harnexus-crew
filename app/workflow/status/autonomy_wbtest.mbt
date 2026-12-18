@@ -14,7 +14,7 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
     _ => abort("save failed")
   }
-  let shown = autonomy_state_command(env, "parent", "generation") catch {
+  let shown = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
   let text = shown.stringify()
@@ -22,7 +22,7 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   assert_true(text.contains("child"))
   assert_true(text.contains("unbound"))
   assert_false(text.contains("private prompt"))
-  let other = autonomy_state_command(env, "parent", "other") catch {
+  let other = autonomy_state_in(env, "parent", "other", _ => None) catch {
     _ => abort("state failed")
   }
 
@@ -43,11 +43,12 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   ) catch {
     _ => abort("save failed")
   }
-  let archived = autonomy_state_command(env, "parent", "generation") catch {
+  let archived = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
 
   assert_true(archived.stringify().contains("refusal_archived"))
+  assert_true(archived.stringify().contains("refused_request"))
   assert_true(archived.stringify().contains("directory_unknown"))
   assert_true(
     archived.stringify().contains("does not permit an automatic retry"),
@@ -62,7 +63,7 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   @store.save_json("\{review_dir}/state.json", review, exclusive=false) catch {
     _ => abort("save failed")
   }
-  let with_review = autonomy_state_command(env, "parent", "generation") catch {
+  let with_review = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
 
@@ -89,7 +90,7 @@ async test "a pending successful creation exposes binding while prohibiting rese
   @store.save_json("\{directory}/pending.json", pending, exclusive=false) catch {
     _ => abort("save failed")
   }
-  let shown = autonomy_state_command(env, "parent", "generation") catch {
+  let shown = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
   guard shown is Object(fields) &&
@@ -128,7 +129,7 @@ async test "legacy creation binding remains visible to the parent" {
     @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
       _ => abort("save failed")
     }
-    let shown = autonomy_state_command(env, "parent", "generation") catch {
+    let shown = autonomy_state_in(env, "parent", "generation", _ => None) catch {
       _ => abort("state failed")
     }
     guard shown is Object(fields) &&
@@ -140,4 +141,108 @@ async test "legacy creation binding remains visible to the parent" {
     assert_eq(session.get("autonomyBound"), Some(bound))
     @testkit.remove_tree(root)
   }
+}
+
+///|
+async test "the parent's view ties each review to the return of its own request" {
+  let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
+  let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
+  let asked : Array[String] = []
+  let receipts : Array[Json] = []
+
+  for task in ["one", "two"] {
+    let worker = "worker-\{task}"
+    let return_event = @workflow.review_return_event_id(
+      parent="parent",
+      generation="generation",
+      task~,
+      worker~,
+      round=1,
+      base="base",
+      head="head",
+    )
+    let launch = @store.state_directory(
+      env.state_root(),
+      "launch",
+      "project\n\{task}",
+    )
+    @store.save_json(
+      "\{launch}/state.json",
+      {
+        "parentThreadId": "parent",
+        "autonomyGeneration": "generation",
+        "threadId": Json::string(worker),
+        "request": { "taskId": Json::string(task) },
+      },
+      exclusive=false,
+    ) catch {
+      _ => abort("save failed")
+    }
+    let review = @store.state_directory(env.state_root(), "review", task)
+    @store.save_json(
+      "\{review}/state.json",
+      {
+        "reviewer": Json::string("reviewer-\{task}"),
+        "parentThreadId": "parent",
+        "autonomyGeneration": "generation",
+        "autonomyEventId": Json::string("crew-review-\{task}"),
+        "autonomyReturnEventId": Json::string(return_event),
+        "autonomyReturnRound": 1,
+        "candidate": {
+          "taskId": Json::string(task),
+          "projectId": "project",
+          "workerChatId": Json::string(worker),
+          "base": "base",
+          "head": "head",
+        },
+      },
+      exclusive=false,
+    ) catch {
+      _ => abort("save failed")
+    }
+    receipts.push({
+      "generation": "generation",
+      "eventId": Json::string("crew-review-\{task}"),
+      "caller": Json::string(worker),
+      "kind": "delegate",
+      "outcome": "done",
+    })
+
+    if task == "one" {
+      receipts.push({
+        "generation": "generation",
+        "eventId": Json::string(return_event),
+        "caller": "reviewer-one",
+        "kind": "event",
+        "outcome": "done",
+      })
+    }
+  }
+
+  let shown = autonomy_state_in(env, "parent", "generation", parent => {
+    asked.push(parent)
+    Some(Json::array(receipts))
+  }) catch {
+    _ => abort("state failed")
+  }
+
+  guard shown is Object({ "sessions": Array(sessions), .. }) else {
+    abort("missing sessions")
+  }
+  let statuses : Map[String, Json] = Map([])
+
+  for session in sessions {
+    guard session is Object(fields) else { abort("invalid session") }
+
+    match fields.get("returnDelivery") {
+      Some(Object({ "status": status, .. })) =>
+        statuses[fields.get("taskId").unwrap().stringify()] = status
+      Some(_) => abort("invalid return delivery")
+      None => assert_eq(fields.get("kind"), Some("launch"))
+    }
+  }
+
+  assert_eq(statuses, { "\"one\"": "processed", "\"two\"": "no_record" })
+  assert_eq(asked, ["parent"])
+  @testkit.remove_tree(root)
 }

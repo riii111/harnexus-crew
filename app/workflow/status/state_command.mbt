@@ -11,12 +11,38 @@ pub fn state_command(env : @environment.Env) -> Json raise @failure.TaskFailed {
 }
 
 ///|
-pub fn autonomy_state_command(
+pub async fn autonomy_state_command(
   env : @environment.Env,
   parent : String,
   generation : String,
+  which~ : (String) -> String?,
+) -> Json raise @failure.TaskFailed {
+  autonomy_state_in(env, parent, generation, asked => {
+    @bridge.read_autonomy_history(env, which("harnexus"), asked)
+  })
+}
+
+///|
+async fn autonomy_state_in(
+  env : @environment.Env,
+  parent : String,
+  generation : String,
+  read_history : async (String) -> Json? noraise,
 ) -> Json raise @failure.TaskFailed {
   let sessions : Array[Json] = []
+  let fetched : Ref[Json??] = Ref(None)
+
+  // Every review of one parent shares its history, so the host is asked once.
+  let receipts_of = async fn(asked : String) -> Json? noraise {
+    match fetched.val {
+      Some(receipts) => receipts
+      None => {
+        let receipts = read_history(asked)
+        fetched.val = Some(receipts)
+        receipts
+      }
+    }
+  }
 
   for kind in ["launch", "review"] {
     for directory in list_subdirectories(@path.join([env.state_root(), kind])) {
@@ -122,35 +148,55 @@ pub fn autonomy_state_command(
         _ => {}
       }
 
-      sessions.push(
-        Json::object({
-          "kind": Json::string(kind),
-          "taskId": if kind == "launch" {
-            request.get("taskId").unwrap_or(Json::null())
-          } else {
-            candidate.get("taskId").unwrap_or(Json::null())
-          },
-          "threadId": if kind == "launch" {
-            selected.get("threadId").unwrap_or(Json::null())
-          } else {
-            selected
-            .get("reviewer")
-            .unwrap_or(selected.get("threadId").unwrap_or(Json::null()))
-          },
-          "workerThreadId": candidate
-          .get("workerChatId")
-          .unwrap_or(Json::null()),
-          "base": candidate.get("base").unwrap_or(Json::null()),
-          "head": candidate.get("head").unwrap_or(Json::null()),
-          "pending": status,
-          "reason": selected.get("reason").unwrap_or(Json::null()),
-          "refusalOutcome": refusal_outcome,
-          "autonomyBound": bound,
-          "statePath": Json::string(records.state_path),
-          "pendingPath": Json::string(records.pending_path),
-          "next": Json::string(next),
-        }),
-      )
+      let shown : Map[String, Json] = {
+        "kind": Json::string(kind),
+        "taskId": if kind == "launch" {
+          request.get("taskId").unwrap_or(Json::null())
+        } else {
+          candidate.get("taskId").unwrap_or(Json::null())
+        },
+        "threadId": if kind == "launch" {
+          selected.get("threadId").unwrap_or(Json::null())
+        } else {
+          selected
+          .get("reviewer")
+          .unwrap_or(selected.get("threadId").unwrap_or(Json::null()))
+        },
+        "workerThreadId": candidate.get("workerChatId").unwrap_or(Json::null()),
+        "base": candidate.get("base").unwrap_or(Json::null()),
+        "head": candidate.get("head").unwrap_or(Json::null()),
+        "pending": status,
+        "reason": selected.get("reason").unwrap_or(Json::null()),
+        "refusalOutcome": refusal_outcome,
+        "autonomyBound": bound,
+        "statePath": Json::string(records.state_path),
+        "pendingPath": Json::string(records.pending_path),
+        "next": Json::string(next),
+      }
+
+      if kind == "review" {
+        shown["returnDelivery"] = if using_archive {
+          Json::object({
+            "status": Json::string("not_applicable"),
+            "reason": Json::string("refused_request"),
+          })
+        } else {
+          @workflow.review_return_delivery(
+            env,
+            directory,
+            (pending, state) => {
+              match (pending, state) {
+                (Some(record), _) if matches(record) => pending
+                (_, Some(record)) if matches(record) => state
+                _ => None
+              }
+            },
+            receipts_of,
+          )
+        }
+      }
+
+      sessions.push(Json::object(shown))
     }
   }
 

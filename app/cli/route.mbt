@@ -6,7 +6,7 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
     Environment => @status.environment_command(env)
     State(
       { request: None, parent: Some(parent), generation: Some(generation), .. }
-    ) => @status.autonomy_state_command(env, parent, generation)
+    ) => @status.autonomy_state_command(env, parent, generation, which~)
     State({ request: None, .. }) => @status.state_command(env)
     State({ request: Some(request), compact, .. }) =>
       @session.show_request_state(request, env, which~, compact~)

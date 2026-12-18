@@ -50,6 +50,48 @@ Worker 用 request の例を示す。
 初回が未実行だったと確かめ、原因を直した後、同じ依頼に `--retry-refused --autonomy-generation <世代>` を付けて再依頼する。
 結果が `unknown` の場合は再送せず、保留記録、ホスト履歴、実スレッドを照合する。
 
+## レビュー結果の返却の照合
+
+自律委任のレビューでは、Crew が依頼ごとに返却用の `eventId` を決めて保存し、レビュアーへの指示文に入れる。
+ID は親・世代・タスク・Worker・依頼回・固定した base と head から決まる。
+未送信と確認できた同じ依頼をやり直すと同じ ID になり、拒否後の再依頼や新しい head の依頼は別の ID になる。
+
+`state --request` と `state --parent` は、レビューの記録ごとに `returnDelivery` を表示する。
+ホストの送達履歴（`harnexus autonomy history`）から、世代・送信者（記録済みのレビュアー）・種別（`event`）・ID が一致する受領記録だけを読む。
+返却本文は読まず、照会で記録を更新しない。
+
+| `status`         | 意味                                                                 |
+| ---------------- | -------------------------------------------------------------------- |
+| `processed`      | ホストがその ID の送信処理を確認した（`done`）                       |
+| `pending`        | ホストが受け付け、結果が未確定                                       |
+| `not_sent`       | 未送信と確認された。レビュアーは同じ ID と入力で再送できる           |
+| `unknown`        | 送達不明。再送しない                                                 |
+| `no_record`      | 依頼の送信記録以降の履歴を確認でき、その ID の受領記録がない         |
+| `unverifiable`   | 照合できない。`reason` に理由が入る                                  |
+| `not_applicable` | 自動照合の対象外。`reason` に理由が入る                              |
+
+`processed` が示すのはホストの送信処理までである。
+Worker の受信・受理、レビューの合否、タスクの完了は実スレッドで確かめる。
+
+| `unverifiable` の `reason` | 状況                                                                   |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `history_unavailable`      | 履歴を取得できない、または形式が読めない                               |
+| `history_out_of_range`     | 依頼の送信記録が直近200件の履歴にない                                  |
+| `receipt_mismatch`         | 同じ ID の受領記録の送信者か種別が異なる                               |
+| `outcome_unrecognized`     | 受領記録の結果が上の表にない                                           |
+| `delegation_unconfirmed`   | Worker の起動記録が親・世代・Worker と一致しない、または保留中         |
+| `reviewer_unknown`         | レビュアーのスレッドが記録にない                                       |
+| `record_invalid`           | 保存した ID が記録の内容と一致しない                                   |
+| `request_changed`          | 照会中に依頼の記録が変わった                                           |
+
+| `not_applicable` の `reason` | 状況                                             |
+| ---------------------------- | ------------------------------------------------ |
+| `legacy_request`             | 返却用 ID を保存する前の版で送った自律委任の依頼 |
+| `manual_review`              | 通常のローカルレビュー                           |
+| `refused_request`            | 初回が拒否され、実行されなかった依頼             |
+| `no_request`                 | 依頼の記録がない                                 |
+| `t3`・`cloud`                | T3 Code・Cloud での照会                          |
+
 ## Dots による観測
 
 [`$autonomy-wake-setup`](../skills/autonomy-wake-setup/SKILL.md) の初回設定を済ませてから試す。

@@ -36,3 +36,25 @@ pub async fn recover_child(
     answer
   }
 }
+
+///|
+pub async fn read_autonomy_history(
+  env : @environment.Env,
+  binary : String?,
+  parent : String,
+) -> Json? noraise {
+  guard binary is Some(path) else { return None }
+  let ran = @process.run_command(
+    path,
+    ["autonomy", "history", parent],
+    env.to_map(),
+    timeout_ms=30000,
+  ) catch {
+    _ => return None
+  }
+  guard ran.status == 0 else { return None }
+
+  Some(@jsonio.parse(@text.js_trim(ran.stdout))) catch {
+    _ => None
+  }
+}

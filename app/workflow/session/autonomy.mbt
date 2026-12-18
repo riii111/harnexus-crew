@@ -186,11 +186,30 @@ fn reviewer_guidance(
   worker : String,
   parent : String,
   generation : String,
+  return_event : String,
 ) -> String raise @failure.TaskFailed {
   @template.format(reviewer_return_guidance, {
     "envelope": return_envelope(worker, generation),
     "parent": Json::string(parent).stringify(),
+    "event": Json::string(return_event).stringify(),
   })
+}
+
+///|
+fn next_return_round(session : Session) -> Int32 raise @failure.TaskFailed {
+  let mut latest = @workflow.recorded_return_round(state_json(session.state))
+
+  // To let an unsent request keep its return ID while a retried refusal gets a new one, only confirmed and refused requests count as rounds.
+  if @store.read_json_or_null(session.history_path) is Array(entries) {
+    for entry in entries {
+      let round = @workflow.recorded_return_round(entry)
+      if round > latest {
+        latest = round
+      }
+    }
+  }
+
+  latest + 1
 }
 
 ///|
@@ -284,7 +303,11 @@ fn keep_autonomy(
   pending : Map[String, Json],
   state : Map[String, Json],
 ) -> Unit {
-  for key in ["parentThreadId", "autonomyGeneration", "autonomyEventId"] {
+  for
+    key in [
+      "parentThreadId", "autonomyGeneration", "autonomyEventId", "autonomyReturnEventId",
+      "autonomyReturnRound",
+    ] {
     if pending.get(key) is Some(value) {
       state[key] = value
     }
