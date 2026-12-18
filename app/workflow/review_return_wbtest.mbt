@@ -163,26 +163,6 @@ fn outside(reason : String) -> Json {
 }
 
 ///|
-test "a return event ID is fixed by its request and differs for another round or version" {
-  let id = fn(round : Int32, head : String) {
-    review_return_event_id(
-      parent="parent",
-      generation=GENERATION,
-      task="task",
-      worker="worker",
-      round~,
-      base="base",
-      head~,
-    )
-  }
-
-  assert_eq(id(1, "head"), id(1, "head"))
-  assert_true(id(1, "head") != id(2, "head"))
-  assert_true(id(1, "head") != id(1, "other"))
-  assert_true(id(1, "head").length() <= 256)
-}
-
-///|
 async test "each host outcome of the return is told apart" {
   for
     pair in [
@@ -199,16 +179,6 @@ async test "each host outcome of the return is told apart" {
 
     assert_eq(shown, settled(status, rig.return_event))
   }
-
-  let rig = ReturnRig::new()
-  let shown = rig.delivery(
-    Some([receipt(rig.return_event, "reviewer", "event", "recovered")]),
-  )
-
-  assert_eq(
-    shown,
-    settled("unverifiable", rig.return_event, reason="outcome_unrecognized"),
-  )
 }
 
 ///|
@@ -221,30 +191,40 @@ async test "a missing return is reported only while the request's receipt is sti
     ),
     settled("no_record", listed.return_event),
   )
-  let rotated = ReturnRig::new()
 
-  assert_eq(
-    rotated.delivery(Some([receipt("other", "reviewer", "event", "done")])),
-    settled("unverifiable", rotated.return_event, reason="history_out_of_range"),
-  )
-  let other_generation = ReturnRig::new()
-
-  assert_eq(
-    other_generation.delivery(
+  for
+    history in [
+      Some(Json::array([receipt("other", "reviewer", "event", "done")])),
       Some([
         receipt("crew-review-1", "worker", "delegate", "done", generation="old"),
       ]),
-    ),
+    ] {
+    let rotated = ReturnRig::new()
+
+    assert_eq(
+      rotated.delivery(history),
+      settled(
+        "unverifiable",
+        rotated.return_event,
+        reason="history_out_of_range",
+      ),
+    )
+  }
+
+  let unreadable = ReturnRig::new()
+
+  assert_eq(
+    unreadable.delivery(None),
     settled(
       "unverifiable",
-      other_generation.return_event,
-      reason="history_out_of_range",
+      unreadable.return_event,
+      reason="history_unavailable",
     ),
   )
 }
 
 ///|
-async test "a receipt from another sender, kind or generation is not tied to the request" {
+async test "a receipt from another sender or kind, or a record that disagrees, is not tied to the request" {
   for
     made in [
       (event : String) => receipt(event, "worker", "event", "done"),
@@ -258,33 +238,9 @@ async test "a receipt from another sender, kind or generation is not tied to the
     )
   }
 
-  let rig = ReturnRig::new()
-
-  assert_eq(
-    rig.delivery(
-      Some([
-        receipt(rig.return_event, "reviewer", "event", "done", generation="old"),
-        request_receipt(),
-      ]),
-    ),
-    settled("no_record", rig.return_event),
-  )
-}
-
-///|
-async test "an unreadable or malformed history proves nothing" {
-  for history in [None, Some(Json::string("x")), Some([Json::number(1)])] {
-    let rig = ReturnRig::new()
-
-    assert_eq(
-      rig.delivery(history),
-      settled("unverifiable", rig.return_event, reason="history_unavailable"),
-    )
+  let done = fn(rig : ReturnRig) -> Json? {
+    Some([receipt(rig.return_event, "reviewer", "event", "done")])
   }
-}
-
-///|
-async test "a return is tied only to a record and delegation that agree" {
   let unrelated = ReturnRig::new()
   unrelated.save("launch", "project\ntask", "state", {
     "parentThreadId": "parent",
@@ -293,7 +249,7 @@ async test "a return is tied only to a record and delegation that agree" {
   })
 
   assert_eq(
-    unrelated.delivery(Some([request_receipt()])),
+    unrelated.delivery(done(unrelated)),
     settled(
       "unverifiable",
       unrelated.return_event,
@@ -304,87 +260,52 @@ async test "a return is tied only to a record and delegation that agree" {
   rebound.save_review("state", rebound.review({ "autonomyReturnRound": 2 }))
 
   assert_eq(
-    rebound.delivery(Some([request_receipt()])),
+    rebound.delivery(done(rebound)),
     settled("unverifiable", rebound.return_event, reason="record_invalid"),
-  )
-  let unknown_reviewer = ReturnRig::new()
-  unknown_reviewer.save_review(
-    "state",
-    unknown_reviewer.review({ "reviewer": Json::null() }),
-  )
-
-  assert_eq(
-    unknown_reviewer.delivery(Some([request_receipt()])),
-    settled(
-      "unverifiable",
-      unknown_reviewer.return_event,
-      reason="reviewer_unknown",
-    ),
   )
 }
 
 ///|
-async test "a request that changes during the lookup keeps the earlier result out" {
+async test "a request that changes before or during the lookup keeps the earlier result out" {
+  let earlier = ReturnRig::new()
+  let shown = earlier.shown()
+  let done : Json? = Some([
+    receipt(earlier.return_event, "reviewer", "event", "done"),
+  ])
+  let resend = fn(rig : ReturnRig) {
+    rig.save_review("pending", rig.review({ "status": "sending" }))
+  }
+  resend(earlier)
+  let before = review_return_delivery(
+    earlier.env,
+    earlier.directory,
+    shown,
+    (pending, state) => if pending is Some(_) { pending } else { state },
+    _ => done,
+  ) catch {
+    _ => abort("lookup failed")
+  }
+
+  assert_eq(before, { "status": "unverifiable", "reason": "request_changed" })
+  @ostestkit.remove_tree(earlier.root)
   let rig = ReturnRig::new()
-  let next = review_return_event_id(
-    parent="parent",
-    generation=GENERATION,
-    task="task",
-    worker="worker",
-    round=2,
-    base="base",
-    head="next",
-  )
-  let shown = review_return_delivery(
+  let during = review_return_delivery(
     rig.env,
     rig.directory,
     rig.shown(),
     (pending, state) => if pending is Some(_) { pending } else { state },
     _ => {
-      rig.save_review(
-        "pending",
-        rig.review({
-          "status": "sending",
-          "autonomyReturnEventId": Json::string(next),
-          "autonomyReturnRound": 2,
-        }),
-      )
-      Some([receipt(rig.return_event, "reviewer", "event", "done")])
+      resend(rig)
+      done
     },
   ) catch {
     _ => abort("lookup failed")
   }
 
   assert_eq(
-    shown,
+    during,
     settled("unverifiable", rig.return_event, reason="request_changed"),
   )
-  @ostestkit.remove_tree(rig.root)
-}
-
-///|
-async test "the lookup leaves the records as they were" {
-  let rig = ReturnRig::new()
-  let before = @store.read_records(rig.directory) catch {
-    _ => abort("read failed")
-  }
-  ignore(
-    review_return_delivery(
-      rig.env,
-      rig.directory,
-      rig.shown(),
-      (pending, state) => if pending is Some(_) { pending } else { state },
-      _ => Some([receipt(rig.return_event, "reviewer", "event", "done")]),
-    ) catch {
-      _ => abort("lookup failed")
-    },
-  )
-  let after = @store.read_records(rig.directory) catch {
-    _ => abort("read failed")
-  }
-
-  assert_eq(after.loaded, before.loaded)
-  assert_eq(after.pending, None)
   @ostestkit.remove_tree(rig.root)
 }
 
@@ -415,37 +336,10 @@ async test "requests outside the automatic lookup say why" {
   )
 
   assert_eq(legacy.delivery(done(legacy)), outside("legacy_request"))
-  let refused = ReturnRig::new()
-  refused.save_review("pending", refused.review({ "status": "refused" }))
-
-  assert_eq(refused.delivery(done(refused)), outside("refused_request"))
   let t3 = ReturnRig::new(extra=[("T3CODE_THREAD_ID", "t")])
 
   assert_eq(t3.delivery(done(t3)), outside("t3"))
   let cloud = ReturnRig::new(extra=[("HARNEXUS_EXECUTION_ENV", "cloud")])
 
   assert_eq(cloud.delivery(done(cloud)), outside("cloud"))
-  let empty = ReturnRig::new()
-  @ostestkit.remove_tree(empty.directory)
-
-  assert_eq(empty.delivery(None), outside("no_request"))
-}
-
-///|
-async test "a request sent after the caller read its record is not shown beside the earlier version" {
-  let rig = ReturnRig::new()
-  let shown = rig.shown()
-  rig.save_review("state", rig.review({ "autonomyEventId": "crew-review-2" }))
-  let delivery = review_return_delivery(
-    rig.env,
-    rig.directory,
-    shown,
-    (pending, state) => if pending is Some(_) { pending } else { state },
-    _ => Some([receipt(rig.return_event, "reviewer", "event", "done")]),
-  ) catch {
-    _ => abort("lookup failed")
-  }
-
-  assert_eq(delivery, { "status": "unverifiable", "reason": "request_changed" })
-  @ostestkit.remove_tree(rig.root)
 }

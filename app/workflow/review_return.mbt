@@ -1,5 +1,4 @@
 ///|
-/// The event ID a reviewer returns one review request under.
 pub fn review_return_event_id(
   parent~ : String,
   generation~ : String,
@@ -31,9 +30,7 @@ pub fn recorded_return_round(record : Json) -> Int32 {
 }
 
 ///|
-/// What the host's delivery history says about the return of the review request a session directory holds.
-/// It reads records and the history only, and never reads a returned prompt.
-/// `shown` is the request the caller displays beside the result.
+/// What the host's delivery history says about the return of one review request.
 pub async fn review_return_delivery(
   env : @environment.Env,
   directory : String,

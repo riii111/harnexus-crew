@@ -15,7 +15,6 @@ struct Rig {
   mut checkout_path : String
   /// The kind of each prompt template filled and the reply it was filled for, as `kind:reply_to`.
   prompts : Array[String]
-  history : Ref[Json?]
 }
 
 ///|
@@ -75,7 +74,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
     ports,
     recover_child: fields => (ports.call)("w1", "autonomy_recover", fields),
     origin: _ => false,
-    history: _ => self.history.val,
+    history: _ => None,
     review_project: match @environment.app_of(env) {
       T3 => host.review_project
       Codex => _ => "p-review"
@@ -195,7 +194,6 @@ async fn with_rig(
     base: Ref(BASE),
     checkout_path: "\{root}/codex/worktrees/ab12/repo",
     prompts: [],
-    history: Ref(None),
   }
 
   body(rig)

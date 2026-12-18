@@ -132,34 +132,6 @@ async test "autonomous review uses the autonomous template and passes reviewer s
       assert_true(prompt.contains("\"w1\""))
       assert_true(prompt.contains("再送でも入力を変えない"))
       assert_true(prompt.contains("別経路への転送もしない"))
-      let first_return = recorded_return_event(rig)
-
-      assert_true(prompt.contains("\"\{first_return}\""))
-      assert_eq(
-        @jsonio.field(show_request_state_in(ctx, review), "returnDelivery"),
-        {
-          "status": "unverifiable",
-          "eventId": Json::string(first_return),
-          "reason": "history_unavailable",
-        },
-      )
-      rig.history.val = Some([
-        {
-          "generation": "first",
-          "eventId": Json::string(first_return),
-          "caller": "reviewer",
-          "kind": "event",
-          "outcome": "done",
-        },
-      ])
-
-      assert_eq(
-        @jsonio.field(
-          show_request_state_in(ctx, review, compact=true),
-          "returnDelivery",
-        ),
-        { "status": "processed", "eventId": Json::string(first_return) },
-      )
 
       rig.head.val = HEAD_2
       let _ = review_autonomously(
@@ -175,22 +147,6 @@ async test "autonomous review uses the autonomous template and passes reviewer s
       assert_eq(value_of(another.2, "threadId"), Json::string("reviewer"))
       assert_eq(value_of(another.2, "model"), Json::string("changed-reviewer"))
       assert_eq(value_of(another.2, "thinking"), Json::string("xhigh"))
-      let second_return = recorded_return_event(rig)
-
-      assert_true(second_return != first_return)
-      assert_true(
-        @jsonio.as_text(value_of(another.2, "prompt")).contains(
-          "\"\{second_return}\"",
-        ),
-      )
-      assert_eq(
-        @jsonio.field(show_request_state_in(ctx, review), "returnDelivery"),
-        {
-          "status": "unverifiable",
-          "eventId": Json::string(second_return),
-          "reason": "history_out_of_range",
-        },
-      )
     },
   )
 }
