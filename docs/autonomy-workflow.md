@@ -52,45 +52,57 @@ Worker 用 request の例を示す。
 
 ## レビュー結果の返却の照合
 
-自律委任のレビューでは、Crew が依頼ごとに返却用の `eventId` を決めて保存し、レビュアーへの指示文に入れる。
-ID は親・世代・タスク・Worker・依頼回・固定した base と head から決まる。
-未送信と確認できた同じ依頼をやり直すと同じ ID になり、拒否後の再依頼や新しい head の依頼は別の ID になる。
+`state --request` と `state --parent` は、自律委任のレビューの記録ごとに `returnDelivery` を表示する。
+この項目は、レビュアーが結果を Worker へ返す送信を、ホストがどこまで処理したかを示す。
 
-`state --request` と `state --parent` は、レビューの記録ごとに `returnDelivery` を表示する。
-ホストの送達履歴（`harnexus autonomy history`）から、世代・送信者（記録済みのレビュアー）・種別（`event`）・ID が一致する受領記録だけを読む。
-返却本文は読まず、照会で記録を更新しない。
-
-| `status`         | 意味                                                                 |
-| ---------------- | -------------------------------------------------------------------- |
-| `processed`      | ホストがその ID の送信処理を確認した（`done`）                       |
-| `pending`        | ホストが受け付け、結果が未確定                                       |
-| `not_sent`       | 未送信と確認された。レビュアーは同じ ID と入力で再送できる           |
-| `unknown`        | 送達不明。再送しない                                                 |
-| `no_record`      | 依頼の送信記録以降の履歴を確認でき、その ID の受領記録がない         |
-| `unverifiable`   | 照合できない。`reason` に理由が入る                                  |
-| `not_applicable` | 自動照合の対象外。`reason` に理由が入る                              |
+| `status`         | 意味                                                       |
+| ---------------- | ---------------------------------------------------------- |
+| `processed`      | ホストが送信処理を確認した                                 |
+| `pending`        | ホストが受け付け、結果が未確定                             |
+| `not_sent`       | 未送信と確認された                                         |
+| `unknown`        | 送達不明                                                   |
+| `no_record`      | 依頼の送信記録より後の履歴を確認でき、返却の受領記録がない |
+| `unverifiable`   | 照合できない                                               |
+| `not_applicable` | 自動照合の対象外                                           |
 
 `processed` が示すのはホストの送信処理までである。
-Worker の受信・受理、レビューの合否、タスクの完了は実スレッドで確かめる。
+Worker の受理、レビューの合否、タスクの完了は実スレッドで確かめる。
+`not_sent` のときは、レビュアーが同じ ID と入力で再送できる。
+`unknown` のときは再送しない。
 
-| `unverifiable` の `reason` | 状況                                                                   |
-| -------------------------- | ---------------------------------------------------------------------- |
-| `history_unavailable`      | 履歴を取得できない、または形式が読めない                               |
-| `history_out_of_range`     | 依頼の送信記録が直近200件の履歴にない                                  |
-| `receipt_mismatch`         | 同じ ID の受領記録の送信者か種別が異なる                               |
-| `outcome_unrecognized`     | 受領記録の結果が上の表にない                                           |
-| `delegation_unconfirmed`   | Worker の起動記録が親・世代・Worker と一致しない、または保留中         |
-| `reviewer_unknown`         | レビュアーのスレッドが記録にない                                       |
-| `record_invalid`           | 保存した ID が記録の内容と一致しない                                   |
-| `request_changed`          | 照会中に依頼の記録が変わった                                           |
+Crew は依頼ごとに返却用の `eventId` を決めて保存し、レビュアーへの指示文に入れる。
+ID は親、世代、タスク、Worker、依頼回、固定した base と head から決まる。
+未送信と確認できた依頼をやり直すと、同じ ID になる。
+拒否後の再依頼と新しい head の依頼は、別の ID になる。
 
-| `not_applicable` の `reason` | 状況                                             |
-| ---------------------------- | ------------------------------------------------ |
-| `legacy_request`             | 返却用 ID を保存する前の版で送った自律委任の依頼 |
-| `manual_review`              | 通常のローカルレビュー                           |
-| `refused_request`            | 初回が拒否され、実行されなかった依頼             |
-| `no_request`                 | 依頼の記録がない                                 |
-| `t3`・`cloud`                | T3 Code・Cloud での照会                          |
+照合ではホストの送達履歴 `harnexus autonomy history` を読む。
+世代、送信者、種別、ID が一致する受領記録だけを依頼に結び付ける。
+送信者は記録済みのレビュアー、種別は `event` である。
+返却本文は読まず、照会で記録を更新しない。
+
+`unverifiable` の理由は `reason` に入る。
+
+| `reason`                 | 状況                                              |
+| ------------------------ | ------------------------------------------------- |
+| `history_unavailable`    | 履歴を取得できない、または形式を読めない          |
+| `history_out_of_range`   | 依頼の送信記録が直近200件の履歴にない             |
+| `receipt_mismatch`       | 同じ ID の受領記録の送信者か種別が異なる          |
+| `outcome_unrecognized`   | 受領記録の結果が `status` の表にない              |
+| `delegation_unconfirmed` | Worker の起動記録が依頼と一致しない、または保留中 |
+| `reviewer_unknown`       | レビュアーのスレッドが記録にない                  |
+| `record_invalid`         | 保存した ID が記録の内容と一致しない              |
+| `request_changed`        | 照会中に依頼の記録が変わった                      |
+
+`not_applicable` の理由も `reason` に入る。
+
+| `reason`          | 状況                                             |
+| ----------------- | ------------------------------------------------ |
+| `legacy_request`  | 返却用 ID を保存する前の版で送った自律委任の依頼 |
+| `manual_review`   | 通常のローカルレビュー                           |
+| `refused_request` | 初回が拒否され、実行されなかった依頼             |
+| `no_request`      | 依頼の記録がない                                 |
+| `t3`              | T3 Code での照会                                 |
+| `cloud`           | Cloud での照会                                   |
 
 ## Dots による観測
 
