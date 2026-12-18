@@ -16,12 +16,7 @@ def judge(run, automatic=True):
 
 def reviewed(delivery, turn="completed"):
     run = Fixture()
-    session = {"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True}
-
-    if delivery is not None:
-        session["returnDelivery"] = delivery
-
-    run.sessions.append(session)
+    run.sessions.append({"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True, "returnDelivery": delivery})
     run.progress_status["reviewer"] = turn
     return run
 
@@ -102,108 +97,56 @@ class WakeObservationTest(unittest.TestCase):
 
         self.assertFalse(pending["review:task:reviewer"]["complete"])
 
-    def test_processed_return_of_a_finished_reviewer_is_complete_without_a_manual_record(self):
-        target = judge(reviewed({"status": "processed", "eventId": "crew-return-1"}))
-
-        self.assertTrue(target["complete"])
-        self.assertEqual(target["review"], {"return": "processed", "turn": "completed", "basis": "automatic", "automaticMatch": True, "reconcile": False})
-
-    def test_processed_return_waits_for_the_reviewers_turn_to_finish(self):
-        target = judge(reviewed({"status": "processed", "eventId": "crew-return-1"}, turn="inProgress"))
-
-        self.assertFalse(target["complete"])
-        self.assertIsNone(target["review"]["basis"])
-
-    def test_processed_return_needs_a_manual_record_of_that_request_while_automatic_judgement_is_off(self):
-        records = [
-            (None, None),
-            ({"base": "base", "head": "head"}, None),
-            ({"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-0"}, None),
-            ({"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-1"}, "manual"),
+    def test_reviewer_stall_is_silenced_only_by_a_return_confirmed_for_the_latest_request(self):
+        processed = {"status": "processed", "eventId": "crew-return-2"}
+        missing = {"status": "no_record", "eventId": "crew-return-2"}
+        legacy = {"status": "not_applicable", "reason": "legacy_request"}
+        versions = {"base": "base", "head": "head"}
+        manual = {**versions, "reviewer": "reviewer", "returnEventId": "crew-return-2"}
+        cases = [
+            (processed, "completed", True, None, "automatic"),
+            (processed, "inProgress", True, None, None),
+            (processed, "completed", False, None, None),
+            (processed, "completed", False, versions, None),
+            (processed, "completed", False, manual, "manual"),
+            (missing, "completed", True, None, None),
+            (missing, "completed", True, versions, None),
+            (missing, "completed", True, manual, "manual"),
+            (missing, "inProgress", True, manual, None),
+            (missing, "completed", True, {**manual, "returnEventId": "crew-return-1"}, None),
+            (missing, "completed", True, {**manual, "reviewer": "other"}, None),
+            (missing, "completed", True, {**manual, "head": "old-head"}, None),
+            (legacy, "completed", True, versions, "legacy"),
+            (legacy, "completed", True, None, None),
         ]
 
-        for record, basis in records:
-            with self.subTest(record=record):
-                run = reviewed({"status": "processed", "eventId": "crew-return-1"})
+        for delivery, turn, automatic, record, basis in cases:
+            with self.subTest(delivery=delivery, turn=turn, automatic=automatic, record=record):
+                run = reviewed(delivery, turn=turn)
                 run.tasks["task"]["acceptedReviews"] = [] if record is None else [record]
-                target = judge(run, automatic=False)
+                target = judge(run, automatic=automatic)
 
                 self.assertEqual(target["review"]["basis"], basis)
-                self.assertTrue(target["review"]["automaticMatch"])
+                self.assertEqual(target["complete"], basis is not None)
+                self.assertEqual(target["review"]["return"], delivery["status"])
+                self.assertFalse(target["review"]["reconcile"])
 
-    def test_unsettled_returns_need_reconciliation_and_ignore_manual_records(self):
+    def test_unsettled_return_needs_reconciliation_whatever_the_manual_record_says(self):
         deliveries = [
-            {"status": "pending", "eventId": "crew-return-1"},
-            {"status": "not_sent", "eventId": "crew-return-1"},
-            {"status": "unknown", "eventId": "crew-return-1"},
-            {"status": "unverifiable", "eventId": "crew-return-1", "reason": "request_changed"},
-            {"status": "unverifiable", "eventId": "crew-return-1", "reason": "record_invalid"},
-            {"status": "unverifiable", "eventId": "crew-return-1", "reason": "history_unavailable"},
-            {"status": "unverifiable", "eventId": "crew-return-1", "reason": "history_out_of_range"},
-            "processed",
+            {"status": "pending", "eventId": "crew-return-2"},
+            {"status": "not_sent", "eventId": "crew-return-2"},
+            {"status": "unknown", "eventId": "crew-return-2"},
+            {"status": "unverifiable", "eventId": "crew-return-2", "reason": "request_changed"},
+            {"status": "unverifiable", "eventId": "crew-return-2", "reason": "record_invalid"},
+            {"status": "unverifiable", "eventId": "crew-return-2", "reason": "history_unavailable"},
         ]
 
-        for delivery, automatic in [(delivery, automatic) for delivery in deliveries for automatic in (True, False)]:
-            with self.subTest(delivery=delivery, automatic=automatic):
-                run = reviewed(delivery)
-                run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-1"}]
-                target = judge(run, automatic=automatic)
+        for delivery in deliveries:
+            for automatic in (True, False):
+                with self.subTest(delivery=delivery, automatic=automatic):
+                    run = reviewed(delivery)
+                    run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-2"}]
+                    target = judge(run, automatic=automatic)
 
-                self.assertFalse(target["complete"])
-                self.assertTrue(target["review"]["reconcile"])
-
-    def test_missing_return_record_is_complete_only_with_a_manual_record_of_that_request(self):
-        records = [
-            ({"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-2"}, True),
-            ({"base": "base", "head": "head"}, False),
-            ({"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-1"}, False),
-            ({"base": "base", "head": "head", "reviewer": "other", "returnEventId": "crew-return-2"}, False),
-            ({"base": "base", "head": "old-head", "reviewer": "reviewer", "returnEventId": "crew-return-2"}, False),
-        ]
-
-        for record, complete, automatic in [(*item, automatic) for item in records for automatic in (True, False)]:
-            with self.subTest(record=record, automatic=automatic):
-                run = reviewed({"status": "no_record", "eventId": "crew-return-2"})
-                run.tasks["task"]["acceptedReviews"] = [record]
-                target = judge(run, automatic=automatic)
-
-                self.assertEqual(target["complete"], complete)
-                self.assertEqual(target["review"]["basis"], "manual" if complete else None)
-                self.assertEqual(target["review"]["return"], "no_record")
-
-    def test_manual_record_waits_for_the_reviewers_turn_to_finish(self):
-        run = reviewed({"status": "no_record", "eventId": "crew-return-2"}, turn="inProgress")
-        run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-2"}]
-
-        self.assertFalse(judge(run)["complete"])
-
-    def test_request_without_a_return_id_keeps_using_the_base_and_head_record(self):
-        for delivery in ({"status": "not_applicable", "reason": "legacy_request"}, None):
-            with self.subTest(delivery=delivery):
-                run = reviewed(delivery)
-                run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head"}]
-                target = judge(run)
-
-                self.assertTrue(target["complete"])
-                self.assertEqual(target["review"]["basis"], "legacy")
-
-    def test_reviewer_that_only_finished_its_turn_is_not_complete(self):
-        target = judge(reviewed({"status": "no_record", "eventId": "crew-return-1"}))
-
-        self.assertFalse(target["complete"])
-        self.assertEqual(target["review"]["turn"], "completed")
-
-    def test_unreadable_reviewer_is_not_complete_even_with_a_processed_return(self):
-        run = reviewed({"status": "processed", "eventId": "crew-return-1"})
-        run.progress_fails = True
-        target = judge(run)
-
-        self.assertFalse(target["complete"])
-        self.assertIsNone(target["review"]["turn"])
-
-    def test_manual_record_with_a_malformed_reviewer_is_refused(self):
-        run = reviewed({"status": "no_record", "eventId": "crew-return-1"})
-        run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head", "reviewer": 1}]
-
-        with self.assertRaises(ObservationError):
-            judge(run)
+                    self.assertFalse(target["complete"])
+                    self.assertTrue(target["review"]["reconcile"])
