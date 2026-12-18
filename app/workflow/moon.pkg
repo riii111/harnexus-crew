@@ -1,5 +1,6 @@
 import {
   "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/app/infra/store",
   "riii111/harnexus-crew/share/failure",
 }
 
@@ -8,6 +9,7 @@ supported_targets = "+native"
 import {
   "moonbitlang/core/async",
   "riii111/harnexus-crew/app/testkit",
+  "riii111/harnexus-crew/share/os/testkit" @ostestkit,
 } for "wbtest"
 
 options(

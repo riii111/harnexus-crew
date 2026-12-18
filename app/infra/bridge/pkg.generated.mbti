@@ -16,6 +16,8 @@ pub async fn delegated_origin(@environment.Env, String?, String) -> Bool raise @
 
 pub fn find_project_id(@json.Json?, String) -> String?
 
+pub async fn read_autonomy_history(@environment.Env, String?, String) -> @json.Json? noraise
+
 pub async fn recover_child(@environment.Env, String?, Map[String, @json.Json]) -> CallAnswer noraise
 
 // Errors

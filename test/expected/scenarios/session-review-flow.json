@@ -58,7 +58,11 @@
     "pendingThreadId": null,
     "statePath": "<ROOT>/state/harnexus-crew/review/{{key:0}}/state.json",
     "prompt": "[$ai-code-review](<ROOT>/skills/ai-code-review/SKILL.md)\nタスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\nworkerの担当AI: Codex\nworkerのチャットID: w1\nworkerの作業ディレクトリ: <ROOT>/home/.codex/worktrees/ab12/repo\nレビュー対象のコミット範囲: af314261c610837f3606d61aa2dff1981debda94...5455abba46706efa2a58a43a55b97e9d40eaa4ec\nPRのURL: null\n\n[レビュー時の確認事項](<ROOT>/skills/task-review-cycle/SKILL.md#レビュー時の確認事項)と[返却方法](<ROOT>/skills/task-review-cycle/references/reply-Codex.md)に従ってください。\n",
-    "refusedThreadIds": []
+    "refusedThreadIds": [],
+    "returnDelivery": {
+     "status": "not_applicable",
+     "reason": "manual_review"
+    }
    },
    "stderr": ""
   }

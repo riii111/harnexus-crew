@@ -7,7 +7,7 @@
  ],
  "exitCode": 0,
  "signal": null,
- "stdout": "{\"kind\":\"review\",\"reviewerThreadId\":null,\"workerThreadId\":\"w1\",\"base\":null,\"head\":null,\"baseBranch\":null,\"prUrl\":null,\"pendingHead\":null,\"requested\":{\"model\":null,\"effort\":null},\"actual\":{\"model\":null,\"effort\":null},\"pending\":null,\"pendingThreadId\":null,\"statePath\":\"<ROOT>/state/harnexus-crew/review/{{key:0}}/state.json\",\"prompt\":null,\"refusedThreadIds\":[]}\n",
+ "stdout": "{\"kind\":\"review\",\"reviewerThreadId\":null,\"workerThreadId\":\"w1\",\"base\":null,\"head\":null,\"baseBranch\":null,\"prUrl\":null,\"pendingHead\":null,\"requested\":{\"model\":null,\"effort\":null},\"actual\":{\"model\":null,\"effort\":null},\"pending\":null,\"pendingThreadId\":null,\"statePath\":\"<ROOT>/state/harnexus-crew/review/{{key:0}}/state.json\",\"prompt\":null,\"refusedThreadIds\":[],\"returnDelivery\":{\"status\":\"not_applicable\",\"reason\":\"no_request\"}}\n",
  "stderr": "",
  "requests": [],
  "commands": [],

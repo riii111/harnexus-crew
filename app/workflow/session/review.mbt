@@ -199,11 +199,28 @@ async fn review_locked(
     ctx.probe,
   )
 
-  let prompt = match autonomy {
-    Some(launch) =>
-      reviewer_guidance(worker, launch.parent, launch.generation) +
+  let returning = match autonomy {
+    Some(launch) => {
+      let round = next_return_round(session)
+      let event = @workflow.review_return_event_id(
+        parent=launch.parent,
+        generation=launch.generation,
+        task=request.task_id,
+        worker~,
+        round~,
+        base=candidate.base,
+        head=candidate.head,
+      )
+      Some((round, event))
+    }
+    None => None
+  }
+
+  let prompt = match (autonomy, returning) {
+    (Some(launch), Some((_, event))) =>
+      reviewer_guidance(worker, launch.parent, launch.generation, event) +
       (ctx.prompt)(AutonomousReviewer, fields)
-    None => (ctx.prompt)(Reviewer, fields)
+    _ => (ctx.prompt)(Reviewer, fields)
   }
 
   let sent : Map[String, Json] = { "prompt": Json::string(prompt) }
@@ -252,6 +269,12 @@ async fn review_locked(
         args.retry_refused,
       )
       records.append(autonomy_metadata(launch.parent, launch.generation, id))
+
+      if returning is Some((round, event)) {
+        records.push(("autonomyReturnEventId", Json::string(event)))
+        records.push(("autonomyReturnRound", Json::number(round.to_double())))
+      }
+
       {
         ..session,
         ports: gate_ports(

@@ -14,7 +14,7 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
     _ => abort("save failed")
   }
-  let shown = autonomy_state_command(env, "parent", "generation") catch {
+  let shown = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
   let text = shown.stringify()
@@ -22,7 +22,7 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   assert_true(text.contains("child"))
   assert_true(text.contains("unbound"))
   assert_false(text.contains("private prompt"))
-  let other = autonomy_state_command(env, "parent", "other") catch {
+  let other = autonomy_state_in(env, "parent", "other", _ => None) catch {
     _ => abort("state failed")
   }
 
@@ -43,11 +43,12 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   ) catch {
     _ => abort("save failed")
   }
-  let archived = autonomy_state_command(env, "parent", "generation") catch {
+  let archived = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
 
   assert_true(archived.stringify().contains("refusal_archived"))
+  assert_true(archived.stringify().contains("refused_request"))
   assert_true(archived.stringify().contains("directory_unknown"))
   assert_true(
     archived.stringify().contains("does not permit an automatic retry"),
@@ -62,7 +63,7 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   @store.save_json("\{review_dir}/state.json", review, exclusive=false) catch {
     _ => abort("save failed")
   }
-  let with_review = autonomy_state_command(env, "parent", "generation") catch {
+  let with_review = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
 
@@ -89,7 +90,7 @@ async test "a pending successful creation exposes binding while prohibiting rese
   @store.save_json("\{directory}/pending.json", pending, exclusive=false) catch {
     _ => abort("save failed")
   }
-  let shown = autonomy_state_command(env, "parent", "generation") catch {
+  let shown = autonomy_state_in(env, "parent", "generation", _ => None) catch {
     _ => abort("state failed")
   }
   guard shown is Object(fields) &&
@@ -128,7 +129,7 @@ async test "legacy creation binding remains visible to the parent" {
     @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
       _ => abort("save failed")
     }
-    let shown = autonomy_state_command(env, "parent", "generation") catch {
+    let shown = autonomy_state_in(env, "parent", "generation", _ => None) catch {
       _ => abort("state failed")
     }
     guard shown is Object(fields) &&

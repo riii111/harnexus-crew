@@ -27,7 +27,24 @@ async fn show_request_state_in(
 ) -> Json raise @failure.TaskFailed {
   @workflow.refuse_in_cloud(ctx.env, "state --request")
 
-  open_requested_session(ctx, path).show(compact~)
+  let session = open_requested_session(ctx, path)
+  let shown = session.show(compact~)
+  guard shown is Object(fields) &&
+    fields.get("kind") == Some(Json::string("review")) else {
+    return shown
+  }
+  fields["returnDelivery"] = @workflow.review_return_delivery(
+    ctx.env,
+    @path.dirname(session.state_path),
+    if session.pending is Some(_) {
+      session.pending
+    } else {
+      session.state
+    },
+    (pending, state) => if pending is Some(_) { pending } else { state },
+    ctx.history,
+  )
+  Json::object(fields)
 }
 
 ///|

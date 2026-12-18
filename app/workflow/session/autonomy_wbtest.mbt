@@ -130,7 +130,7 @@ async test "autonomous review uses the autonomous template and passes reviewer s
       assert_true(prompt.contains("\"threadId\":\"child\""))
       assert_true(prompt.contains("parentThreadId"))
       assert_true(prompt.contains("\"w1\""))
-      assert_true(prompt.contains("再送でも変えない"))
+      assert_true(prompt.contains("再送でも入力を変えない"))
       assert_true(prompt.contains("別経路への転送もしない"))
 
       rig.head.val = HEAD_2
@@ -147,6 +147,55 @@ async test "autonomous review uses the autonomous template and passes reviewer s
       assert_eq(value_of(another.2, "threadId"), Json::string("reviewer"))
       assert_eq(value_of(another.2, "model"), Json::string("changed-reviewer"))
       assert_eq(value_of(another.2, "thinking"), Json::string("xhigh"))
+    },
+  )
+}
+
+///|
+fn recorded_return_event(rig : Rig) -> String {
+  let directory = rig.state_dir("review", "\{rig.checkout()}\nchild")
+  let records = @store.read_records(directory) catch {
+    failed => abort(failed.message())
+  }
+
+  let record = match records.pending {
+    Some(pending) => pending
+    None => records.loaded
+  }
+
+  @jsonio.as_text(@jsonio.field(record, "autonomyReturnEventId"))
+}
+
+///|
+async test "a review request that was not sent keeps its return event ID when sent again" {
+  with_rig(
+    "autonomy-review-unsent",
+    [
+      done("child"),
+      @bridge.CallAnswer::failed(NotSent, error="bridge down"),
+      done("reviewer"),
+    ],
+    rig => {
+      let parent = rig.context([])
+      let review = rig.review_child(parent)
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+
+      let unsent = @apptestkit.failure_of(() => {
+        ignore(review_autonomously(worker, review))
+      })
+
+      assert_true(unsent.contains("was not sent"))
+      ignore(review_autonomously(worker, review))
+      let prompt_of = fn(call : (String, String, Map[String, Json])) {
+        @jsonio.field(value_of(call.2, "arguments"), "prompt")
+      }
+
+      assert_eq(prompt_of(rig.calls[2]), prompt_of(rig.calls[1]))
+      assert_true(
+        @jsonio.as_text(prompt_of(rig.calls[2])).contains(
+          "\"\{recorded_return_event(rig)}\"",
+        ),
+      )
     },
   )
 }
@@ -591,6 +640,10 @@ async test "an autonomous review retries a refused first turn at the same head" 
 
       assert_false(manual.is_empty())
       assert_eq(rig.calls.length(), 2)
+      let refused_prompt = @jsonio.field(
+        value_of(rig.calls[1].2, "arguments"),
+        "prompt",
+      )
       rig.base.val = HEAD_1
       rig.head.val = HEAD_2
 
@@ -622,6 +675,13 @@ async test "an autonomous review retries a refused first turn at the same head" 
         value_of(rig.calls[2].2, "eventId"),
         Json::string(first + "-retry-1"),
       )
+      let retried = recorded_return_event(rig)
+      let retried_prompt = @jsonio.as_text(
+        @jsonio.field(value_of(rig.calls[2].2, "arguments"), "prompt"),
+      )
+
+      assert_true(retried_prompt.contains("\"\{retried}\""))
+      assert_false(@jsonio.as_text(refused_prompt).contains(retried))
       let shown = show_request_state_in(worker, path)
 
       assert_eq(@jsonio.field(shown, "head"), Json::string(HEAD_1))

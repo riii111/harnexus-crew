@@ -155,13 +155,25 @@ class AutonomyReview(unittest.TestCase):
             rig.commit("test: candidate 2", "{{home}}/.codex/worktrees/ab12/repo")
             second = rig.run(review_args)
             state = rig.run(["state", "--request", "review.json"])
-            return started, first, duplicate, second, state
+            returned = json.loads(state["stdout"])["returnDelivery"]["eventId"]
+            history = Path(rig.sandbox.root) / "history.json"
+            rig.sandbox.env["FAKE_AUTONOMY_HISTORY"] = str(history)
+            views = []
+
+            for outcome in ("pending", "done"):
+                history.write_text(json.dumps([{"generation": GEN, "eventId": returned, "caller": "r1",
+                                                "kind": "event", "outcome": outcome}]))
+                views.append(rig.run(["state", "--request", "review.json", "--compact"]))
+
+            rig.sandbox.env["CODEX_THREAD_ID"] = "caller"
+            views.append(rig.run(["state", "--parent", "caller", "--generation", GEN]))
+            return started, first, duplicate, second, state, views
 
         seen = with_rig(launch, exercise)
-        started, first, duplicate, second, state = seen.result
+        started, first, duplicate, second, state, views = seen.result
         requests = [json.loads(line) for line in seen.requests]
 
-        self.assertEqual([0, 0, 1, 0, 0], [x["code"] for x in seen.result], seen.result)
+        self.assertEqual([0, 0, 1, 0, 0], [x["code"] for x in seen.result[:5]], seen.result)
         self.assertIn("already sent", duplicate["stderr"])
         self.assertEqual(["autonomy_delegate", "list_projects", "autonomy_delegate", "autonomy_continue"],
                          [x["tool"] for x in requests])
@@ -183,6 +195,18 @@ class AutonomyReview(unittest.TestCase):
         self.assertEqual(("w1", "r1", GEN), (shown["workerThreadId"], shown["reviewerThreadId"], shown["autonomyGeneration"]))
         self.assertIn(shown["base"], continued["arguments"]["prompt"])
         self.assertIn(shown["head"], continued["arguments"]["prompt"])
+        returned = shown["returnDelivery"]
+
+        self.assertEqual(("unverifiable", "history_unavailable"), (returned["status"], returned["reason"]))
+        self.assertIn(json.dumps(returned["eventId"]), continued["arguments"]["prompt"])
+        self.assertNotIn(returned["eventId"], prompt)
+        self.assertIn("crew-return-", prompt)
+        pending, done, parent = (json.loads(view["stdout"]) for view in views)
+        review, = (s for s in parent["sessions"] if s["kind"] == "review")
+
+        self.assertEqual({"status": "pending", "eventId": returned["eventId"]}, pending["returnDelivery"])
+        self.assertEqual({"status": "processed", "eventId": returned["eventId"]}, done["returnDelivery"])
+        self.assertEqual(done["returnDelivery"], review["returnDelivery"])
 
 
 class AutonomySkillInstall(unittest.TestCase):

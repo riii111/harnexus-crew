@@ -27,7 +27,8 @@ let reviewer_return_guidance : String =
   #|返却先の worker（固定）: {envelope}
   #|固定された親: {parent}
   #|固定 base・head、判定、根拠を prompt に入れ、返却先に parentThreadId（固定された親）・eventId・prompt を加える。Cursorでは自分の実スレッドからホスト提供の autonomy_event に渡し、それ以外では自分の実スレッドから harnexus autonomy event の標準入力に JSON を渡す。
-  #|eventId は候補ごとに送信前に決め、再送でも変えない。
+  #|今回の依頼の eventId（固定）: {event}
+  #|eventId にはこの値だけを使い、再送でも入力を変えない。
   #|停止・世代違い・送達不明のときは、別の ID での再送も別経路への転送もしない。
   #|
   #|
