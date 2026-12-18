@@ -61,7 +61,7 @@ def item(task, step, status, actor, *, reason=None, count=1, ref=None):
 
 def total(parts):
     counts = [part["count"] for part in parts]
-    # A count that could not be read is not zero, so the sum is unknown as soon as one part is.
+    # An unread count is not zero, so one unknown part makes the sum unknown.
     return None if any(count is None for count in counts) else sum(counts)
 
 
@@ -69,7 +69,7 @@ def owner(key, tasks):
     kind, _, rest = key.partition(":")
     if kind not in {"launch", "review", "pr"}:
         return None, None, key
-    # A task ID may contain a colon, so the longest configured ID that prefixes the key is taken.
+    # A task ID may contain a colon, so the longest task ID that prefixes the key is taken.
     for task in sorted(tasks, key=len, reverse=True):
         if rest.startswith(task + ":"):
             return kind, task, rest[len(task) + 1:]
@@ -82,7 +82,7 @@ def session_items(kind, task, key, target):
         ref.update(target["version"])
     turn = target.get("turn")
     handed_over = not any(issue in SESSION_REASONS for issue in target["issues"])
-    # Until the handoff is confirmed the orchestrator moves next, so the work is not listed as the child's turn.
+    # The orchestrator moves next until the handoff is confirmed, so a running turn is not listed as the child's.
     if turn == "inProgress" and handed_over:
         status, actor = SESSION_WORK[kind]
         yield item(task, SESSION_STEP[kind], status, actor, ref=ref)
@@ -119,7 +119,7 @@ def finding_item(key, reason, tasks, targets):
             step, status, actor = PR_REASONS[name]
             facts = targets.get(key, {}).get("pr")
             if name == "ci_failed":
-                # The number of failed checks is known only from the same observation, so a carried failure has no count.
+                # Failed checks are counted only in the observation that read this head, so a carried failure has no count.
                 count = facts["checks"]["failed"] if facts and facts["head"] == value else None
             else:
                 count = None if name == "ci_unknown" else 1
@@ -163,7 +163,6 @@ def version_gaps(tasks, targets):
         if kind != "review" or "version" not in target or not current or None in current:
             continue
         reviewed = target["version"]["head"]
-        # A result for another head says nothing about the PR's present head, so the present head is reported as unreviewed here.
         if reviewed not in current:
             gaps.append({"scope": "independent_review", "reason": "version_changed", "task": task,
                          "reviewed": reviewed, "current": sorted(current)})

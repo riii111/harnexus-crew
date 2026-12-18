@@ -46,32 +46,27 @@ class WakeCliTest(unittest.TestCase):
             (root / "harnexus").write_text(SHIM)
             (root / "harnexus").chmod(0o755)
             (root / "harnexus-crew").symlink_to(root / "harnexus")
-            manifest = root / "manifest.json"
             state = root / "state.json"
-            event_log = root / "events"
-            manifest.write_text(json.dumps({"parent": "parent", "generation": "g", "observer": "watcher",
-                                            "historyReconciled": "reviewed", "resolvedEvents": [],
-                                            "tasks": {"task": {"worker": "worker", "prsKnown": True,
-                                                               "prs": [], "acknowledged": False}}}))
-            environment = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", WAKE_TEST_EVENTS=str(event_log))
-            command = [sys.executable, "-m", "scripts.autonomy_wake"]
-            options = ["--manifest", str(manifest), "--state", str(state)]
-            repository = Path(__file__).resolve().parent.parent
-            subprocess.run(command + ["init"] + options, env=environment, cwd=repository, check=True, capture_output=True)
-            subprocess.run(command + ["run"] + options, env=environment, cwd=repository, check=True, capture_output=True)
-            saved = json.loads(state.read_text())
-            saved["decision"]["targets"]["launch:task:worker"]["since"] = 0
-            state.write_text(json.dumps(saved))
+            (root / "manifest.json").write_text(json.dumps({"parent": "parent", "generation": "g", "observer": "watcher",
+                                                            "historyReconciled": "reviewed", "resolvedEvents": [],
+                                                            "tasks": {"task": {"worker": "worker", "prsKnown": True,
+                                                                               "prs": [], "acknowledged": False}}}))
+            state.write_text(json.dumps({"parent": "parent", "generation": "g", "decision": {
+                "parent": "parent", "generation": "g", "observed_at": 0,
+                "targets": {"launch:task:worker": {"progress": '["turn","inProgress","same"]', "since": 0}}}}))
             before = state.read_bytes()
+            environment = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", WAKE_TEST_EVENTS=str(root / "events"))
+            command = [sys.executable, "-m", "scripts.autonomy_wake", "list", "--actor", "orchestrator",
+                       "--manifest", str(root / "manifest.json"), "--state", str(state)]
 
             with Path(str(state) + ".lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                listed = subprocess.run(command + ["list", "--actor", "orchestrator"] + options, env=environment, cwd=repository, check=True, capture_output=True, text=True)
+                listed = subprocess.run(command, env=environment, cwd=Path(__file__).resolve().parent.parent, check=True, capture_output=True, text=True)
 
             rows = json.loads(listed.stdout)["rows"]
 
             self.assertEqual([(row["task"], row["step"], row["status"]) for row in rows], [("task", "implementation", "stalled")])
-            self.assertFalse(event_log.exists())
+            self.assertFalse((root / "events").exists())
             self.assertEqual(state.read_bytes(), before)
 
 

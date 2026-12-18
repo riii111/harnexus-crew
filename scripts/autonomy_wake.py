@@ -182,7 +182,7 @@ def main():
                 os.fsync(file.fileno())
             return
         if args.action == "list":
-            # The scheduled run holds the lock while it observes and sends, so the list reads the atomically replaced state without it.
+            # A scheduled run holds the lock for its whole observation, so the list reads the atomically replaced state without the lock.
             state = json.loads(args.state.read_text())
             result = overview(manifest, state, run_command, time.time(), clock=time.time,
                               actor=args.actor, everything=args.all or args.actor == "none")
