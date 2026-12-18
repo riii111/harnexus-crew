@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import time
 
+from scripts.wake_board import board
 from scripts.wake_decision import evaluate
 from scripts.wake_delivery import prepare, reconcile, settle
 from scripts.wake_history import observe
@@ -24,32 +25,8 @@ def cycle(manifest, state, run, save, now, clock=None):
     known = list(prior_delivery.get("reported", []))
     known.extend(item for pending in prior_delivery.get("pending", []) for item in pending["findings"])
     require_parent(run, observer, parent, generation)
-    automatic = manifest.get("automaticReviewReturn", False)
-    if not isinstance(automatic, bool):
-        raise ObservationError("invalid automatic review return setting")
-    uncertain_targets = {}
-    findings = []
-    reviews = {}
-    try:
-        targets = collect(run, observer=observer, parent=parent, generation=generation,
-                          tasks=manifest["tasks"], automatic=automatic, clock=clock or (lambda: now))
-        reviews = {key: target["review"] for key, target in targets.items() if "review" in target}
-        decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
-                                      now=now, targets=targets)
-        for key, target in targets.items():
-            categories = set()
-            if target["progress"] is None:
-                categories.update({"stalled", "failed", "interrupted"} if not key.startswith("pr:") else
-                                  {"ci_failed", "ci_unknown", "review_unresolved", "pr_conflict", "pr_closed", "pr_merged"})
-            if any(issue.startswith("pr_watch_unavailable:") for issue in target["issues"]):
-                categories.add("pr_notice_pending")
-            uncertain_targets[key] = categories
-    except ObservationError:
-        require_parent(run, observer, parent, generation)
-        decision = state.get("decision")
-        findings = [("observer", "collection_unavailable")]
-        uncertain_targets = {item[0]: None for item in known
-                             if not item[0].startswith("receipt:") and item[0] != "history"}
+    targets, decision, findings, uncertain_targets = survey(manifest, state, run, now, clock, known)
+    reviews = {key: target["review"] for key, target in (targets or {}).items() if "review" in target}
     try:
         receipts = run(["harnexus", "autonomy", "history", parent], None)
         history, history_findings = observe(state.get("history"), receipts, generation=generation,
@@ -91,14 +68,99 @@ def cycle(manifest, state, run, save, now, clock=None):
         reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"} or reason.startswith("ci_unknown:") for _, reason in findings
     ))
     return {"findings": findings, "delivery": [item["outcome"] for item in pending], "reviews": reviews,
+            "rows": visible(board(manifest["tasks"], targets, findings)["rows"]),
             "coverage": "incomplete" if incomplete else "observed"}
+
+
+def survey(manifest, state, run, now, clock, known):
+    parent = manifest["parent"]
+    generation = manifest["generation"]
+    observer = manifest["observer"]
+    automatic = manifest.get("automaticReviewReturn", False)
+    if not isinstance(automatic, bool):
+        raise ObservationError("invalid automatic review return setting")
+    uncertain_targets = {}
+    try:
+        targets = collect(run, observer=observer, parent=parent, generation=generation,
+                          tasks=manifest["tasks"], automatic=automatic, clock=clock or (lambda: now))
+        decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
+                                      now=now, targets=targets)
+        for key, target in targets.items():
+            categories = set()
+            if target["progress"] is None:
+                categories.update({"stalled", "failed", "interrupted"} if not key.startswith("pr:") else
+                                  {"ci_failed", "ci_unknown", "review_unresolved", "pr_conflict", "pr_closed", "pr_merged"})
+            if any(issue.startswith("pr_watch_unavailable:") for issue in target["issues"]):
+                categories.add("pr_notice_pending")
+            uncertain_targets[key] = categories
+    except ObservationError:
+        require_parent(run, observer, parent, generation)
+        targets = None
+        decision = state.get("decision")
+        findings = [("observer", "collection_unavailable")]
+        uncertain_targets = {item[0]: None for item in known
+                             if not item[0].startswith("receipt:") and item[0] != "history"}
+    return targets, decision, findings, uncertain_targets
+
+
+def overview(manifest, state, run, now, clock=None, *, actor=None, everything=False):
+    parent = manifest["parent"]
+    generation = manifest["generation"]
+    tasks = manifest["tasks"]
+    if state["parent"] != parent or state["generation"] != generation:
+        raise ObservationError("state belongs to another parent or generation")
+    delivery = state.get("delivery") or {}
+    known = [tuple(item) for item in delivery.get("reported", [])]
+    known.extend(tuple(item) for pending in delivery.get("pending", []) for item in pending["findings"])
+    gaps = []
+    carried = []
+    try:
+        if not isinstance(manifest.get("observer"), str):
+            raise ObservationError("observer is not configured")
+        require_parent(run, manifest["observer"], parent, generation)
+        targets, _, findings, _ = survey(manifest, state, run, now, clock, known)
+    except ObservationError:
+        targets = None
+        findings = [("observer", "collection_unavailable")]
+    if targets is None:
+        gaps.append({"scope": "targets", "reason": "collection_unavailable"})
+        carried.extend(item for item in known if not item[0].startswith("receipt:") and item[0] != "history")
+    elif state.get("decision") is None:
+        gaps.append({"scope": "stall", "reason": "first_observation"})
+    try:
+        receipts = run(["harnexus", "autonomy", "history", parent], None)
+        _, history_findings = observe(state.get("history"), receipts, generation=generation,
+                                      reconciled=manifest["historyReconciled"],
+                                      resolved=manifest["resolvedEvents"])
+        findings.extend(history_findings)
+        if ("history", "coverage_unknown") in history_findings:
+            gaps.append({"scope": "history", "reason": "coverage_unknown"})
+    except (ObservationError, ValueError):
+        findings.append(("history", "unavailable"))
+        gaps.append({"scope": "history", "reason": "unavailable"})
+        carried.extend(item for item in known if item[0].startswith("receipt:"))
+    result = board(tasks, targets, findings, carried)
+    gaps.extend(result["gaps"])
+    rows = result["rows"] if everything else visible(result["rows"])
+    unobserved = any(part["status"] == "unobservable" for row in result["rows"] for part in row["breakdown"])
+    previous = (state.get("decision") or {}).get("observed_at")
+    return {"parent": parent, "generation": generation, "observedAt": now, "previousObservedAt": previous,
+            "coverage": "incomplete" if gaps or unobserved else "observed", "gaps": gaps,
+            "tasks": result["tasks"],
+            "rows": [row for row in rows if actor is None or row["actor"] == actor]}
+
+
+def visible(rows):
+    return [row for row in rows if row["actor"] != "none"]
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["init", "run"])
+    parser.add_argument("action", choices=["init", "run", "list"])
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--state", required=True, type=Path)
+    parser.add_argument("--actor", choices=["orchestrator", "worker", "reviewer", "ci", "unknown", "none"])
+    parser.add_argument("--all", action="store_true")
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text())
@@ -109,6 +171,13 @@ def main():
                 json.dump(initial, file)
                 file.flush()
                 os.fsync(file.fileno())
+            return
+        if args.action == "list":
+            # The scheduled run holds the lock while it observes and sends, so the list reads the atomically replaced state without it.
+            state = json.loads(args.state.read_text())
+            result = overview(manifest, state, run_command, time.time(), clock=time.time,
+                              actor=args.actor, everything=args.all or args.actor == "none")
+            print(json.dumps(result, ensure_ascii=False))
             return
         with args.state.with_suffix(args.state.suffix + ".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

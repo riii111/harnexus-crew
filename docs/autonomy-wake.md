@@ -120,3 +120,81 @@ LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認で�
 
 条件を満たせないときや途中で崩れたときはheartbeatを維持または再開する。
 このコマンドだけではプロセスが起動しなかったことや、配送経路とObserverが同時に停止したことを親に知らせられない。
+
+## 自分の番の一覧
+
+`list` は `run` と同じ観測と[工程別の判定](#工程別の判定)を使い、タスク・工程・次に動く一者ごとの行を表示する。
+通知・再送・状態ファイルの更新を行わず、ロックも取らないため、定期実行中でも照会できる。
+停滞は状態ファイルに残る前回の観測と比べて判定する。
+
+```sh
+python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state /absolute/state.json --actor orchestrator
+```
+
+- `--actor <誰の番か>`: その一者の行だけを表示する
+- `--all`: 誰の番でもない行（`actor: none`）も表示する
+
+| 項目                 | 内容                                                                             |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `observedAt`         | 今回の観測時刻（Unix秒）                                                         |
+| `previousObservedAt` | 停滞の判定に使った前回の `run` の観測時刻。なければ `null`                       |
+| `coverage`           | `gaps` が空で、取得できない行もなければ `observed`。それ以外は `incomplete`      |
+| `gaps`               | 取得・判定できなかった範囲                                                       |
+| `tasks`              | タスクごとの全体の状態                                                           |
+| `rows`               | 行。`task`・`overall`・`step`・`status`・`count`・`actor`・`breakdown` を持つ    |
+
+`breakdown` は行の内訳で、状況と理由ごとに `count` と根拠の参照（`refs`）を持つ。
+`refs` はCrewの記録のキー（`session`）と対象版、PRのURLと対象版または指摘ID、送達履歴の記録を指す。
+内訳の状況が複数あれば行の `status` は `mixed` になる。
+`count` が `null` の行や内訳は件数を取得できていないことを示し、0件ではない。
+`carried: true` の内訳は今回取得できず、通知済みの前回までの検知を引き継いだものである。
+`run` の出力の `rows` も同じ行を示す。
+
+| `gaps` の `scope` と `reason`            | 取得・判定できない範囲                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------ |
+| `targets`・`collection_unavailable`      | Observerが未設定、または対象を取得できず、今回の担当とPRの状態が分からない     |
+| `stall`・`first_observation`             | 前回の観測がなく、停滞を判定できない                                           |
+| `history`・`unavailable`                 | 送達履歴を取得できない                                                         |
+| `history`・`coverage_unknown`            | 送達履歴の確認が途切れている                                                   |
+| `independent_review`・`version_changed`  | 最新の独立レビューの対象版がPRの現行版と異なり、現行版のレビューの記録がない   |
+
+再起動や会話の圧縮の後は、次の順で入力ファイルを見つける。
+
+1. 定期実行の設定（LaunchAgentなら `~/Library/LaunchAgents` のplistの `ProgramArguments`）から `--manifest` と `--state` の絶対パスを読む。
+2. 両方のファイルの `parent` と `generation` が、現在の親スレッドIDと開始時の世代に一致することを確かめる。
+3. 一致しない、またはファイルがなければ `list` を使わず、`harnexus-crew state --parent <親ID> --generation <世代>` と実スレッドで照合する。
+
+### 工程別の判定
+
+全体の状態（`tasks` と行の `overall`）は上から順に判定する。
+
+| `overall`  | 条件                                                                 |
+| ---------- | -------------------------------------------------------------------- |
+| `finished` | 親が完了報告を受理した（`acknowledged: true`）                       |
+| `working`  | workerかreviewerの最新ターンが実行中                                 |
+| `waiting`  | workerとreviewerの最新ターンをすべて取得でき、実行中のものがない     |
+| `unknown`  | 上のいずれも確かめられない                                           |
+
+| `step`               | `status`             | `actor`        | 根拠                                                         |
+| -------------------- | -------------------- | -------------- | ------------------------------------------------------------ |
+| `handoff`            | `pending`            | `orchestrator` | Crewの操作に未確定の記録がある                               |
+| `handoff`            | `unconfirmed`        | `orchestrator` | 委任の紐付けを確認できない                                   |
+| `implementation`     | `working`            | `worker`       | 引き継ぎを確認でき、workerの最新ターンが実行中               |
+| `independent_review` | `requested`          | `reviewer`     | 引き継ぎを確認でき、reviewerの最新ターンが実行中             |
+| `review_return`      | `unconfirmed`        | `orchestrator` | reviewerの応答が終わり、停滞通知を抑える条件を満たさない     |
+| `review_return`      | `processed`          | `none`         | [停滞通知を抑える条件](#レビュー結果の返却の判定)を満たす    |
+| `review_threads`     | `unresolved`         | `unknown`      | PRの未解決スレッド。`count` はスレッド数                     |
+| `conflict`           | `conflicting`        | `worker`       | PRの競合判定                                                 |
+| `ci`                 | `pending`            | `ci`           | 対象版の必須検査が待機中・実行中。`count` はその数           |
+| `ci`                 | `failed`             | `worker`       | 対象版の必須検査の失敗。`count` はその数                     |
+| `ci`                 | `required_unknown`   | `orchestrator` | 必須検査がなく、成否を判定できない                           |
+| `ci`                 | `passed`             | `none`         | 対象版の必須検査に失敗・保留がない                           |
+| `completion`         | `report_unconfirmed` | `orchestrator` | PRが終了し、親が完了報告を受理していない                     |
+| `completion`         | `accepted`           | `none`         | 親が完了報告を受理した                                       |
+| 対象の工程           | `stalled`・`failed`・`interrupted` | `orchestrator` | 1時間進展がない、またはターンが失敗・中断した  |
+| 対象の工程、`pr`、`all` | `unobservable`    | `orchestrator` | 進捗・PR・PRの監視・送達履歴を取得できない、または未確定     |
+
+`review_return` の `unconfirmed` では、内訳の `reason` に `returnDelivery` の `status` と理由が入る。
+未解決スレッドは、修正後に残っていても次の担当を決めず `unknown` とする。
+引き継ぎを確認できない間は、実行中のターンがあってもその担当の番としない。
+PRレビューの依頼と提出、相談、マージ判断、指摘対応の担当の区別、完了報告の受理待ちは判定しない。
