@@ -36,6 +36,11 @@ async fn show_request_state_in(
   fields["returnDelivery"] = @workflow.review_return_delivery(
     ctx.env,
     @path.dirname(session.state_path),
+    if session.pending is Some(_) {
+      session.pending
+    } else {
+      session.state
+    },
     (pending, state) => if pending is Some(_) { pending } else { state },
     ctx.history,
   )

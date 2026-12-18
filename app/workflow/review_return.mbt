@@ -33,9 +33,11 @@ pub fn recorded_return_round(record : Json) -> Int32 {
 ///|
 /// What the host's delivery history says about the return of the review request a session directory holds.
 /// It reads records and the history only, and never reads a returned prompt.
+/// `shown` is the request the caller displays beside the result.
 pub async fn review_return_delivery(
   env : @environment.Env,
   directory : String,
+  shown : Map[String, Json]?,
   pick : (Map[String, Json]?, Map[String, Json]?) -> Map[String, Json]?,
   history : async (String) -> Json? noraise,
 ) -> Json raise @failure.TaskFailed {
@@ -48,7 +50,7 @@ pub async fn review_return_delivery(
     return not_applicable("t3")
   }
 
-  let expected = match expect_return(env, directory, pick) {
+  let expected = match expect_return(env, directory, shown, pick) {
     Expected(expected) => expected
     Settled(answer) => return answer
   }
@@ -56,7 +58,7 @@ pub async fn review_return_delivery(
   let receipts = history(expected.parent)
 
   // To keep a result of an earlier request from being shown for a later one, the records are read again after the history.
-  let current = match expect_return(env, directory, pick) {
+  let current = match expect_return(env, directory, shown, pick) {
     Expected(current) => current
     Settled(_) => return unverifiable(expected.return_event, "request_changed")
   }
@@ -94,12 +96,25 @@ priv enum Expectation {
 fn expect_return(
   env : @environment.Env,
   directory : String,
+  shown : Map[String, Json]?,
   pick : (Map[String, Json]?, Map[String, Json]?) -> Map[String, Json]?,
 ) -> Expectation raise @failure.TaskFailed {
   let review = @store.read_records(directory)
   let state = members_of(review.state)
   let pending = members_of(review.pending)
-  guard pick(pending, state) is Some(request) else {
+  let picked = pick(pending, state)
+
+  // To keep the result beside the version it belongs to, a request that differs from the one the caller read is not looked up.
+  if picked.map(Json::object) != shown.map(Json::object) {
+    return Settled(
+      Json::object({
+        "status": Json::string("unverifiable"),
+        "reason": Json::string("request_changed"),
+      }),
+    )
+  }
+
+  guard picked is Some(request) else {
     return Settled(not_applicable("no_request"))
   }
   guard request.get("autonomyGeneration") is Some(String(generation)) else {

@@ -92,10 +92,24 @@ fn ReturnRig::save_review(
 }
 
 ///|
+fn ReturnRig::shown(self : ReturnRig) -> Map[String, Json]? {
+  let records = @store.read_records(self.directory) catch {
+    _ => abort("read failed")
+  }
+
+  match (records.pending, records.state) {
+    (Some(Object(pending)), _) => Some(pending)
+    (_, Some(Object(state))) => Some(state)
+    _ => None
+  }
+}
+
+///|
 async fn ReturnRig::delivery(self : ReturnRig, history : Json?) -> Json {
   let shown = review_return_delivery(
     self.env,
     self.directory,
+    self.shown(),
     (pending, state) => if pending is Some(_) { pending } else { state },
     _ => history,
   ) catch {
@@ -324,6 +338,7 @@ async test "a request that changes during the lookup keeps the earlier result ou
   let shown = review_return_delivery(
     rig.env,
     rig.directory,
+    rig.shown(),
     (pending, state) => if pending is Some(_) { pending } else { state },
     _ => {
       rig.save_review(
@@ -357,6 +372,7 @@ async test "the lookup leaves the records as they were" {
     review_return_delivery(
       rig.env,
       rig.directory,
+      rig.shown(),
       (pending, state) => if pending is Some(_) { pending } else { state },
       _ => Some([receipt(rig.return_event, "reviewer", "event", "done")]),
     ) catch {
@@ -413,4 +429,23 @@ async test "requests outside the automatic lookup say why" {
   @ostestkit.remove_tree(empty.directory)
 
   assert_eq(empty.delivery(None), outside("no_request"))
+}
+
+///|
+async test "a request sent after the caller read its record is not shown beside the earlier version" {
+  let rig = ReturnRig::new()
+  let shown = rig.shown()
+  rig.save_review("state", rig.review({ "autonomyEventId": "crew-review-2" }))
+  let delivery = review_return_delivery(
+    rig.env,
+    rig.directory,
+    shown,
+    (pending, state) => if pending is Some(_) { pending } else { state },
+    _ => Some([receipt(rig.return_event, "reviewer", "event", "done")]),
+  ) catch {
+    _ => abort("lookup failed")
+  }
+
+  assert_eq(delivery, { "status": "unverifiable", "reason": "request_changed" })
+  @ostestkit.remove_tree(rig.root)
 }

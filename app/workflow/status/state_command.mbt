@@ -184,6 +184,7 @@ async fn autonomy_state_in(
           @workflow.review_return_delivery(
             env,
             directory,
+            Some(selected),
             (pending, state) => {
               match (pending, state) {
                 (Some(record), _) if matches(record) => pending
