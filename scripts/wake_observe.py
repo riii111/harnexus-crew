@@ -6,14 +6,14 @@ import subprocess
 import time
 from datetime import datetime
 
-from scripts.wake_decision import target_from_progress
+from scripts.wake_decision import review_judgement, target_from_progress
 
 
 class ObservationError(Exception):
     pass
 
 
-def collect(run, *, observer, parent, generation, tasks, clock=time.time):
+def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=time.time):
     registration = require_parent(run, observer, parent, generation)
     repositories = registration.get("repositories")
     if not isinstance(repositories, list) or not all(isinstance(repo, str) for repo in repositories):
@@ -50,6 +50,7 @@ def collect(run, *, observer, parent, generation, tasks, clock=time.time):
         accepted = specification.get("acceptedReviews", [])
         if not isinstance(accepted, list) or any(
             not isinstance(item, dict) or not isinstance(item.get("base"), str) or not isinstance(item.get("head"), str)
+            or not all(isinstance(item.get(key, ""), str) for key in ("reviewer", "returnEventId"))
             for item in accepted
         ):
             raise ObservationError("invalid accepted reviews")
@@ -72,19 +73,23 @@ def collect(run, *, observer, parent, generation, tasks, clock=time.time):
             issues.append("binding_unconfirmed")
         if not isinstance(child, str) or not child:
             targets[key] = {"progress": None, "complete": False, "issues": issues}
+            if kind == "review":
+                targets[key]["review"] = review_judgement(session, None, accepted, automatic)
             continue
 
         payload = {"threadId": parent, "generation": generation, "childThreadId": child}
         try:
             result = run(["harnexus", "observer", "progress", observer], payload)
             target = target_from_progress(child, result, int(clock() * 1000)) if isinstance(result, dict) else None
-            if (target is not None and kind == "review" and result.get("status") == "completed"
-                    and any(item["base"] == session.get("base") and item["head"] == session.get("head") for item in accepted)):
-                target["complete"] = True
+            turn = result.get("status") if target is not None else None
         except ObservationError:
             target = None
+            turn = None
         if target is None:
             target = {"progress": None, "complete": False, "issues": []}
+        if kind == "review":
+            target["review"] = review_judgement(session, turn, accepted, automatic)
+            target["complete"] = target["review"]["basis"] is not None
         if kind == "review" and target["progress"] is not None:
             target["progress"] = json.dumps([session.get("base"), session.get("head"), target["progress"]])
         target["issues"].extend(issues)

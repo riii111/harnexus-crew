@@ -24,11 +24,16 @@ def cycle(manifest, state, run, save, now, clock=None):
     known = list(prior_delivery.get("reported", []))
     known.extend(item for pending in prior_delivery.get("pending", []) for item in pending["findings"])
     require_parent(run, observer, parent, generation)
+    automatic = manifest.get("automaticReviewReturn", False)
+    if not isinstance(automatic, bool):
+        raise ObservationError("invalid automatic review return setting")
     uncertain_targets = {}
     findings = []
+    reviews = {}
     try:
         targets = collect(run, observer=observer, parent=parent, generation=generation,
-                          tasks=manifest["tasks"], clock=clock or (lambda: now))
+                          tasks=manifest["tasks"], automatic=automatic, clock=clock or (lambda: now))
+        reviews = {key: target["review"] for key, target in targets.items() if "review" in target}
         decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
                                       now=now, targets=targets)
         for key, target in targets.items():
@@ -85,7 +90,7 @@ def cycle(manifest, state, run, save, now, clock=None):
     incomplete = bool(any(value is None or value for value in uncertain_targets.values()) or history is None or history["gap"] or history["unknown"] or pending or any(
         reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"} or reason.startswith("ci_unknown:") for _, reason in findings
     ))
-    return {"findings": findings, "delivery": [item["outcome"] for item in pending],
+    return {"findings": findings, "delivery": [item["outcome"] for item in pending], "reviews": reviews,
             "coverage": "incomplete" if incomplete else "observed"}
 
 

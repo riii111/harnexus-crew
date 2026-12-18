@@ -9,6 +9,18 @@ from scripts.wake_observe import ObservationError, collect
 from harness.wake import Fixture
 
 
+def judge(run, automatic=True):
+    observed = collect(run, observer="watcher", parent="parent", generation="g1", tasks=run.tasks, automatic=automatic, clock=lambda: run.now)
+    return observed["review:task:reviewer"]
+
+
+def reviewed(delivery, turn="completed"):
+    run = Fixture()
+    run.sessions.append({"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True, "returnDelivery": delivery})
+    run.progress_status["reviewer"] = turn
+    return run
+
+
 class WakeObservationTest(unittest.TestCase):
     def test_observes_only_original_parent_and_child(self):
         run = Fixture()
@@ -84,3 +96,57 @@ class WakeObservationTest(unittest.TestCase):
         pending = collect(run, observer="watcher", parent="parent", generation="g1", tasks=run.tasks, clock=lambda: run.now)
 
         self.assertFalse(pending["review:task:reviewer"]["complete"])
+
+    def test_reviewer_stall_is_silenced_only_by_a_return_confirmed_for_the_latest_request(self):
+        processed = {"status": "processed", "eventId": "crew-return-2"}
+        missing = {"status": "no_record", "eventId": "crew-return-2"}
+        legacy = {"status": "not_applicable", "reason": "legacy_request"}
+        versions = {"base": "base", "head": "head"}
+        manual = {**versions, "reviewer": "reviewer", "returnEventId": "crew-return-2"}
+        cases = [
+            (processed, "completed", True, None, "automatic"),
+            (processed, "inProgress", True, None, None),
+            (processed, "completed", False, None, None),
+            (processed, "completed", False, versions, None),
+            (processed, "completed", False, manual, "manual"),
+            (missing, "completed", True, None, None),
+            (missing, "completed", True, versions, None),
+            (missing, "completed", True, manual, "manual"),
+            (missing, "inProgress", True, manual, None),
+            (missing, "completed", True, {**manual, "returnEventId": "crew-return-1"}, None),
+            (missing, "completed", True, {**manual, "reviewer": "other"}, None),
+            (missing, "completed", True, {**manual, "head": "old-head"}, None),
+            (legacy, "completed", True, versions, "legacy"),
+            (legacy, "completed", True, None, None),
+        ]
+
+        for delivery, turn, automatic, record, basis in cases:
+            with self.subTest(delivery=delivery, turn=turn, automatic=automatic, record=record):
+                run = reviewed(delivery, turn=turn)
+                run.tasks["task"]["acceptedReviews"] = [] if record is None else [record]
+                target = judge(run, automatic=automatic)
+
+                self.assertEqual(target["review"]["basis"], basis)
+                self.assertEqual(target["complete"], basis is not None)
+                self.assertEqual(target["review"]["return"], delivery["status"])
+                self.assertFalse(target["review"]["reconcile"])
+
+    def test_unsettled_return_needs_reconciliation_whatever_the_manual_record_says(self):
+        deliveries = [
+            {"status": "pending", "eventId": "crew-return-2"},
+            {"status": "not_sent", "eventId": "crew-return-2"},
+            {"status": "unknown", "eventId": "crew-return-2"},
+            {"status": "unverifiable", "eventId": "crew-return-2", "reason": "request_changed"},
+            {"status": "unverifiable", "eventId": "crew-return-2", "reason": "record_invalid"},
+            {"status": "unverifiable", "eventId": "crew-return-2", "reason": "history_unavailable"},
+        ]
+
+        for delivery in deliveries:
+            for automatic in (True, False):
+                with self.subTest(delivery=delivery, automatic=automatic):
+                    run = reviewed(delivery)
+                    run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-2"}]
+                    target = judge(run, automatic=automatic)
+
+                    self.assertFalse(target["complete"])
+                    self.assertTrue(target["review"]["reconcile"])
