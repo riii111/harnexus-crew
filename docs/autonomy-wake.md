@@ -17,8 +17,8 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
 新たなPRは `prs` に追加する。pr-wakeに正しいworkerで登録されたPRも自動的に確認する。
 親が最終報告を受理したタスクだけ `acknowledged` を `true` にする。
 子のturn終了だけではタスク完了にならない。
-レビュー結果をworkerが受理したら、そのレビューの固定baseとheadを `acceptedReviews` に記録する。
-同じ版で終了したreviewerは停滞とせず、別の版への再レビューは引き続き監視する。
+レビュー結果の返却を確かめたreviewerは停滞とせず、別の依頼への再レビューは引き続き監視する。
+確かめ方は [レビュー結果の返却の判定](#レビュー結果の返却の判定) に従う。
 
 ```json
 {
@@ -27,6 +27,7 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
   "observer": "登録済みObserver名",
   "historyReconciled": "確認記録の識別子",
   "resolvedEvents": [],
+  "automaticReviewReturn": false,
   "tasks": {
     "TASK-1": {
       "worker": "workerの実スレッドID",
@@ -44,6 +45,46 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
 送達不明を解決した場合だけ、`resolvedEvents` に `[caller, kind, eventId]` を追加する。
 履歴から消えたことは解決の証拠にならない。
 ファイルは本人だけが読める場所に置き、更新時は一時ファイルから原子的に置き換える。
+
+## レビュー結果の返却の判定
+
+`automaticReviewReturn` を `true` にすると、`harnexus-crew state --parent` が示す最新の依頼の [`returnDelivery`](autonomy-workflow.md#レビュー結果の返却の照合) でreviewerの停滞通知を抑える。
+既定は `false` で、実依頼での一致率と照合できなかった理由を確かめてから有効にする。
+抑えるのはそのreviewerの停滞通知だけである。
+workerの停滞、PR、送達不明などの検知と、タスクの完了に必要な `acknowledged` は変わらない。
+
+| `returnDelivery` の `status`                      | 停滞通知を抑える条件                                                             | 根拠（`basis`） |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- | --------------- |
+| `processed`                                       | reviewerの最新ターンが `completed`                                               | `automatic`     |
+| `no_record`                                       | 最新ターンが `completed` で、その依頼の手動確認が `acceptedReviews` にある       | `manual`        |
+| `not_applicable`、または項目がない                | 最新ターンが `completed` で、同じbaseとheadが `acceptedReviews` にある           | `legacy`        |
+| `pending`・`not_sent`・`unknown`・`unverifiable`  | 抑えない。要照合（`reconcile: true`）として、返却先と対象版を実スレッドで確かめる | なし            |
+
+再依頼は返却用IDが変わるため、同じ版でも以前の結果や手動確認を引き継がない。
+`automaticReviewReturn` が `false` の間は、すべての依頼を `not_applicable` と同じ条件で扱う。
+
+手動確認は、reviewerが指定と異なるIDで返却した場合のためにある。
+`no_record` は、今回の依頼の送信記録から現在までの履歴にその返却用IDの受領記録がないことを示す。
+親が実際の返却先と結果を確かめたら、base・head・実際のreviewerのスレッドID・`returnDelivery.eventId` を記録する。
+
+```json
+{"base": "レビュー基点のSHA", "head": "レビュー対象のSHA", "reviewer": "reviewerの実スレッドID", "returnEventId": "今回の返却用ID"}
+```
+
+返却用IDを持つ依頼では、baseとheadだけの記録で停滞通知を抑えない。
+履歴が途切れた場合（`history_out_of_range`・`history_unavailable`）は手動確認を使わず、送達履歴と実スレッドを先に照合する。
+手動確認は監視の判定だけに使い、`returnDelivery` が示すホストの送達結果を変えない。
+
+`run` の出力の `reviews` は、レビューごとに次を示す。
+
+| 項目             | 内容                                                                 |
+| ---------------- | -------------------------------------------------------------------- |
+| `return`         | `returnDelivery` の `status`                                         |
+| `reason`         | `returnDelivery` に理由がある場合の `reason`                         |
+| `turn`           | reviewerの最新ターンの状態。取得できなければ `null`                  |
+| `basis`          | 停滞通知を抑えた根拠。抑えていなければ `null`                        |
+| `automaticMatch` | `processed` かつ `completed` か。自動判定が無効の間も一致率を測れる  |
+| `reconcile`      | 要照合か                                                             |
 
 ## 実行
 
@@ -71,7 +112,7 @@ LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認で�
 次の条件をすべて満たした場合は、既存のheartbeatを停止できる。
 この間は変化のない定期観測でモデルを起動しない。
 
-- 対象とPRの一覧、各レビューの受理、送達履歴を親が維持できる。
+- 対象とPRの一覧、要照合のレビューの確認、送達履歴を親が維持できる。
 - 隔離環境で定期実行、無変化時の無送信、停滞時の配送、親のturn開始、世代違いの拒否を確認した。
 - 監視処理そのものと配送経路の停止を別の仕組みで検知し、親または本人に知らせる動作を確認した。
 - 最新の実行が `coverage: observed` で完了し、結果不明の配送が残っていない。

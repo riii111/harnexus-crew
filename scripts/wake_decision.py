@@ -23,6 +23,44 @@ def target_from_progress(child, result, now_ms):
     return {"progress": progress, "complete": False, "issues": issues}
 
 
+def review_judgement(session, turn, accepted, automatic):
+    delivery = session.get("returnDelivery", {"status": "not_applicable", "reason": "legacy_request"})
+    if not isinstance(delivery, dict) or not isinstance(delivery.get("status"), str):
+        delivery = {"status": "unverifiable", "reason": "state_invalid"}
+    status = delivery["status"]
+    completed = turn == "completed"
+
+    def same_version(item):
+        return item["base"] == session.get("base") and item["head"] == session.get("head")
+
+    basis = None
+    if not automatic or status == "not_applicable":
+        if completed and any(same_version(item) for item in accepted):
+            basis = "legacy"
+    elif status == "processed":
+        if completed:
+            basis = "automatic"
+    elif status == "no_record":
+        # A missing receipt is proven only for this request's own ID, so a confirmation of another request or reviewer is not used.
+        event = delivery.get("eventId")
+        if completed and isinstance(event, str) and any(
+            same_version(item) and item.get("reviewer") == session.get("threadId") and item.get("returnEventId") == event
+            for item in accepted
+        ):
+            basis = "manual"
+
+    judgement = {
+        "return": status,
+        "turn": turn,
+        "basis": basis,
+        "automaticMatch": status == "processed" and completed,
+        "reconcile": status not in {"processed", "no_record", "not_applicable"},
+    }
+    if isinstance(delivery.get("reason"), str):
+        judgement["reason"] = delivery["reason"]
+    return judgement
+
+
 def evaluate(previous, *, parent, generation, now, targets):
     if previous is not None:
         if (previous["parent"], previous["generation"]) != (parent, generation):

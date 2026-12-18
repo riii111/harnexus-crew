@@ -26,6 +26,37 @@ class WakeCycleTest(unittest.TestCase):
 
         self.assertEqual(len(rig.events), 1)
 
+    def test_processed_review_return_silences_only_the_reviewer(self):
+        rig = Rig()
+        rig.manifest["automaticReviewReturn"] = True
+        rig.fixture.sessions.append({"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True, "returnDelivery": {"status": "processed", "eventId": "crew-return-1"}})
+        rig.fixture.progress_status["reviewer"] = "completed"
+        rig.run(0)
+        result = rig.run(3600)
+
+        self.assertEqual(result["findings"], [("launch:task:worker", "stalled")])
+        self.assertEqual(result["reviews"]["review:task:reviewer"]["basis"], "automatic")
+
+    def test_same_version_requested_again_is_watched_again(self):
+        rig = Rig()
+        rig.manifest["automaticReviewReturn"] = True
+        session = {"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True, "returnDelivery": {"status": "processed", "eventId": "crew-return-1"}}
+        rig.fixture.sessions.append(session)
+        rig.fixture.progress_status["reviewer"] = "completed"
+        rig.run(0)
+        session["returnDelivery"] = {"status": "no_record", "eventId": "crew-return-2"}
+        result = rig.run(3600)
+
+        self.assertIn(("review:task:reviewer", "stalled"), result["findings"])
+        self.assertIsNone(result["reviews"]["review:task:reviewer"]["basis"])
+
+    def test_malformed_automatic_setting_is_refused(self):
+        rig = Rig()
+        rig.manifest["automaticReviewReturn"] = "yes"
+
+        with self.assertRaises(ObservationError):
+            rig.run(0)
+
     def test_delivery_is_reserved_before_sending(self):
         rig = Rig()
         rig.run(0)
