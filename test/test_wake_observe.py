@@ -16,7 +16,12 @@ def judge(run, automatic=True):
 
 def reviewed(delivery, turn="completed"):
     run = Fixture()
-    run.sessions.append({"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True, "returnDelivery": delivery})
+    session = {"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True}
+
+    if delivery is not None:
+        session["returnDelivery"] = delivery
+
+    run.sessions.append(session)
     run.progress_status["reviewer"] = turn
     return run
 
@@ -84,23 +89,12 @@ class WakeObservationTest(unittest.TestCase):
 
         self.assertIn("pr_watch_unavailable:https://github.com/a/b/pull/1", observed["pr:task:https://github.com/a/b/pull/1"]["issues"])
 
-    def test_only_accepted_review_for_the_exact_base_and_head_is_complete(self):
-        run = Fixture()
-        run.sessions.append({"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True})
-        run.progress_status["reviewer"] = "completed"
-        run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head"}]
-        accepted = collect(run, observer="watcher", parent="parent", generation="g1", tasks=run.tasks, clock=lambda: run.now)
-
-        self.assertTrue(accepted["review:task:reviewer"]["complete"])
-        run.sessions[-1]["head"] = "new-head"
-        pending = collect(run, observer="watcher", parent="parent", generation="g1", tasks=run.tasks, clock=lambda: run.now)
-
-        self.assertFalse(pending["review:task:reviewer"]["complete"])
-
     def test_reviewer_stall_is_silenced_only_by_a_return_confirmed_for_the_latest_request(self):
         processed = {"status": "processed", "eventId": "crew-return-2"}
         missing = {"status": "no_record", "eventId": "crew-return-2"}
         legacy = {"status": "not_applicable", "reason": "legacy_request"}
+        # A session saved before return tracking has no return entry at all.
+        unrecorded = None
         versions = {"base": "base", "head": "head"}
         manual = {**versions, "reviewer": "reviewer", "returnEventId": "crew-return-2"}
         cases = [
@@ -118,6 +112,8 @@ class WakeObservationTest(unittest.TestCase):
             (missing, "completed", True, {**manual, "head": "old-head"}, None),
             (legacy, "completed", True, versions, "legacy"),
             (legacy, "completed", True, None, None),
+            (unrecorded, "completed", True, versions, "legacy"),
+            (unrecorded, "completed", True, {**versions, "head": "old-head"}, None),
         ]
 
         for delivery, turn, automatic, record, basis in cases:
@@ -128,7 +124,7 @@ class WakeObservationTest(unittest.TestCase):
 
                 self.assertEqual(target["review"]["basis"], basis)
                 self.assertEqual(target["complete"], basis is not None)
-                self.assertEqual(target["review"]["return"], delivery["status"])
+                self.assertEqual(target["review"]["return"], (delivery or legacy)["status"])
                 self.assertFalse(target["review"]["reconcile"])
 
     def test_unsettled_return_needs_reconciliation_whatever_the_manual_record_says(self):

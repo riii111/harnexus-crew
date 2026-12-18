@@ -139,6 +139,7 @@ class AutonomyReview(unittest.TestCase):
         launch.update(name="autonomy-worker-review", argv=[], git=review["git"])
         launch["env"]["FAKE_AUTONOMOUS_WORKER"] = "w1"
         launch["files"].update(review["files"])
+        launch["files"]["config/harnexus/models.json"] = '{"reviewer":{"model":"configured-reviewer","thinking":"high"}}'
         launch["bridge"] = [
             {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "w1"}},
             review["bridge"][0],
@@ -153,7 +154,7 @@ class AutonomyReview(unittest.TestCase):
             first = rig.run(review_args)
             duplicate = rig.run(review_args)
             rig.commit("test: candidate 2", "{{home}}/.codex/worktrees/ab12/repo")
-            second = rig.run(review_args)
+            second = rig.run([*review_args, "--model", "changed-reviewer", "--thinking", "xhigh"])
             state = rig.run(["state", "--request", "review.json"])
             returned = json.loads(state["stdout"])["returnDelivery"]["eventId"]
             history = Path(rig.sandbox.root) / "history.json"
@@ -177,19 +178,27 @@ class AutonomyReview(unittest.TestCase):
         self.assertIn("already sent", duplicate["stderr"])
         self.assertEqual(["autonomy_delegate", "list_projects", "autonomy_delegate", "autonomy_continue"],
                          [x["tool"] for x in requests])
-        created, continued = requests[2:]
+        listed, created, continued = requests[1:]
 
+        self.assertEqual("w1", listed["threadId"])
         self.assertEqual(("w1", "caller", GEN),
                          (created["threadId"], created["arguments"]["parentThreadId"], created["arguments"]["generation"]))
         self.assertEqual(("w1", "caller", "r1"),
                          (continued["threadId"], continued["arguments"]["parentThreadId"], continued["arguments"]["threadId"]))
         self.assertNotEqual(created["arguments"]["eventId"], continued["arguments"]["eventId"])
-        prompt = created["arguments"]["arguments"]["prompt"]
+        sent = created["arguments"]["arguments"]
+        prompt = sent["prompt"]
 
+        self.assertEqual(("configured-reviewer", "high"), (sent["model"], sent["thinking"]))
+        self.assertEqual(("changed-reviewer", "xhigh"), (continued["arguments"]["model"], continued["arguments"]["thinking"]))
+        # Reviewer templates link to this heading in place of the worker-direct reply.
+        self.assertTrue(prompt.startswith("## autonomy-review-return\n"))
         self.assertIn('"threadId":"w1"', prompt)
         self.assertIn('parentThreadId', prompt)
         self.assertIn('autonomy_event', prompt)
         self.assertIn('"caller"', prompt)
+        self.assertIn("再送でも入力を変えない", prompt)
+        self.assertIn("別経路への転送もしない", prompt)
         shown = json.loads(state["stdout"])
 
         self.assertEqual(("w1", "r1", GEN), (shown["workerThreadId"], shown["reviewerThreadId"], shown["autonomyGeneration"]))
