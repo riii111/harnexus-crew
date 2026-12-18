@@ -33,21 +33,23 @@ def review_judgement(session, turn, accepted, automatic):
     def same_version(item):
         return item["base"] == session.get("base") and item["head"] == session.get("head")
 
+    # A missing receipt is proven only for this request's own ID, so a confirmation of another request or reviewer is not used.
+    event = delivery.get("eventId")
+    confirmed = isinstance(event, str) and any(
+        same_version(item) and item.get("reviewer") == session.get("threadId") and item.get("returnEventId") == event
+        for item in accepted
+    )
+
     basis = None
-    if not automatic or status == "not_applicable":
-        if completed and any(same_version(item) for item in accepted):
+    if not completed:
+        pass
+    elif status == "not_applicable":
+        if any(same_version(item) for item in accepted):
             basis = "legacy"
-    elif status == "processed":
-        if completed:
-            basis = "automatic"
-    elif status == "no_record":
-        # A missing receipt is proven only for this request's own ID, so a confirmation of another request or reviewer is not used.
-        event = delivery.get("eventId")
-        if completed and isinstance(event, str) and any(
-            same_version(item) and item.get("reviewer") == session.get("threadId") and item.get("returnEventId") == event
-            for item in accepted
-        ):
-            basis = "manual"
+    elif status == "processed" and automatic:
+        basis = "automatic"
+    elif status in {"processed", "no_record"} and confirmed:
+        basis = "manual"
 
     judgement = {
         "return": status,

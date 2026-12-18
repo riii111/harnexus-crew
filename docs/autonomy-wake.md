@@ -53,17 +53,18 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
 抑えるのはそのreviewerの停滞通知だけである。
 workerの停滞、PR、送達不明などの検知と、タスクの完了に必要な `acknowledged` は変わらない。
 
-| `returnDelivery` の `status`                      | 停滞通知を抑える条件                                                             | 根拠（`basis`） |
-| ------------------------------------------------- | -------------------------------------------------------------------------------- | --------------- |
-| `processed`                                       | reviewerの最新ターンが `completed`                                               | `automatic`     |
-| `no_record`                                       | 最新ターンが `completed` で、その依頼の手動確認が `acceptedReviews` にある       | `manual`        |
-| `not_applicable`、または項目がない                | 最新ターンが `completed` で、同じbaseとheadが `acceptedReviews` にある           | `legacy`        |
+| `returnDelivery` の `status`                      | 停滞通知を抑える条件（いずれもreviewerの最新ターンが `completed`）                | 根拠（`basis`） |
+| ------------------------------------------------- | --------------------------------------------------------------------------------- | --------------- |
+| `processed`                                       | `automaticReviewReturn` が `true`                                                 | `automatic`     |
+| `processed`                                       | `automaticReviewReturn` が `false` で、その依頼の手動確認が `acceptedReviews` にある | `manual`        |
+| `no_record`                                       | その依頼の手動確認が `acceptedReviews` にある                                     | `manual`        |
+| `not_applicable`、または項目がない                | 同じbaseとheadが `acceptedReviews` にある                                         | `legacy`        |
 | `pending`・`not_sent`・`unknown`・`unverifiable`  | 抑えない。要照合（`reconcile: true`）として、返却先と対象版を実スレッドで確かめる | なし            |
 
 再依頼は返却用IDが変わるため、同じ版でも以前の結果や手動確認を引き継がない。
-`automaticReviewReturn` が `false` の間は、すべての依頼を `not_applicable` と同じ条件で扱う。
+この依頼単位の照合は `automaticReviewReturn` の値によらず適用する。
 
-手動確認は、reviewerが指定と異なるIDで返却した場合のためにある。
+手動確認は、reviewerが指定と異なるIDで返却した場合と、自動判定を有効にする前の `processed` のためにある。
 `no_record` は、今回の依頼の送信記録から現在までの履歴にその返却用IDの受領記録がないことを示す。
 親が実際の返却先と結果を確かめたら、base・head・実際のreviewerのスレッドID・`returnDelivery.eventId` を記録する。
 

@@ -114,11 +114,22 @@ class WakeObservationTest(unittest.TestCase):
         self.assertFalse(target["complete"])
         self.assertIsNone(target["review"]["basis"])
 
-    def test_automatic_judgement_is_off_unless_enabled(self):
-        target = judge(reviewed({"status": "processed", "eventId": "crew-return-1"}), automatic=False)
+    def test_processed_return_needs_a_manual_record_of_that_request_while_automatic_judgement_is_off(self):
+        records = [
+            (None, None),
+            ({"base": "base", "head": "head"}, None),
+            ({"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-0"}, None),
+            ({"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-1"}, "manual"),
+        ]
 
-        self.assertFalse(target["complete"])
-        self.assertTrue(target["review"]["automaticMatch"])
+        for record, basis in records:
+            with self.subTest(record=record):
+                run = reviewed({"status": "processed", "eventId": "crew-return-1"})
+                run.tasks["task"]["acceptedReviews"] = [] if record is None else [record]
+                target = judge(run, automatic=False)
+
+                self.assertEqual(target["review"]["basis"], basis)
+                self.assertTrue(target["review"]["automaticMatch"])
 
     def test_unsettled_returns_need_reconciliation_and_ignore_manual_records(self):
         deliveries = [
@@ -132,11 +143,11 @@ class WakeObservationTest(unittest.TestCase):
             "processed",
         ]
 
-        for delivery in deliveries:
-            with self.subTest(delivery=delivery):
+        for delivery, automatic in [(delivery, automatic) for delivery in deliveries for automatic in (True, False)]:
+            with self.subTest(delivery=delivery, automatic=automatic):
                 run = reviewed(delivery)
                 run.tasks["task"]["acceptedReviews"] = [{"base": "base", "head": "head", "reviewer": "reviewer", "returnEventId": "crew-return-1"}]
-                target = judge(run)
+                target = judge(run, automatic=automatic)
 
                 self.assertFalse(target["complete"])
                 self.assertTrue(target["review"]["reconcile"])
@@ -150,11 +161,11 @@ class WakeObservationTest(unittest.TestCase):
             ({"base": "base", "head": "old-head", "reviewer": "reviewer", "returnEventId": "crew-return-2"}, False),
         ]
 
-        for record, complete in records:
-            with self.subTest(record=record):
+        for record, complete, automatic in [(*item, automatic) for item in records for automatic in (True, False)]:
+            with self.subTest(record=record, automatic=automatic):
                 run = reviewed({"status": "no_record", "eventId": "crew-return-2"})
                 run.tasks["task"]["acceptedReviews"] = [record]
-                target = judge(run)
+                target = judge(run, automatic=automatic)
 
                 self.assertEqual(target["complete"], complete)
                 self.assertEqual(target["review"]["basis"], "manual" if complete else None)
