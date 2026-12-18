@@ -147,7 +147,7 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 `refs` はCrewの記録のキー（`session`）と対象版、PRのURLと対象版または指摘ID、送達履歴の記録を指す。
 内訳の状況が複数あれば行の `status` は `mixed` になる。
 `count` が `null` の行や内訳は件数を取得できていないことを示し、0件ではない。
-`carried: true` の内訳は今回取得できず、通知済みの前回までの検知を引き継いだものである。
+`carried: true` の内訳は、今回その対象を取得できず、通知済みの前回までの検知を引き継いだもので、現在の件数や現行版の結果ではない。
 `run` の出力の `rows` も同じ行を示す。
 
 | `gaps` の `scope` と `reason`            | 取得・判定できない範囲                                                         |

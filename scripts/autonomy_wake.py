@@ -42,9 +42,7 @@ def cycle(manifest, state, run, save, now, clock=None):
         findings.append(("history", "unavailable"))
         uncertain_targets.update({item[0]: None for item in known
                                   if item[0].startswith("receipt:") or item[0] == "history"})
-    uncertain = [item for item in known
-                 if item[0] in uncertain_targets and (uncertain_targets[item[0]] is None or
-                    item[1].partition(":")[0] in uncertain_targets[item[0]])]
+    uncertain = unconfirmed(known, uncertain_targets)
     delivery, event = prepare(state.get("delivery"), parent=parent, generation=generation,
                               findings=findings, uncertain_findings=uncertain)
     state.update({"decision": decision, "history": history, "delivery": delivery})
@@ -68,7 +66,7 @@ def cycle(manifest, state, run, save, now, clock=None):
         reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"} or reason.startswith("ci_unknown:") for _, reason in findings
     ))
     return {"findings": findings, "delivery": [item["outcome"] for item in pending], "reviews": reviews,
-            "rows": visible(board(manifest["tasks"], targets, findings)["rows"]),
+            "rows": visible(board(manifest["tasks"], targets, findings, carried(uncertain, findings))["rows"]),
             "coverage": "incomplete" if incomplete else "observed"}
 
 
@@ -103,6 +101,16 @@ def survey(manifest, state, run, now, clock, known):
     return targets, decision, findings, uncertain_targets
 
 
+def unconfirmed(known, uncertain_targets):
+    return [item for item in known
+            if item[0] in uncertain_targets and (uncertain_targets[item[0]] is None or
+               item[1].partition(":")[0] in uncertain_targets[item[0]])]
+
+
+def carried(uncertain, findings):
+    return [tuple(item) for item in uncertain if tuple(item) not in set(findings)]
+
+
 def overview(manifest, state, run, now, clock=None, *, actor=None, everything=False):
     parent = manifest["parent"]
     generation = manifest["generation"]
@@ -113,18 +121,18 @@ def overview(manifest, state, run, now, clock=None, *, actor=None, everything=Fa
     known = [tuple(item) for item in delivery.get("reported", [])]
     known.extend(tuple(item) for pending in delivery.get("pending", []) for item in pending["findings"])
     gaps = []
-    carried = []
     try:
         if not isinstance(manifest.get("observer"), str):
             raise ObservationError("observer is not configured")
         require_parent(run, manifest["observer"], parent, generation)
-        targets, _, findings, _ = survey(manifest, state, run, now, clock, known)
+        targets, _, findings, uncertain_targets = survey(manifest, state, run, now, clock, known)
     except ObservationError:
         targets = None
         findings = [("observer", "collection_unavailable")]
+        uncertain_targets = {item[0]: None for item in known
+                             if not item[0].startswith("receipt:") and item[0] != "history"}
     if targets is None:
         gaps.append({"scope": "targets", "reason": "collection_unavailable"})
-        carried.extend(item for item in known if not item[0].startswith("receipt:") and item[0] != "history")
     elif state.get("decision") is None:
         gaps.append({"scope": "stall", "reason": "first_observation"})
     try:
@@ -138,8 +146,9 @@ def overview(manifest, state, run, now, clock=None, *, actor=None, everything=Fa
     except (ObservationError, ValueError):
         findings.append(("history", "unavailable"))
         gaps.append({"scope": "history", "reason": "unavailable"})
-        carried.extend(item for item in known if item[0].startswith("receipt:"))
-    result = board(tasks, targets, findings, carried)
+        uncertain_targets.update({item[0]: None for item in known
+                                  if item[0].startswith("receipt:") or item[0] == "history"})
+    result = board(tasks, targets, findings, carried(unconfirmed(known, uncertain_targets), findings))
     gaps.extend(result["gaps"])
     rows = result["rows"] if everything else visible(result["rows"])
     unobserved = any(part["status"] == "unobservable" for row in result["rows"] for part in row["breakdown"])

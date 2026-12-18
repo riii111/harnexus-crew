@@ -138,9 +138,26 @@ class TurnOverviewTest(unittest.TestCase):
         rig.fixture.failed_checks = 1
         rig.run(1)
         rig.fixture.tasks["task"]["prsKnown"] = False
-        part = steps(rig.list(2))["ci"]["breakdown"][0]
 
-        self.assertEqual((part["status"], part["carried"], part["count"]), ("failed", True, None))
+        for listed in (rig.list(2), rig.run(2)):
+            with self.subTest(listed=listed):
+                part = steps(listed)["ci"]["breakdown"][0]
+
+                self.assertEqual((part["status"], part["carried"], part["count"]), ("failed", True, None))
+
+    def test_failure_reported_before_is_carried_by_both_when_only_its_pr_cannot_be_read(self):
+        rig = Rig()
+        rig.fixture.watches = [WATCH]
+        rig.fixture.failed_checks = 1
+        rig.run(1)
+        rig.fixture.pr_fails = True
+
+        for rows in (rig.list(2)["rows"], rig.run(2)["rows"]):
+            with self.subTest(rows=rows):
+                part = next(row for row in rows if row["step"] == "ci")["breakdown"][0]
+
+                self.assertEqual((part["status"], part["carried"], part["count"]), ("failed", True, None))
+                self.assertIn(("pr", "unobservable"), [(row["step"], row["status"]) for row in rows])
 
     def test_listing_neither_sends_nor_saves(self):
         rig = Rig()
