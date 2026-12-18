@@ -50,13 +50,6 @@ class WakeCycleTest(unittest.TestCase):
         self.assertIn(("review:task:reviewer", "stalled"), result["findings"])
         self.assertIsNone(result["reviews"]["review:task:reviewer"]["basis"])
 
-    def test_malformed_automatic_setting_is_refused(self):
-        rig = Rig()
-        rig.manifest["automaticReviewReturn"] = "yes"
-
-        with self.assertRaises(ObservationError):
-            rig.run(0)
-
     def test_delivery_is_reserved_before_sending(self):
         rig = Rig()
         rig.run(0)

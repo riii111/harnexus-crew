@@ -33,7 +33,7 @@ def review_judgement(session, turn, accepted, automatic):
     def same_version(item):
         return item["base"] == session.get("base") and item["head"] == session.get("head")
 
-    # A missing receipt is proven only for this request's own ID, so a confirmation of another request or reviewer is not used.
+    # The same base and head can be requested again, so a manual record counts only with this request's return ID and reviewer.
     event = delivery.get("eventId")
     confirmed = isinstance(event, str) and any(
         same_version(item) and item.get("reviewer") == session.get("threadId") and item.get("returnEventId") == event
