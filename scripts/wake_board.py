@@ -1,0 +1,169 @@
+"""Group one observation into rows of task, step and the single party that moves next."""
+
+STEPS = ["handoff", "implementation", "independent_review", "review_return", "review_threads",
+         "conflict", "ci", "completion", "pr", "all"]
+SESSION_STEP = {"launch": "implementation", "review": "independent_review"}
+SESSION_WORK = {"launch": ("working", "worker"), "review": ("requested", "reviewer")}
+SESSION_REASONS = {
+    "crew_pending": ("handoff", "pending"),
+    "binding_unconfirmed": ("handoff", "unconfirmed"),
+}
+PR_REASONS = {
+    "ci_failed": ("ci", "failed", "worker"),
+    "ci_unknown": ("ci", "required_unknown", "orchestrator"),
+    "pr_conflict": ("conflict", "conflicting", "worker"),
+    "review_unresolved": ("review_threads", "unresolved", "unknown"),
+    "pr_merged": ("completion", "report_unconfirmed", "orchestrator"),
+    "pr_closed": ("completion", "report_unconfirmed", "orchestrator"),
+}
+
+
+def board(tasks, targets, findings, carried=()):
+    items = []
+    for task, specification in tasks.items():
+        if isinstance(specification, dict) and specification.get("acknowledged") is True:
+            items.append(item(task, "completion", "accepted", "none", ref={"task": task}))
+    for key, target in (targets or {}).items():
+        kind, task, subject = owner(key, tasks)
+        if kind == "pr":
+            items.extend(pr_items(task, subject, target))
+        else:
+            items.extend(session_items(kind, task, key, target))
+    for carry, source in ((False, findings), (True, carried)):
+        for key, reason in source:
+            items.append(dict(finding_item(key, reason, tasks, targets or {}), carried=carry))
+
+    overall = {task: overall_status(task, tasks, targets) for task in tasks}
+    groups = {}
+    for entry in items:
+        groups.setdefault((entry["task"], entry["step"], entry["actor"]), []).append(entry)
+    rows = []
+    for (task, step, actor), entries in groups.items():
+        breakdown = {}
+        for entry in entries:
+            part = breakdown.setdefault((entry["status"], entry["reason"], entry["carried"]), {})
+            part[repr(entry["ref"])] = entry
+        parts = [{"status": status, "reason": reason, "carried": carry,
+                  "count": total(part.values()), "refs": [entry["ref"] for entry in part.values()]}
+                 for (status, reason, carry), part in breakdown.items()]
+        statuses = sorted({part["status"] for part in parts})
+        rows.append({"task": task, "overall": overall.get(task, "unknown"), "step": step,
+                     "status": statuses[0] if len(statuses) == 1 else "mixed",
+                     "count": total(parts), "actor": actor, "breakdown": parts})
+    rows.sort(key=lambda row: (row["task"] is None, row["task"] or "", STEPS.index(row["step"]), row["actor"]))
+    return {"tasks": overall, "rows": rows, "gaps": version_gaps(tasks, targets or {})}
+
+
+def item(task, step, status, actor, *, reason=None, count=1, ref=None):
+    return {"task": task, "step": step, "status": status, "actor": actor, "reason": reason,
+            "count": count, "ref": ref, "carried": False}
+
+
+def total(parts):
+    counts = [part["count"] for part in parts]
+    # An unread count is not zero, so one unknown part makes the sum unknown.
+    return None if any(count is None for count in counts) else sum(counts)
+
+
+def owner(key, tasks):
+    kind, _, rest = key.partition(":")
+    if kind not in {"launch", "review", "pr"}:
+        return None, None, key
+    # A task ID may contain a colon, so the longest task ID that prefixes the key is taken.
+    for task in sorted(tasks, key=len, reverse=True):
+        if rest.startswith(task + ":"):
+            return kind, task, rest[len(task) + 1:]
+    return kind, None, rest
+
+
+def session_items(kind, task, key, target):
+    ref = {"session": key}
+    if "version" in target:
+        ref.update(target["version"])
+    turn = target.get("turn")
+    handed_over = not any(issue in SESSION_REASONS for issue in target["issues"])
+    # The orchestrator moves next until the handoff is confirmed, so a running turn is not listed as the child's.
+    if turn == "inProgress" and handed_over:
+        status, actor = SESSION_WORK[kind]
+        yield item(task, SESSION_STEP[kind], status, actor, ref=ref)
+    review = target.get("review")
+    if review is not None and turn == "completed":
+        if review["basis"] is not None:
+            yield item(task, "review_return", "processed", "none", reason=review["basis"], ref=ref)
+        else:
+            reason = ":".join(filter(None, [review["return"], review.get("reason")]))
+            yield item(task, "review_return", "unconfirmed", "orchestrator", reason=reason, ref=ref)
+
+
+def pr_items(task, url, target):
+    facts = target.get("pr")
+    if facts is None:
+        return
+    checks = facts["checks"]
+    ref = {"pr": url, "head": facts["head"]}
+    if checks["required"] and checks["pending"]:
+        yield item(task, "ci", "pending", "ci", count=checks["pending"], ref=ref)
+    elif checks["required"] and not checks["failed"]:
+        yield item(task, "ci", "passed", "none", count=checks["passed"], ref=ref)
+
+
+def finding_item(key, reason, tasks, targets):
+    kind, task, subject = owner(key, tasks)
+    name, _, detail = reason.partition(":")
+    if kind == "pr":
+        value = detail[len(subject) + 1:] if detail.startswith(subject + ":") else None
+        if name == "review_unresolved":
+            return item(task, "review_threads", "unresolved", "unknown", ref={"pr": subject, "thread": value})
+        ref = {"pr": subject} if value is None else {"pr": subject, "head": value}
+        if name in PR_REASONS:
+            step, status, actor = PR_REASONS[name]
+            facts = targets.get(key, {}).get("pr")
+            if name == "ci_failed":
+                # Failed checks are counted only in the observation that read this head, so a carried failure has no count.
+                count = facts["checks"]["failed"] if facts and facts["head"] == value else None
+            else:
+                count = None if name == "ci_unknown" else 1
+            return item(task, step, status, actor, reason=name, count=count, ref=ref)
+        return item(task, "pr", "unobservable", "orchestrator", reason=name, ref=ref)
+    if kind in SESSION_STEP:
+        ref = {"session": key}
+        if name in SESSION_REASONS:
+            step, status = SESSION_REASONS[name]
+            return item(task, step, status, "orchestrator", reason=name, ref=ref)
+        status = name if name in {"stalled", "failed", "interrupted"} else "unobservable"
+        return item(task, SESSION_STEP[kind], status, "orchestrator", reason=name, ref=ref)
+    return item(None, "all", "unobservable", "orchestrator", reason=reason, ref={"record": key})
+
+
+def overall_status(task, tasks, targets):
+    specification = tasks[task]
+    if isinstance(specification, dict) and specification.get("acknowledged") is True:
+        return "finished"
+    if targets is None:
+        return "unknown"
+    turns = [target.get("turn") for key, target in targets.items()
+             if owner(key, tasks)[:2] in {("launch", task), ("review", task)}]
+    if "inProgress" in turns:
+        return "working"
+    if turns and None not in turns:
+        return "waiting"
+    return "unknown"
+
+
+def version_gaps(tasks, targets):
+    heads = {}
+    for key, target in targets.items():
+        kind, task, _ = owner(key, tasks)
+        if kind == "pr":
+            heads.setdefault(task, []).append((target.get("pr") or {}).get("head"))
+    gaps = []
+    for key, target in sorted(targets.items()):
+        kind, task, _ = owner(key, tasks)
+        current = heads.get(task)
+        if kind != "review" or "version" not in target or not current or None in current:
+            continue
+        reviewed = target["version"]["head"]
+        if reviewed not in current:
+            gaps.append({"scope": "independent_review", "reason": "version_changed", "task": task,
+                         "reviewed": reviewed, "current": sorted(current)})
+    return gaps

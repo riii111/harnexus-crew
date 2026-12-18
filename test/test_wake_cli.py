@@ -1,3 +1,4 @@
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -38,6 +39,35 @@ class WakeCliTest(unittest.TestCase):
 
             self.assertEqual(len(events), 1)
             self.assertIn("進捗が60分以上確認できません", json.loads(events[0])["prompt"])
+
+    def test_list_reads_while_a_scheduled_run_holds_the_lock_and_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "harnexus").write_text(SHIM)
+            (root / "harnexus").chmod(0o755)
+            (root / "harnexus-crew").symlink_to(root / "harnexus")
+            state = root / "state.json"
+            (root / "manifest.json").write_text(json.dumps({"parent": "parent", "generation": "g", "observer": "watcher",
+                                                            "historyReconciled": "reviewed", "resolvedEvents": [],
+                                                            "tasks": {"task": {"worker": "worker", "prsKnown": True,
+                                                                               "prs": [], "acknowledged": False}}}))
+            state.write_text(json.dumps({"parent": "parent", "generation": "g", "decision": {
+                "parent": "parent", "generation": "g", "observed_at": 0,
+                "targets": {"launch:task:worker": {"progress": '["turn","inProgress","same"]', "since": 0}}}}))
+            before = state.read_bytes()
+            environment = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", WAKE_TEST_EVENTS=str(root / "events"))
+            command = [sys.executable, "-m", "scripts.autonomy_wake", "list", "--actor", "orchestrator",
+                       "--manifest", str(root / "manifest.json"), "--state", str(state)]
+
+            with Path(str(state) + ".lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                listed = subprocess.run(command, env=environment, cwd=Path(__file__).resolve().parent.parent, check=True, capture_output=True, text=True)
+
+            rows = json.loads(listed.stdout)["rows"]
+
+            self.assertEqual([(row["task"], row["step"], row["status"]) for row in rows], [("task", "implementation", "stalled")])
+            self.assertFalse((root / "events").exists())
+            self.assertEqual(state.read_bytes(), before)
 
 
 SHIM = '''#!/usr/bin/env python3

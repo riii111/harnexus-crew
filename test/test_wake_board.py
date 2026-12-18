@@ -1,0 +1,184 @@
+import copy
+import unittest
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.autonomy_wake import cycle, overview
+from harness.wake import Fixture
+
+PR = "https://github.com/a/b/pull/1"
+WATCH = {"worker": "worker", "pr": PR, "status": "watching", "reason": None, "pending": 0, "followUp": 0, "handingOver": False, "checkedAt": "1970-01-01T00:00:01Z"}
+REVIEW = {"kind": "review", "taskId": "task", "threadId": "reviewer", "workerThreadId": "worker", "base": "base", "head": "head", "pending": None, "autonomyBound": True}
+
+
+class TurnOverviewTest(unittest.TestCase):
+    def test_three_steps_of_one_task_are_three_rows_counted_by_what_is_still_open(self):
+        rig = Rig()
+        rig.fixture.sessions[0]["autonomyBound"] = None
+        rig.fixture.watches = [WATCH]
+        rig.fixture.required = 2
+        rig.fixture.threads = [f"thread-{number}" for number in range(20)]
+        listed = rig.list()
+
+        self.assertEqual(summary(listed), [
+            ("handoff", "unconfirmed", 1, "orchestrator"),
+            ("review_threads", "unresolved", 20, "unknown"),
+            ("ci", "pending", 2, "ci"),
+        ])
+        self.assertEqual(listed["tasks"], {"task": "working"})
+        self.assertEqual(summary(rig.list(actor="orchestrator")), [("handoff", "unconfirmed", 1, "orchestrator")])
+        self.assertEqual(rig.run(1)["rows"], listed["rows"])
+        self.assertEqual(summary(rig.list()), summary(listed))
+        rig.fixture.threads.pop()
+
+        self.assertEqual(summary(rig.list()), [
+            ("handoff", "unconfirmed", 1, "orchestrator"),
+            ("review_threads", "unresolved", 19, "unknown"),
+            ("ci", "pending", 2, "ci"),
+        ])
+
+    def test_one_row_keeps_each_reason_apart(self):
+        rig = Rig()
+        rig.fixture.sessions[0].update(pending="unknown", autonomyBound=None)
+        row = rig.list()["rows"][0]
+
+        self.assertEqual((row["step"], row["status"], row["count"]), ("handoff", "mixed", 2))
+        self.assertEqual(sorted((part["status"], part["reason"], part["count"]) for part in row["breakdown"]),
+                         [("pending", "crew_pending", 1), ("unconfirmed", "binding_unconfirmed", 1)])
+
+    def test_ci_rows_tell_waiting_on_ci_from_the_workers_and_the_orchestrators_turn(self):
+        cases = [
+            (3, 1, [("ci", "failed", 1, "worker"), ("ci", "pending", 2, "ci")]),
+            (0, 0, [("ci", "required_unknown", None, "orchestrator")]),
+        ]
+
+        for required, failed, rows in cases:
+            with self.subTest(required=required):
+                rig = Rig()
+                rig.fixture.watches = [WATCH]
+                rig.fixture.required = required
+                rig.fixture.failed_checks = failed
+
+                self.assertEqual(sorted(summary(rig.list())[1:], key=str), sorted(rows, key=str))
+
+    def test_review_of_another_head_is_not_taken_as_a_review_of_the_present_head(self):
+        rig = Rig()
+        rig.fixture.watches = [WATCH]
+        rig.fixture.sessions.append(dict(REVIEW, head="old-head", returnDelivery={"status": "processed", "eventId": "crew-return-1"}))
+        rig.fixture.progress_status["reviewer"] = "completed"
+        rig.manifest["automaticReviewReturn"] = True
+        listed = rig.list()
+
+        self.assertIn({"scope": "independent_review", "reason": "version_changed", "task": "task", "reviewed": "old-head", "current": ["head"]}, listed["gaps"])
+        self.assertEqual(listed["coverage"], "incomplete")
+
+    def test_merged_pr_waits_for_the_orchestrator_until_the_report_is_accepted(self):
+        rig = Rig()
+        rig.fixture.watches = [dict(WATCH, status="ended")]
+        rig.fixture.pr_state = "MERGED"
+        rig.fixture.required_passed = 1
+        rig.fixture.progress_status["worker"] = "completed"
+        listed = rig.list()
+
+        self.assertEqual(summary(listed), [("completion", "report_unconfirmed", 1, "orchestrator")])
+        self.assertEqual(listed["tasks"], {"task": "waiting"})
+        rig.fixture.tasks["task"]["acknowledged"] = True
+
+        self.assertEqual(rig.list()["rows"], [])
+        self.assertEqual(summary(rig.list(everything=True)), [("completion", "accepted", 1, "none")])
+
+    def test_unreadable_sources_are_named_as_unread_ranges(self):
+        rig = Rig()
+        rig.receipts = "unreadable"
+        del rig.manifest["observer"]
+        listed = rig.list()
+
+        self.assertEqual(listed["gaps"], [{"scope": "targets", "reason": "collection_unavailable"}, {"scope": "history", "reason": "unavailable"}])
+        self.assertEqual({(row["task"], row["status"], row["actor"]) for row in listed["rows"]}, {(None, "unobservable", "orchestrator")})
+        self.assertEqual(listed["tasks"], {"task": "unknown"})
+
+    def test_stall_is_told_only_from_an_earlier_scheduled_run(self):
+        rig = Rig()
+
+        self.assertEqual(rig.list()["gaps"], [{"scope": "stall", "reason": "first_observation"}])
+        rig.run(0)
+        listed = rig.list(3600)
+
+        self.assertEqual(listed["gaps"], [])
+        self.assertEqual(summary(listed), [("implementation", "stalled", 1, "orchestrator"), ("implementation", "working", 1, "worker")])
+
+    def test_failure_reported_before_stays_without_a_count_while_it_cannot_be_read(self):
+        def lose_the_pr(rig):
+            rig.fixture.pr_fails = True
+
+        def lose_every_target(rig):
+            rig.fixture.tasks["task"]["prsKnown"] = False
+
+        for lose in (lose_the_pr, lose_every_target):
+            rig = Rig()
+            rig.fixture.watches = [WATCH]
+            rig.fixture.failed_checks = 1
+            rig.run(1)
+            lose(rig)
+
+            for rows in (rig.list(2)["rows"], rig.run(2)["rows"]):
+                with self.subTest(lose=lose.__name__, rows=rows):
+                    part = next(row for row in rows if row["step"] == "ci")["breakdown"][0]
+
+                    self.assertEqual((part["status"], part["carried"], part["count"]), ("failed", True, None))
+
+    def test_review_moves_from_the_reviewer_to_the_orchestrator_until_its_return_is_confirmed(self):
+        rig = Rig()
+        rig.manifest["automaticReviewReturn"] = True
+        rig.fixture.sessions[0]["autonomyBound"] = None
+        rig.fixture.sessions.append(dict(REVIEW, returnDelivery={"status": "no_record", "eventId": "crew-return-1"}))
+        handoff = ("handoff", "unconfirmed", 1, "orchestrator")
+
+        self.assertEqual(summary(rig.list()), [handoff, ("independent_review", "requested", 1, "reviewer")])
+        rig.fixture.progress_status["reviewer"] = "completed"
+
+        self.assertEqual(summary(rig.list()), [handoff, ("review_return", "unconfirmed", 1, "orchestrator")])
+        rig.fixture.sessions[1]["returnDelivery"] = {"status": "processed", "eventId": "crew-return-1"}
+
+        self.assertEqual(summary(rig.list()), [handoff])
+        self.assertEqual(summary(rig.list(everything=True)), [handoff, ("review_return", "processed", 1, "none")])
+
+
+def summary(listed):
+    return [(row["step"], row["status"], row["count"], row["actor"]) for row in listed["rows"]]
+
+
+class Rig:
+    def __init__(self):
+        self.fixture = Fixture()
+        self.receipts = []
+        self.state = {"parent": "parent", "generation": "g1"}
+        self.manifest = {"parent": "parent", "generation": "g1", "observer": "watcher",
+                         "tasks": self.fixture.tasks, "historyReconciled": "initial", "resolvedEvents": []}
+
+    def call(self, argv, payload):
+        if argv[:3] == ["harnexus", "autonomy", "history"]:
+            return self.receipts
+
+        if argv[:3] == ["harnexus", "observer", "event"]:
+            return {"outcome": "done"}
+
+        return self.fixture(argv, payload)
+
+    def save(self, state):
+        self.state = copy.deepcopy(state)
+
+    def run(self, now):
+        self.fixture.now = now
+        return cycle(self.manifest, copy.deepcopy(self.state), self.call, self.save, now)
+
+    def list(self, now=1, **options):
+        self.fixture.now = now
+        return overview(self.manifest, self.state, self.call, now, **options)
+
+
+if __name__ == "__main__":
+    unittest.main()

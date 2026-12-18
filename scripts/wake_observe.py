@@ -72,9 +72,10 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
         if session.get("autonomyBound") is not True:
             issues.append("binding_unconfirmed")
         if not isinstance(child, str) or not child:
-            targets[key] = {"progress": None, "complete": False, "issues": issues}
+            targets[key] = {"progress": None, "complete": False, "issues": issues, "turn": None}
             if kind == "review":
                 targets[key]["review"] = review_judgement(session, None, accepted, automatic)
+                targets[key]["version"] = {"base": session.get("base"), "head": session.get("head")}
             continue
 
         payload = {"threadId": parent, "generation": generation, "childThreadId": child}
@@ -87,8 +88,10 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             turn = None
         if target is None:
             target = {"progress": None, "complete": False, "issues": []}
+        target["turn"] = turn
         if kind == "review":
             target["review"] = review_judgement(session, turn, accepted, automatic)
+            target["version"] = {"base": session.get("base"), "head": session.get("head")}
             target["complete"] = target["review"]["basis"] is not None
         if kind == "review" and target["progress"] is not None:
             target["progress"] = json.dumps([session.get("base"), session.get("head"), target["progress"]])
@@ -198,10 +201,13 @@ def pr_observation(run, watch, now):
             raise ObservationError("PR changed during observation")
         progress = json.dumps([pr["headRefOid"], pr["state"], pr["mergeStateStatus"], checks, threads], sort_keys=True)
         issues.extend(observed_issues)
+        facts = {"head": pr["headRefOid"], "state": pr["state"],
+                 "checks": {key: checks[key] for key in ("required", "passed", "pending", "failed")}}
     except (KeyError, TypeError, AttributeError, ObservationError):
         issues.append(f"pr_unavailable:{url}")
         progress = None
-    return {"progress": progress, "complete": True, "issues": issues}
+        facts = None
+    return {"progress": progress, "complete": True, "issues": issues, "pr": facts}
 
 
 def run_command(argv, payload):
