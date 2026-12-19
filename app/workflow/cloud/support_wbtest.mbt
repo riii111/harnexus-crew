@@ -170,7 +170,7 @@ fn Rig::env(self : Rig, extra : Array[(String, String)]) -> @environment.Env {
   let vars = Map([])
   vars["HOME"] = self.root
   vars["XDG_STATE_HOME"] = "\{self.root}/state"
-  vars["PATH"] = @env.get_env_var("PATH").unwrap_or("/usr/bin:/bin")
+  vars["PATH"] = "/usr/bin:/bin"
   vars["CLAUDE_CODE_REMOTE"] = "true"
   vars["CLAUDE_CODE_SESSION_ID"] = "worker-session"
   vars["HARNEXUS_CODEX_BIN"] = "\{@env.current_dir().unwrap()}/test/native/mocks/fake-cli.sh"

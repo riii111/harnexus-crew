@@ -12,7 +12,7 @@
  "requests": [],
  "commands": [
   {
-   "name": "codex",
+   "name": "custom-codex",
    "argv": [
     "exec",
     "--json",
