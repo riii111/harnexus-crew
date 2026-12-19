@@ -189,6 +189,39 @@ fn ReviewStore::mark_sent(
 }
 
 ///|
+fn ReviewStore::bind_review(
+  self : ReviewStore,
+  opening : Opening,
+  reviewer : String,
+  thread_id : String,
+) -> Unit raise @failure.TaskFailed {
+  let key = opening.key
+  guard key.length() == 32 &&
+    key
+    .code_units()
+    .iter()
+    .all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) else {
+    return
+  }
+
+  let path = self.review_path(key)
+  guard read_object(path) is Found(kept) &&
+    kept.get("key") == Some(Json::string(key)) &&
+    kept.get("sent") is Some(True) &&
+    kept.get("shownAt") is Some(String(at)) &&
+    at != "" &&
+    kept.get("threadId") is Some(Null) &&
+    review_in(key, Some(kept)) is Some(review) &&
+    review.reviewer == reviewer &&
+    @host.review_text(review) == opening.text else {
+    return
+  }
+
+  kept["threadId"] = Json::string(thread_id)
+  self.write(path, Json::object(kept))
+}
+
+///|
 fn ReviewStore::note_ask(
   self : ReviewStore,
   thread_id : String,

@@ -1,5 +1,6 @@
 """The adapter runs as a process, because what a bridge relies on is its standard streams and its exit."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -95,6 +96,78 @@ class NativeAdapterProcess(unittest.TestCase):
 
         self.assertEqual(160, len([line for line in adapter.snapshot() if line.get("op") == "post"]))
         self.assertEqual(before, after)
+
+    def test_late_binding_keeps_both_reviews_in_order_after_restart(self):
+        adapter = self.spawn()
+        first = review_records("aaa1111")
+        adapter.send(HELLO + READY + records_frame("e1", "linked", []) + records_frame("e2", "continued", first))
+        adapter.wait_for(4)
+        projects = {"projects": [{"projectId": "review", "path": str(Path(self.root) / "home" / "review-home")}]}
+        result = {"content": [{"type": "text", "text": jsonvalue.dumps(projects)}]}
+        adapter.send(frame({"type": "response", "id": adapter.snapshot()[-1]["id"], "outcome": "done", "result": result}))
+        adapter.wait_for(5)
+        adapter.send(frame({"type": "response", "id": adapter.snapshot()[-1]["id"], "outcome": "unknown"}))
+        binding = {"conversationId": "R1", "threadId": "chat-r1"}
+        adapter.send(frame({**binding, "type": "event", "event": "conversation_bound"}))
+        adapter.send(frame({**binding, "type": "event", "event": "turn", "turnId": "t1", "kind": "opened"}))
+        adapter.wait_for(7)
+        adapter.send(records_frame("e3", "continued", [first[-1], *review_records("bbb2222")]))
+        adapter.wait_for(9)
+        post = adapter.snapshot()[-1]
+
+        self.assertEqual("post", post["op"])
+        adapter.send(frame({"type": "response", "id": post["id"], "outcome": "done"}))
+        adapter.close_input()
+
+        self.assertEqual(0, adapter.finish()[0])
+
+        restarted = self.spawn()
+        restarted.send(HELLO + frame({"type": "ready", "bindings": [binding]}))
+        restarted.send(frame({"type": "request", "op": "history", "id": "history", "threadId": "chat-r1"}))
+        restarted.wait_for(2)
+        restarted.close_input()
+
+        self.assertEqual(0, restarted.finish()[0])
+        _, history = restarted.snapshot()
+
+        self.assertEqual([adapter.snapshot()[5]["text"], post["text"]], [e["text"] for e in history["entries"]])
+
+    def test_reconnect_only_fills_a_matching_sent_opening_without_a_thread(self):
+        reviews = Path(self.root) / "home" / ".local" / "state" / "harnexus" / "cloud-reviews"
+        reviews.mkdir(parents=True)
+        openings = self.observe_directory() / "opening"
+        openings.mkdir(parents=True)
+        key = "a" * 32
+        opening_path = openings / (hashlib.sha256(b"R1").hexdigest()[:16] + ".json")
+        opening = {
+            "key": key,
+            "text": "ok\n\n_Codex reviewer `R1`, run in a Cloud session. Ask for changes in the worker's chat._",
+            "showing": True,
+        }
+        saved = {"key": key, "answer": "ok", "reviewer": "R1", "sent": True, "shownAt": "2026-01-01T00:00:00.000Z", "threadId": None}
+        path = reviews / f"{key}.json"
+        binding = {"conversationId": "R1", "threadId": "chat-r1"}
+
+        for changes, extra in [
+            ({"sent": False}, []),
+            ({"threadId": "other"}, []),
+            ({"reviewer": "R2"}, []),
+            ({"shownAt": None}, []),
+            ({}, [{**binding, "threadId": "other"}]),
+            ({}, []),
+        ]:
+            with self.subTest(changes=changes, extra=extra):
+                (reviews / "chats.json").write_text('{"R1":"chat-r1"}')
+                opening_path.write_text(jsonvalue.dumps(opening))
+                original = {**saved, **changes}
+                path.write_text(jsonvalue.dumps(original))
+                adapter = self.spawn()
+                adapter.send(HELLO + frame({"type": "ready", "bindings": [binding, *extra]}))
+                adapter.close_input()
+                self.assertEqual(0, adapter.finish()[0])
+                self.assertEqual(1, adapter.count())
+                expected = original if changes or extra else {**saved, "threadId": "chat-r1"}
+                self.assertEqual(expected, jsonvalue.loads(path.read_text()))
 
     def close_after_many_requests(self):
         adapter = self.spawn()
