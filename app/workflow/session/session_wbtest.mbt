@@ -520,18 +520,26 @@ async test "resolve refuses a busy send and accepts a fresh decision after relea
       thread_id: None,
     }
     let pending = "\{rig.launch_dir()}/pending.json"
-    write_text(pending, "{\"status\":\"sending\",\"tool\":\"create_thread\"}")
     let lock = "\{rig.launch_dir()}/autonomy.lock"
-    let token = @store.acquire(lock, "test")
 
-    let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
+    for metadata in [[], autonomy_metadata("w1", "first", "event")] {
+      let record = Map::from_array(metadata)
+      record["status"] = Json::string("sending")
+      record["tool"] = Json::string("create_thread")
+      write_text(pending, Json::object(record).stringify())
+      let token = @store.acquire(lock, "test")
+      let start = @async.now()
+      let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
+      let elapsed = @async.now() - start
+      @store.release(lock, token)
 
-    assert_true(failure.contains("stayed locked"))
-    assert_true(exists(pending))
+      assert_true(failure.contains("stayed locked"))
+      assert_true(elapsed < 1000)
+      assert_eq(read_state(pending), Json::object(record))
 
-    @store.release(lock, token)
-    ignore(resolve_in(ctx, args))
+      ignore(resolve_in(ctx, args))
 
-    assert_false(exists(pending))
+      assert_false(exists(pending))
+    }
   })
 }
