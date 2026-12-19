@@ -622,6 +622,12 @@ async test "an autonomous review retries a refused first turn at the same head" 
 
 ///|
 async test "a waiting resolve cannot delete the next unknown attempt" {
+  check_waiting_resolve([])
+  check_waiting_resolve(autonomy_options)
+}
+
+///|
+async fn check_waiting_resolve(extra : Array[String]) -> Unit {
   with_rig(
     "resolve-changed-pending",
     [
@@ -636,7 +642,7 @@ async test "a waiting resolve cannot delete the next unknown attempt" {
       let path = rig.write_launch_file()
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+          ignore(launch_in(parent, launch_args(path, extra~)))
         }),
       )
       let lock_path = "\{rig.launch_dir()}/autonomy.lock"
@@ -664,9 +670,11 @@ async test "a waiting resolve cannot delete the next unknown attempt" {
         )
         guard current is Object(next) else { abort("missing pending") }
         next["status"] = Json::string("unknown")
-        next["autonomyEventId"] = Json::string(
-          launch_event_id("project\nTR1") + "-retry-1",
-        )
+        if !extra.is_empty() {
+          next["autonomyEventId"] = Json::string(
+            launch_event_id("project\nTR1") + "-retry-1",
+          )
+        }
         write_text("\{rig.launch_dir()}/pending.json", current.stringify())
         @store.release(lock_path, token)
       })

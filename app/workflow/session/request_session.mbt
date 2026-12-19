@@ -60,25 +60,26 @@ async fn resolve_in(
   }
 
   let session = open_requested_session(ctx, args.request)
-  if session.pending is Some(pending) &&
-    (
-      pending.contains("autonomyGeneration") ||
-      pending.contains("autonomyEventId")
-    ) {
-    return @store.with_lock(@path.dirname(session.pending_path), "autonomy", () => {
-      let locked = open_requested_session(ctx, args.request)
-      if locked.pending_path != session.pending_path ||
-        state_json(locked.pending) != Json::object(pending) {
-        @failure.fail(
-          "the pending autonomous operation changed; inspect state before resolving",
-        )
-      }
-
-      resolve_autonomous(ctx, locked, args.sent, thread)
-    })
+  guard session.pending is Some(pending) else {
+    @failure.fail("nothing is pending")
   }
 
-  session.resolve(args.sent, thread)
+  @store.with_lock(@path.dirname(session.pending_path), "autonomy", () => {
+    let locked = open_requested_session(ctx, args.request)
+    if locked.pending_path != session.pending_path ||
+      state_json(locked.pending) != Json::object(pending) {
+      @failure.fail(
+        "the pending operation changed; inspect state before resolving",
+      )
+    }
+
+    if pending.contains("autonomyGeneration") ||
+      pending.contains("autonomyEventId") {
+      return resolve_autonomous(ctx, locked, args.sent, thread)
+    }
+
+    locked.resolve(args.sent, thread)
+  })
 }
 
 ///|
