@@ -32,7 +32,7 @@ PR links, including an autonomous worker's, preserve an existing owner's registr
 
 | Command                                        | Purpose                                  |
 | ---------------------------------------------- | ---------------------------------------- |
-| `harnexus-crew launch --request task.json`     | Start a worker in its own worktree.      |
+| `harnexus-crew launch --request launch.json`   | Start a worker in its own worktree.      |
 | `harnexus-crew review --request review.json`   | Request an independent review.           |
 | `harnexus-crew state`                          | Inspect tracked workers and reviews.     |
 | `harnexus-crew cloud --prompt-file request.md` | Start a Claude Cloud session in the app. |
