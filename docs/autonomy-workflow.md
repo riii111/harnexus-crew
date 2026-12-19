@@ -44,6 +44,7 @@ Worker 用 request の例を示す。
 
 `harnexus-crew state --parent <親ID> --generation <世代>` は、その親と世代の起動・レビューの記録と照合先を本文なしで表示する。
 `autonomyBound` は作成時の接続結果で、`false` は返却できない状態、`null` は未確認を示す。
+レビューの記録には、依頼回 `round`、依頼時のPR `prUrl`、資料の参照 `documentRefs` も表示する。
 現在の世代とスレッドの動作は別に確かめる。
 
 `first_turn_refused` は `resolve --not-sent` で拒否履歴に移せる。

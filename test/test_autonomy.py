@@ -216,6 +216,10 @@ class AutonomyReview(unittest.TestCase):
         self.assertEqual({"status": "pending", "eventId": returned["eventId"]}, pending["returnDelivery"])
         self.assertEqual({"status": "processed", "eventId": returned["eventId"]}, done["returnDelivery"])
         self.assertEqual(done["returnDelivery"], review["returnDelivery"])
+        requested = json.loads(launch["files"]["work/review.json"])
+
+        self.assertEqual((2, requested.get("prUrl"), requested["documentRefs"]),
+                         (review["round"], review["prUrl"], review["documentRefs"]))
 
 
 class AutonomySkillInstall(unittest.TestCase):

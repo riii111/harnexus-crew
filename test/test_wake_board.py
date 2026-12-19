@@ -75,6 +75,54 @@ class TurnOverviewTest(unittest.TestCase):
         self.assertIn({"scope": "independent_review", "reason": "version_changed", "task": "task", "reviewed": "old-head", "current": ["head"]}, listed["gaps"])
         self.assertEqual(listed["coverage"], "incomplete")
 
+    def test_approval_is_evidence_for_the_present_head_only(self):
+        def review(author, state, commit="head"):
+            return {"author": author, "state": state, "commitOid": commit, "submittedAt": "2026-01-01T00:00:00Z"}
+
+        rig = Rig()
+        rig.fixture.watches = [WATCH]
+        rig.fixture.required_passed = 1
+        rig.fixture.progress_status["worker"] = "completed"
+        rig.fixture.reviews = [review("early", "APPROVED", "old-head"), review("present", "APPROVED"),
+                               review("present", "COMMENTED"), review("withdrawn", "DISMISSED"),
+                               review("unplaced", "APPROVED", None)]
+        listed = rig.list(everything=True)
+        entry, = listed["evidence"]
+
+        self.assertEqual([(item["author"], item["status"], item["commit"]) for item in entry["reviews"]],
+                         [("early", "approved_outdated", "old-head"), ("present", "approved_current", "head"),
+                          ("withdrawn", "dismissed", "head"), ("unplaced", "approved_commit_unknown", None)])
+        self.assertEqual([(gap["reason"], gap["author"], gap["current"]) for gap in listed["gaps"] if gap["scope"] == "pr_review"],
+                         [("approved_outdated", "early", "head"), ("dismissed", "withdrawn", "head"),
+                          ("approved_commit_unknown", "unplaced", "head")])
+        self.assertEqual(listed["coverage"], "incomplete")
+        self.assertEqual(summary(listed), [("ci", "passed", 1, "none")])
+
+    def test_a_confirmed_return_is_shown_apart_from_the_verdict_and_from_what_could_not_be_read(self):
+        rig = Rig()
+        rig.fixture.watches = [WATCH]
+        rig.fixture.required_passed = 1
+        rig.fixture.reviews = None
+        rig.fixture.progress_status.update(worker="completed", reviewer="completed")
+        rig.manifest["automaticReviewReturn"] = True
+        rig.fixture.sessions.append(dict(REVIEW, round=2, prUrl=PR, documentRefs=["/missing/impact.md", "https://example.com/task"],
+                                         returnDelivery={"status": "processed", "eventId": "crew-return-1"}))
+        listed = rig.list(everything=True)
+        entry, = listed["evidence"]
+
+        self.assertEqual((entry["head"], entry["checks"]["passed"], entry["unavailable"]), ("head", 1, ["reviews"]))
+        self.assertEqual(entry["independentReviews"], [{
+            "session": "review:task:reviewer", "round": 2, "base": "base", "head": "head", "matchesHead": True,
+            "return": "processed", "returnConfirmed": True, "verdict": "not_recorded",
+            "documentRefs": ["/missing/impact.md", "https://example.com/task"], "unreadableDocuments": ["/missing/impact.md"]}])
+        self.assertEqual([(gap["scope"], gap["reason"]) for gap in listed["gaps"] if gap["scope"] != "stall"],
+                         [("pr_review", "unavailable"), ("review_material", "unreadable")])
+        self.assertIn(("ci", "passed", 1, "none"), summary(listed))
+        rig.fixture.pr_fails = True
+        entry, = rig.list()["evidence"]
+
+        self.assertEqual((entry["unavailable"], entry.get("head"), entry["independentReviews"][0]["matchesHead"]), (["pr"], None, None))
+
     def test_merged_pr_waits_for_the_orchestrator_until_the_report_is_accepted(self):
         rig = Rig()
         rig.fixture.watches = [dict(WATCH, status="ended")]

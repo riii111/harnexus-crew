@@ -156,7 +156,8 @@ def overview(manifest, state, run, now, clock=None, *, actor=None, everything=Fa
     return {"parent": parent, "generation": generation, "observedAt": now, "previousObservedAt": previous,
             "coverage": "incomplete" if gaps or unobserved else "observed", "gaps": gaps,
             "tasks": result["tasks"],
-            "rows": [row for row in rows if actor is None or row["actor"] == actor]}
+            "rows": [row for row in rows if actor is None or row["actor"] == actor],
+            "evidence": result["evidence"]}
 
 
 def visible(rows):
