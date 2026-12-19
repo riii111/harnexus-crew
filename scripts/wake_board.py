@@ -1,7 +1,10 @@
 """Group one observation into rows of task, step and the single party that moves next."""
 
+from scripts.wake_observe import TOPICS
+
 STEPS = ["handoff", "implementation", "independent_review", "review_return", "review_threads",
-         "conflict", "ci", "completion", "pr", "all"]
+         "conflict", "ci", "merge_condition", "completion", "follow_up", "pr", "all"]
+CONDITION_STEP = {"before_merge": "merge_condition", "after_merge": "follow_up"}
 SESSION_STEP = {"launch": "implementation", "review": "independent_review"}
 SESSION_WORK = {"launch": ("working", "worker"), "review": ("requested", "reviewer")}
 SESSION_REASONS = {
@@ -29,6 +32,7 @@ def board(tasks, targets, findings, carried=()):
             items.extend(pr_items(task, subject, target))
         else:
             items.extend(session_items(kind, task, key, target))
+            items.extend(condition_items(task, key, target, current_heads(task, tasks, targets)))
     for carry, source in ((False, findings), (True, carried)):
         for key, reason in source:
             items.append(dict(finding_item(key, reason, tasks, targets or {}), carried=carry))
@@ -95,6 +99,26 @@ def session_items(kind, task, key, target):
         else:
             reason = ":".join(filter(None, [review["return"], review.get("reason")]))
             yield item(task, "review_return", "unconfirmed", "orchestrator", reason=reason, ref=ref)
+
+
+def condition_items(task, key, target, heads):
+    request = target.get("request")
+    for condition in request["conditions"] if request else []:
+        reviewed = target["version"]["head"]
+        ref = {"session": key, "condition": condition["id"], "trigger": condition["trigger"], "done": condition["done"],
+               "refs": condition["refs"], "observed": condition["observed"], "recordedFor": reviewed,
+               "current": None if heads is None else reviewed in heads}
+        step = CONDITION_STEP.get(condition["when"], "follow_up")
+        if condition["accepted"]:
+            yield item(task, step, "accepted", "none", ref=ref)
+        else:
+            owner_name = condition["owner"] if condition["owner"] in {"worker", "orchestrator", "owner"} else "unknown"
+            yield item(task, step, "open", owner_name, ref=ref)
+
+
+def current_heads(task, tasks, targets):
+    heads = [(target.get("pr") or {}).get("head") for key, target in targets.items() if owner(key, tasks)[:2] == ("pr", task)]
+    return None if not heads or None in heads else heads
 
 
 def pr_items(task, url, target):
@@ -209,7 +233,8 @@ def independent_review(session, target, head):
             "return": target["review"]["return"], "returnConfirmed": target["review"]["basis"] is not None,
             # The reviewer's verdict stays in its thread, so a confirmed return never stands for a pass.
             "verdict": "not_recorded",
-            "documentRefs": request["documentRefs"], "unreadableDocuments": request["unreadableDocuments"]}
+            "documentRefs": request["documentRefs"], "unreadableDocuments": request["unreadableDocuments"],
+            "impact": {"topics": request["topics"], "conditions": request["conditions"]}}
 
 
 def evidence_gaps(entries):
@@ -222,6 +247,13 @@ def evidence_gaps(entries):
             if review["status"] in {"approved_outdated", "approved_commit_unknown", "dismissed"}:
                 gaps.append(dict(where, scope="pr_review", reason=review["status"], author=review["author"],
                                  reviewed=review["commit"], current=entry["head"]))
+        if "pr" not in entry["unavailable"]:
+            present = [review["impact"]["topics"] for review in entry["independentReviews"] if review["matchesHead"]]
+            missing = sorted(name for name in TOPICS
+                             if all(topics[name]["status"] == "not_recorded" for topics in present))
+            if missing:
+                # Findings written for another version say nothing of this head, so only a review of the present head fills a topic.
+                gaps.append(dict(where, scope="impact", reason="not_recorded_for_head", topics=missing, current=entry["head"]))
         for review in entry["independentReviews"]:
             if review["unreadableDocuments"]:
                 gaps.append(dict(where, scope="review_material", reason="unreadable", session=review["session"],

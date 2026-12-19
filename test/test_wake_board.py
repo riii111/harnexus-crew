@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.autonomy_wake import cycle, overview
+from scripts.wake_observe import TOPICS
 from harness.wake import Fixture
 
 PR = "https://github.com/a/b/pull/1"
@@ -114,14 +115,68 @@ class TurnOverviewTest(unittest.TestCase):
         self.assertEqual(entry["independentReviews"], [{
             "session": "review:task:reviewer", "round": 2, "base": "base", "head": "head", "matchesHead": True,
             "return": "processed", "returnConfirmed": True, "verdict": "not_recorded",
-            "documentRefs": ["/missing/impact.md", "https://example.com/task"], "unreadableDocuments": ["/missing/impact.md"]}])
+            "documentRefs": ["/missing/impact.md", "https://example.com/task"], "unreadableDocuments": ["/missing/impact.md"],
+            "impact": {"topics": {name: {"status": "not_recorded"} for name in TOPICS}, "conditions": []}}])
         self.assertEqual([(gap["scope"], gap["reason"]) for gap in listed["gaps"] if gap["scope"] != "stall"],
-                         [("pr_review", "unavailable"), ("review_material", "unreadable")])
+                         [("pr_review", "unavailable"), ("impact", "not_recorded_for_head"), ("review_material", "unreadable")])
         self.assertIn(("ci", "passed", 1, "none"), summary(listed))
         rig.fixture.pr_fails = True
         entry, = rig.list()["evidence"]
 
         self.assertEqual((entry["unavailable"], entry.get("head"), entry["independentReviews"][0]["matchesHead"]), (["pr"], None, None))
+
+    def test_findings_fill_a_topic_only_for_the_head_they_were_written_for(self):
+        rig = Rig()
+        rig.fixture.watches = [WATCH]
+        rig.fixture.sessions.append(dict(REVIEW, impact={"topics": {
+            "rollout": {"applies": False, "basis": "no deploy starts on merge"},
+            "spillover": {"applies": True, "basis": "the shared check runs on every PR", "refs": ["docs/ci.md"]}}}))
+        listed = rig.list()
+        topics = listed["evidence"][0]["independentReviews"][0]["impact"]["topics"]
+
+        self.assertEqual({name: topic["status"] for name, topic in topics.items()},
+                         {"protection": "not_recorded", "rollout": "not_applicable", "spillover": "applies", "prerequisite": "not_recorded"})
+        self.assertEqual(topics["rollout"]["basis"], "no deploy starts on merge")
+        self.assertEqual([gap["topics"] for gap in listed["gaps"] if gap["scope"] == "impact"], [["prerequisite", "protection"]])
+        rig.fixture.sessions[1]["head"] = "old-head"
+        listed = rig.list()
+
+        self.assertEqual(listed["evidence"][0]["independentReviews"][0]["matchesHead"], False)
+        self.assertEqual([gap["topics"] for gap in listed["gaps"] if gap["scope"] == "impact"], [sorted(TOPICS)])
+
+    def test_what_is_left_after_the_merge_stays_listed_until_it_is_accepted(self):
+        other = "https://github.com/a/b/pull/2"
+        rig = Rig()
+        rig.fixture.watches = [dict(WATCH, status="ended")]
+        rig.fixture.pr_state = "MERGED"
+        rig.fixture.required_passed = 1
+        rig.fixture.progress_status.update(worker="completed", reviewer="completed")
+        rig.fixture.sessions.append(dict(REVIEW, impact={"conditions": [
+            {"id": "data", "when": "before_merge", "owner": "owner", "trigger": "the data refresh is scheduled",
+             "done": "the owner accepts the gap until then", "refs": [other, "https://github.com/x/y/pull/3"]},
+            {"id": "screen", "when": "after_merge", "owner": "worker", "trigger": "next data refresh",
+             "done": "the screen shows the expected values"}]}))
+        conditions = lambda listed: [(row["step"], row["status"], row["actor"], row["breakdown"][0]["refs"][0]["condition"])
+                                     for row in listed["rows"] if row["step"] in {"merge_condition", "follow_up"}]
+        listed = rig.list()
+        waiting = [("merge_condition", "open", "owner", "data"), ("follow_up", "open", "worker", "screen")]
+
+        self.assertEqual(conditions(listed), waiting)
+        ref = of_step(listed, "merge_condition")
+
+        self.assertEqual((ref["trigger"], ref["recordedFor"], ref["current"]), ("the data refresh is scheduled", "head", True))
+        self.assertEqual([(seen["pr"], seen.get("state"), seen.get("unavailable")) for seen in ref["observed"]],
+                         [(other, "MERGED", None), ("https://github.com/x/y/pull/3", None, "outside_repositories")])
+        self.assertEqual(conditions(rig.list(actor="worker")), waiting[1:])
+        rig.fixture.tasks["task"]["acknowledged"] = True
+        closed = rig.list()
+
+        self.assertEqual((closed["tasks"], conditions(closed)), ({"task": "finished"}, waiting))
+        self.assertEqual(of_step(closed, "follow_up")["current"], None)
+        self.assertEqual(rig.run(1)["findings"], [])
+        rig.fixture.tasks["task"]["acceptedConditions"] = ["data", "screen"]
+
+        self.assertEqual(conditions(rig.list()), [])
 
     def test_merged_pr_waits_for_the_orchestrator_until_the_report_is_accepted(self):
         rig = Rig()
@@ -193,6 +248,10 @@ class TurnOverviewTest(unittest.TestCase):
 
         self.assertEqual(summary(rig.list()), [handoff])
         self.assertEqual(summary(rig.list(everything=True)), [handoff, ("review_return", "processed", 1, "none")])
+
+
+def of_step(listed, step):
+    return next(row for row in listed["rows"] if row["step"] == step)["breakdown"][0]["refs"][0]
 
 
 def summary(listed):

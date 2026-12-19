@@ -16,6 +16,7 @@ Observerの登録と親の世代への許可は [初回設定](../skills/autonom
 PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にする。
 新たなPRは `prs` に追加する。pr-wakeに正しいworkerで登録されたPRも自動的に確認する。
 親が最終報告を受理したタスクだけ `acknowledged` を `true` にする。
+Workerがレビュー依頼に書いた[条件](#影響の調査結果と条件)のうち、親が完了を受理したものだけ、そのIDを `acceptedConditions` に追加する。
 子のturn終了だけではタスク完了にならない。
 レビュー結果の返却を確かめたreviewerは停滞とせず、別の依頼への再レビューは引き続き監視する。
 確かめ方は [レビュー結果の返却の判定](#レビュー結果の返却の判定) に従う。
@@ -36,6 +37,7 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
       "acceptedReviews": [
         { "base": "レビュー基点のSHA", "head": "レビュー対象のSHA" }
       ],
+      "acceptedConditions": [],
       "acknowledged": false
     }
   }
@@ -191,6 +193,7 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 | `pr_review`          | `approved_commit_unknown` | 承認の対象コミットが分からない                                               |
 | `pr_review`          | `dismissed`               | 提出者の最新のレビューが取り消されている                                     |
 | `review_material`    | `unreadable`              | 独立レビューの依頼資料のうち、この端末の絶対パスで読めないものがある         |
+| `impact`             | `not_recorded_for_head`   | 現行版の独立レビューの依頼に、調査結果の記録がない着目点がある               |
 
 ### マージ判断の根拠
 
@@ -239,8 +242,83 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 | `verdict`             | 常に `not_recorded`。合否はCrewの記録になく、レビュー担当のスレッドで確かめる |
 | `documentRefs`        | 依頼時の資料の参照。旧版のCrewの依頼では `null`                               |
 | `unreadableDocuments` | この端末の絶対パスのうち読めない資料。URLは確かめない                         |
+| `impact`              | 依頼に書かれた[影響の調査結果と条件](#影響の調査結果と条件)                   |
 
 依頼がPRのURLを記録していれば、そのPRの根拠にだけ示す。
+
+### 影響の調査結果と条件
+
+Workerは、独立レビューの依頼JSONの `impact` に、着目点ごとの調査結果と、マージの前後に残る条件を書く。
+Crewはその内容を依頼回・基点・対象版とともに記録し、`state --parent` と一覧に示す。
+`impact` を省いた依頼は、これまでどおり受け付ける。
+
+```json
+{
+  "impact": {
+    "topics": {
+      "rollout": { "applies": false, "basis": "マージで配備は始まらない" },
+      "prerequisite": {
+        "applies": true,
+        "basis": "参照先は次のデータ更新で準備される",
+        "refs": ["https://github.com/owner/repo/pull/2"]
+      }
+    },
+    "conditions": [
+      {
+        "id": "screen",
+        "when": "after_merge",
+        "owner": "worker",
+        "trigger": "次のデータ更新の後",
+        "done": "対象画面の表示が期待値と一致する",
+        "refs": []
+      }
+    ]
+  }
+}
+```
+
+`topics` のキーは次の4つで、調べたものだけを書く。
+各項目は `applies`（該当するか）と `basis`（根拠）を必ず持ち、`refs` に根拠の参照を並べられる。
+
+| キー           | 着目点                   |
+| -------------- | ------------------------ |
+| `protection`   | 保護の代替               |
+| `rollout`      | 反映順と同時変更         |
+| `spillover`    | 他の作業への波及         |
+| `prerequisite` | 先行条件と利用者への影響 |
+
+`conditions` の各項目は、`id`、`when`（`before_merge` か `after_merge`）、`owner`（`worker`・`orchestrator`・`owner`。`owner` は本人）、`trigger`（実施のきっかけ）、`done`（完了条件）を持つ。
+`id` は依頼の中で重複させず、条件が残る間は再依頼でも同じ値を使う。
+記録は最新の依頼の内容で置き換わるため、残っている条件は再依頼にも書く。
+同じ版は再依頼できないため、内容を直すときは新しい版で依頼する。
+
+`evidence` の `impact.topics` は、4つの着目点それぞれを次の `status` で示す。
+
+| `status`         | 状況                                         |
+| ---------------- | -------------------------------------------- |
+| `applies`        | 該当する。`basis` と `refs` を伴う           |
+| `not_applicable` | 該当しない。`basis` と `refs` を伴う         |
+| `not_recorded`   | 記録がない。調査済みとも該当なしとも扱わない |
+
+`matchesHead` が `false` の依頼の調査結果は、旧版に対するものである。
+現行版の依頼に記録のない着目点は、`gaps` に `impact` として出る。
+
+条件は、受理されるまで次の行として一覧に残る。
+PRの終了でも `acknowledged` でも消えない。
+`acknowledged` のタスクは全体の状態が `finished` のまま、未受理の条件の行だけを示す。
+
+| `step`            | `status`   | `actor`        | 根拠                             |
+| ----------------- | ---------- | -------------- | -------------------------------- |
+| `merge_condition` | `open`     | 条件の `owner` | マージ前の条件が受理されていない |
+| `follow_up`       | `open`     | 条件の `owner` | マージ後の対応が受理されていない |
+| 上の2つ           | `accepted` | `none`         | IDが `acceptedConditions` にある |
+
+行の `refs` は、条件のID、`trigger`、`done`、参照、記録した対象版 `recordedFor`、それが現行版か `current` を持つ。
+`current` は、PRを観測していなければ `null` である。
+条件の成否はCrewが判定しない。
+参照が許可済みリポジトリのPRのURLなら、`observed` にそのPRの状態・現行版・観測時刻を添える。
+読めなかった参照と許可外のリポジトリの参照は `unavailable` で示す。
+未受理の条件は通知を起こさないため、統括AIは一覧で確かめる。
 
 再起動や会話の圧縮の後は、次の順で入力ファイルを見つける。
 

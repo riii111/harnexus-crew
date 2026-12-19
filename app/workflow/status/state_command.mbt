@@ -182,6 +182,7 @@ async fn autonomy_state_in(
         shown["documentRefs"] = candidate
           .get("documentRefs")
           .unwrap_or(Json::null())
+        shown["impact"] = candidate.get("impact").unwrap_or(Json::null())
         shown["returnDelivery"] = if using_archive {
           Json::object({
             "status": Json::string("not_applicable"),

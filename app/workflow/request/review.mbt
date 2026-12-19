@@ -19,6 +19,7 @@ pub struct ReviewRequest {
   priv document_refs : Array[String]
   priv display_name : OptionalText
   priv pr_url : String?
+  priv impact : Json?
   worker_chat_id : String?
 }
 
@@ -36,7 +37,7 @@ pub async fn ReviewRequest::from_json(
     ["taskId", "workerAI"] +
     (if cloud { [] } else { project }) +
     ["checkout", "baseBranch", "documentRefs"],
-    ["prUrl", "workerChatId", "displayName"] +
+    ["prUrl", "workerChatId", "displayName", "impact"] +
     (if cloud { project } else { [] }),
   )
 
@@ -53,6 +54,7 @@ pub async fn ReviewRequest::from_json(
   let base_branch = parse_single_line(members.get("baseBranch"), "baseBranch")
   let worker_ai = parse_worker_ai(members.get("workerAI"))
   let pr_url = parse_pr_url(members.get("prUrl"))
+  let impact = parse_impact(members.get("impact"))
   let checkout = resolve_checkout(requested, scope, probe, git)
 
   {
@@ -64,6 +66,7 @@ pub async fn ReviewRequest::from_json(
     document_refs,
     display_name,
     pr_url,
+    impact,
     worker_chat_id: parse_worker_chat_id(members.get("workerChatId")),
   }
 }
@@ -136,6 +139,12 @@ fn ReviewRequest::members(self : ReviewRequest) -> Map[String, Json] {
   }
 
   add_optional(members, "displayName", self.display_name)
+
+  // A request without the notes keeps the record it had before they existed.
+  match self.impact {
+    Some(impact) => members["impact"] = impact
+    None => ()
+  }
 
   members
 }

@@ -55,6 +55,9 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             for item in accepted
         ):
             raise ObservationError("invalid accepted reviews")
+        settled = specification.get("acceptedConditions", [])
+        if not isinstance(settled, list) or not all(isinstance(item, str) for item in settled):
+            raise ObservationError("invalid accepted conditions")
         worker = specification.get("worker")
         if not isinstance(worker, str) or not worker:
             raise ObservationError("invalid task worker")
@@ -62,11 +65,17 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
         if owner != worker:
             raise ObservationError("task worker differs from crew state")
         seen_tasks.add(task)
-        if specification["acknowledged"]:
-            continue
         key = f"{kind}:{task}:{child or 'missing'}"
+        if specification["acknowledged"]:
+            request = review_request(session, settled, lambda url: pr_reference(run, url, repositories, clock())) if kind == "review" else None
+            # An accepted report ends the watch on the task, but what was left to do after the merge stays listed until it is accepted too.
+            if request and any(not condition["accepted"] for condition in request["conditions"]):
+                targets[key] = {"progress": "acknowledged", "complete": True, "issues": [], "turn": None, "request": request,
+                                "version": {"base": session.get("base"), "head": session.get("head")}}
+            continue
         if key in targets:
             raise ObservationError("duplicate crew session identity")
+        observe_reference = lambda url: pr_reference(run, url, repositories, clock())
         issues = []
         if session.get("pending") is not None:
             issues.append("crew_pending")
@@ -77,7 +86,7 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             if kind == "review":
                 targets[key]["review"] = review_judgement(session, None, accepted, automatic)
                 targets[key]["version"] = {"base": session.get("base"), "head": session.get("head")}
-                targets[key]["request"] = review_request(session)
+                targets[key]["request"] = review_request(session, settled, observe_reference)
             continue
 
         payload = {"threadId": parent, "generation": generation, "childThreadId": child}
@@ -94,7 +103,7 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
         if kind == "review":
             target["review"] = review_judgement(session, turn, accepted, automatic)
             target["version"] = {"base": session.get("base"), "head": session.get("head")}
-            target["request"] = review_request(session)
+            target["request"] = review_request(session, settled, observe_reference)
             target["complete"] = target["review"]["basis"] is not None
         if kind == "review" and target["progress"] is not None:
             target["progress"] = json.dumps([session.get("base"), session.get("head"), target["progress"]])
@@ -113,7 +122,7 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             if watch.get("worker") == specification["worker"]:
                 matching[watch.get("pr")] = watch
         for url in set(specification["prs"]) | set(matching):
-            match = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+)/pull/([1-9][0-9]*)", url) if isinstance(url, str) else None
+            match = PR_URL.fullmatch(url) if isinstance(url, str) else None
             if match is None or f"{match[1]}/{match[2]}".casefold() not in {repo.casefold() for repo in repositories}:
                 raise ObservationError("PR is outside the authorized repositories")
             watch = matching.get(url, {"pr": url, "status": "watching", "reason": "not registered"})
@@ -124,7 +133,54 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
     return targets
 
 
-def review_request(session):
+TOPICS = ("protection", "rollout", "spillover", "prerequisite")
+PR_URL = re.compile(r"https://github\.com/([^/]+)/([^/]+)/pull/([1-9][0-9]*)")
+
+
+def pr_reference(run, url, repositories, now):
+    match = PR_URL.fullmatch(url)
+    if f"{match[1]}/{match[2]}".casefold() not in {repo.casefold() for repo in repositories}:
+        return {"pr": url, "observedAt": now, "unavailable": "outside_repositories"}
+    try:
+        pr = run(["gh-loupe", "pr", "overview", url], None)["data"]["pullRequest"]
+        if pr["url"] != url or not isinstance(pr["state"], str) or not isinstance(pr["headRefOid"], str):
+            raise ObservationError("referenced PR unavailable")
+        return {"pr": url, "observedAt": now, "state": pr["state"], "head": pr["headRefOid"]}
+    except (KeyError, TypeError, AttributeError, ObservationError):
+        return {"pr": url, "observedAt": now, "unavailable": "unreadable"}
+
+
+def impact_notes(session, settled, observe_reference):
+    impact = session.get("impact")
+    impact = impact if isinstance(impact, dict) else {}
+    recorded = impact.get("topics")
+    recorded = recorded if isinstance(recorded, dict) else {}
+    topics = {}
+    for name in TOPICS:
+        topic = recorded.get(name)
+        if not isinstance(topic, dict) or type(topic.get("applies")) is not bool:
+            # A topic nobody answered is not a topic that does not apply, so it keeps a status of its own.
+            topics[name] = {"status": "not_recorded"}
+        else:
+            topics[name] = {"status": "applies" if topic["applies"] else "not_applicable",
+                            "basis": topic.get("basis"), "refs": topic.get("refs", [])}
+    conditions = []
+    listed = impact.get("conditions")
+    for condition in listed if isinstance(listed, list) else []:
+        if not isinstance(condition, dict) or not isinstance(condition.get("id"), str):
+            raise ObservationError("invalid recorded condition")
+        refs = [ref for ref in condition.get("refs") or [] if isinstance(ref, str)]
+        accepted = condition["id"] in settled
+        conditions.append({"id": condition["id"], "when": condition.get("when"), "owner": condition.get("owner"),
+                           "trigger": condition.get("trigger"), "done": condition.get("done"), "refs": refs,
+                           "accepted": accepted,
+                           # Whether a condition holds is not decided here, so a reference only gains what was seen of it and when.
+                           "observed": [] if accepted else [observe_reference(ref) for ref in refs if PR_URL.fullmatch(ref)]})
+    return topics, conditions
+
+
+def review_request(session, settled=(), observe_reference=None):
+    topics, conditions = impact_notes(session, settled, observe_reference)
     refs = session.get("documentRefs")
     if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
         refs = None
@@ -133,7 +189,7 @@ def review_request(session):
     round_number = session.get("round")
     url = session.get("prUrl")
     return {"round": round_number if type(round_number) is int else None, "pr": url if isinstance(url, str) else None,
-            "documentRefs": refs, "unreadableDocuments": unreadable}
+            "documentRefs": refs, "unreadableDocuments": unreadable, "topics": topics, "conditions": conditions}
 
 
 def submitted_reviews(run, url, head):

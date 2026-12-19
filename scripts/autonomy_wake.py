@@ -169,7 +169,7 @@ def main():
     parser.add_argument("action", choices=["init", "run", "list"])
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--state", required=True, type=Path)
-    parser.add_argument("--actor", choices=["orchestrator", "worker", "reviewer", "ci", "unknown", "none"])
+    parser.add_argument("--actor", choices=["orchestrator", "worker", "reviewer", "ci", "owner", "unknown", "none"])
     parser.add_argument("--all", action="store_true")
     args = parser.parse_args()
     try:

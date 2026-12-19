@@ -140,6 +140,10 @@ class AutonomyReview(unittest.TestCase):
         launch["env"]["FAKE_AUTONOMOUS_WORKER"] = "w1"
         launch["files"].update(review["files"])
         launch["files"]["config/harnexus/models.json"] = '{"reviewer":{"model":"configured-reviewer","thinking":"high"}}'
+        impact = {"topics": {"rollout": {"applies": False, "basis": "no deploy starts on merge"}},
+                  "conditions": [{"id": "c1", "when": "after_merge", "owner": "worker", "trigger": "next data refresh",
+                                  "done": "the screen shows the expected values"}]}
+        launch["files"]["work/review.json"] = json.dumps(dict(json.loads(launch["files"]["work/review.json"]), impact=impact))
         launch["bridge"] = [
             {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "w1"}},
             review["bridge"][0],
@@ -218,8 +222,8 @@ class AutonomyReview(unittest.TestCase):
         self.assertEqual(done["returnDelivery"], review["returnDelivery"])
         requested = json.loads(launch["files"]["work/review.json"])
 
-        self.assertEqual((2, requested.get("prUrl"), requested["documentRefs"]),
-                         (review["round"], review["prUrl"], review["documentRefs"]))
+        self.assertEqual((2, requested.get("prUrl"), requested["documentRefs"], impact),
+                         (review["round"], review["prUrl"], review["documentRefs"], review["impact"]))
 
 
 class AutonomySkillInstall(unittest.TestCase):

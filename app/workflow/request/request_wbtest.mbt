@@ -261,6 +261,52 @@ async test "a URL that is not an HTTPS pull request is refused" {
 }
 
 ///|
+async test "impact notes are kept as written, and a topic without its answer or grounds is refused" {
+  let noted = "{\"topics\":{\"rollout\":{\"applies\":false,\"basis\":\"no deploy starts on merge\"}},\"conditions\":[{\"id\":\"c1\",\"when\":\"after_merge\",\"owner\":\"worker\",\"trigger\":\"next data refresh\",\"done\":\"the screen shows the expected values\",\"refs\":[\"https://github.com/o/r/pull/2\"]}]}"
+  let with_impact = fn(impact : String) {
+    REVIEW.replace_all(old="}", new=",\"impact\":\{impact}}")
+  }
+
+  assert_eq(
+    review(
+      with_impact(noted),
+      Worktrees("/fx/wt"),
+      toplevel("/fx/wt/ab12/repo"),
+    ),
+    accepted_review(tail=",\"impact\":\{noted}"),
+  )
+
+  for
+    entry in [
+      (
+        "{\"topics\":{\"rollout\":{\"applies\":false}}}", "impact.topics.rollout.basis must be a nonempty single-line string",
+      ),
+      (
+        "{\"topics\":{\"rollout\":{\"basis\":\"x\"}}}", "impact.topics.rollout.applies must be true or false",
+      ),
+      (
+        "{\"topics\":{\"other\":{\"applies\":true,\"basis\":\"x\"}}}", "unknown impact.topics fields: other",
+      ),
+      (
+        "{\"conditions\":[{\"id\":\"c1\",\"when\":\"later\",\"owner\":\"worker\",\"trigger\":\"t\",\"done\":\"d\"}]}",
+        "condition c1 when must be before_merge or after_merge",
+      ),
+    ] {
+    let (impact, refusal) = entry
+
+    assert_eq(
+      review(
+        with_impact(impact),
+        Worktrees("/fx/wt"),
+        toplevel("/fx/wt/ab12/repo"),
+      ),
+      "refused: \{refusal}",
+      msg=impact,
+    )
+  }
+}
+
+///|
 async test "a worker chat ID given as a string is kept" {
   assert_eq(
     review(
