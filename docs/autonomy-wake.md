@@ -250,6 +250,7 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 
 Workerは、独立レビューの依頼JSONの `impact` に、着目点ごとの調査結果と、マージの前後に残る条件を書く。
 Crewはその内容を依頼回・基点・対象版とともに記録し、`state --parent` と一覧に示す。
+レビュー担当への依頼文には、参照文書の末尾に `impact` の内容を添える。
 `impact` を省いた依頼は、これまでどおり受け付ける。
 
 ```json

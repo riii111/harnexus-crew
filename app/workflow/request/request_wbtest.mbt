@@ -276,6 +276,22 @@ async test "impact notes are kept as written, and a topic without its answer or 
     accepted_review(tail=",\"impact\":\{noted}"),
   )
 
+  let git = @git.Git::new(candidate_script({}).runner(), @testkit.env_of([]))
+  let request = ReviewRequest::from_json(
+    parse_json(with_impact(noted)),
+    Worktrees("/fx/wt"),
+    probe(),
+    git,
+  )
+  let candidate = request
+    .with_worker_chat_id("w-1")
+    .resolve_candidate(None, false, git)
+
+  assert_eq(
+    candidate.build_reviewer_fields("Cloud", probe())["document_refs"],
+    "- https://example.com/t\n- impact (from the review request): \{noted}",
+  )
+
   for
     entry in [
       (

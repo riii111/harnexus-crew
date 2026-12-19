@@ -201,6 +201,7 @@ class AutonomyReview(unittest.TestCase):
         self.assertIn('parentThreadId', prompt)
         self.assertIn('autonomy_event', prompt)
         self.assertIn('"caller"', prompt)
+        self.assertIn("- impact (from the review request): " + json.dumps(impact, separators=(",", ":")), prompt)
         self.assertIn("再送でも入力を変えない", prompt)
         self.assertIn("別経路への転送もしない", prompt)
         shown = json.loads(state["stdout"])
