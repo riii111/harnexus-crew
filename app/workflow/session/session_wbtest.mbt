@@ -511,7 +511,7 @@ fn exists(path : String) -> Bool {
 }
 
 ///|
-async test "resolve that waited during a send requires a fresh decision even if sending is unchanged" {
+async test "resolve refuses a busy send and accepts a fresh decision after release" {
   with_rig("resolve-interrupted-send", [], rig => {
     let ctx = rig.context([])
     let args : @workflow.ResolveInput = {
@@ -524,18 +524,14 @@ async test "resolve that waited during a send requires a fresh decision even if 
     let lock = "\{rig.launch_dir()}/autonomy.lock"
     let token = @store.acquire(lock, "test")
 
-    @async.with_task_group(group => {
-      group.spawn_bg(() => {
-        @async.sleep(150)
-        @store.release(lock, token)
-      })
+    let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
 
-      let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
-      assert_true(failure.contains("check the App"))
-    })
-
+    assert_true(failure.contains("stayed locked"))
     assert_true(exists(pending))
+
+    @store.release(lock, token)
     ignore(resolve_in(ctx, args))
+
     assert_false(exists(pending))
   })
 }

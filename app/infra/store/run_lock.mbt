@@ -13,22 +13,9 @@ pub async fn[T] with_lock(
   work : async () -> T raise @failure.TaskFailed,
   wait_ms~ : Int32 = WAIT_MS,
 ) -> T raise @failure.TaskFailed {
-  with_lock_status(directory, name, _ => work(), wait_ms~)
-}
-
-///|
-/// Passes true to work if acquiring the lock required a retry.
-pub async fn[T] with_lock_status(
-  directory : String,
-  name : String,
-  work : async (Bool) -> T raise @failure.TaskFailed,
-  wait_ms~ : Int32 = WAIT_MS,
-) -> T raise @failure.TaskFailed {
   lift_file_failure(() => prepare_directory(directory))
   let path = "\{directory}/\{name}.lock"
   let until = @async.now() + wait_ms.to_int64()
-
-  let mut waited = false
 
   while true {
     let taken = Some(acquire(path, "harnexus-crew process")) catch {
@@ -40,12 +27,9 @@ pub async fn[T] with_lock_status(
         None
       }
     }
-    guard taken is Some(token) else {
-      waited = true
-      @async.sleep(RETRY_MS)
-    }
+    guard taken is Some(token) else { @async.sleep(RETRY_MS) }
     defer release(path, token)
-    return work(waited)
+    return work()
   }
 
   abort("unreachable")

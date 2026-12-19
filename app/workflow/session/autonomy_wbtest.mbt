@@ -670,11 +670,13 @@ async fn check_waiting_resolve(extra : Array[String]) -> Unit {
         )
         guard current is Object(next) else { abort("missing pending") }
         next["status"] = Json::string("unknown")
+
         if !extra.is_empty() {
           next["autonomyEventId"] = Json::string(
             launch_event_id("project\nTR1") + "-retry-1",
           )
         }
+
         write_text("\{rig.launch_dir()}/pending.json", current.stringify())
         @store.release(lock_path, token)
       })

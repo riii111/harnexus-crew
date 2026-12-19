@@ -49,8 +49,6 @@ pub fn state_directory(String, String, String) -> String
 
 pub async fn[T] with_lock(String, String, async () -> T raise @failure.TaskFailed, wait_ms? : Int32) -> T raise @failure.TaskFailed
 
-pub async fn[T] with_lock_status(String, String, async (Bool) -> T raise @failure.TaskFailed, wait_ms? : Int32) -> T raise @failure.TaskFailed
-
 pub fn write_atomic(String, String) -> Unit raise FileFailed
 
 pub fn write_exclusive(String, String) -> Bool raise FileFailed
