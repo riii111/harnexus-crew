@@ -24,9 +24,16 @@ pub async fn ReviewCandidate::build_reviewer_fields(
     None => @failure.fail("workerChatId must be the chat ID of the worker")
   }
 
+  let documents = render_document_block(request.document_refs, probe)
+
   {
     "task_id": request.task_id,
-    "document_refs": render_document_block(request.document_refs, probe),
+    "document_refs": match request.impact {
+      // The reviewer is to check the worker's findings against the diff, and a template written before they existed has no place for them, so they follow the documents.
+      Some(impact) =>
+        "\{documents}\n- impact (from the review request): \{impact.stringify()}"
+      None => documents
+    },
     "worker_ai": request.worker_ai.name(),
     "reply_to": reply_to,
     "worker_chat_id": worker_chat_id,

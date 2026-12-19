@@ -175,6 +175,14 @@ async fn autonomy_state_in(
       }
 
       if kind == "review" {
+        shown["round"] = selected
+          .get("autonomyReturnRound")
+          .unwrap_or(Json::null())
+        shown["prUrl"] = candidate.get("prUrl").unwrap_or(Json::null())
+        shown["documentRefs"] = candidate
+          .get("documentRefs")
+          .unwrap_or(Json::null())
+        shown["impact"] = candidate.get("impact").unwrap_or(Json::null())
         shown["returnDelivery"] = if using_archive {
           Json::object({
             "status": Json::string("not_applicable"),

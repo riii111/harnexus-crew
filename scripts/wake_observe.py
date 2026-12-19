@@ -1,6 +1,7 @@
 """Collect one read-only observation for an authorized observer."""
 
 import json
+import os
 import re
 import subprocess
 import time
@@ -54,6 +55,9 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             for item in accepted
         ):
             raise ObservationError("invalid accepted reviews")
+        settled = specification.get("acceptedConditions", [])
+        if not isinstance(settled, list) or not all(isinstance(item, str) for item in settled):
+            raise ObservationError("invalid accepted conditions")
         worker = specification.get("worker")
         if not isinstance(worker, str) or not worker:
             raise ObservationError("invalid task worker")
@@ -61,11 +65,17 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
         if owner != worker:
             raise ObservationError("task worker differs from crew state")
         seen_tasks.add(task)
-        if specification["acknowledged"]:
-            continue
         key = f"{kind}:{task}:{child or 'missing'}"
+        if specification["acknowledged"]:
+            request = review_request(session, settled, lambda url: pr_reference(run, url, repositories, clock())) if kind == "review" else None
+            # An accepted report ends the watch on the task, but what was left to do after the merge stays listed until it is accepted too.
+            if request and any(not condition["accepted"] for condition in request["conditions"]):
+                targets[key] = {"progress": "acknowledged", "complete": True, "issues": [], "turn": None, "request": request,
+                                "version": {"base": session.get("base"), "head": session.get("head")}}
+            continue
         if key in targets:
             raise ObservationError("duplicate crew session identity")
+        observe_reference = lambda url: pr_reference(run, url, repositories, clock())
         issues = []
         if session.get("pending") is not None:
             issues.append("crew_pending")
@@ -76,6 +86,7 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             if kind == "review":
                 targets[key]["review"] = review_judgement(session, None, accepted, automatic)
                 targets[key]["version"] = {"base": session.get("base"), "head": session.get("head")}
+                targets[key]["request"] = review_request(session, settled, observe_reference)
             continue
 
         payload = {"threadId": parent, "generation": generation, "childThreadId": child}
@@ -92,6 +103,7 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
         if kind == "review":
             target["review"] = review_judgement(session, turn, accepted, automatic)
             target["version"] = {"base": session.get("base"), "head": session.get("head")}
+            target["request"] = review_request(session, settled, observe_reference)
             target["complete"] = target["review"]["basis"] is not None
         if kind == "review" and target["progress"] is not None:
             target["progress"] = json.dumps([session.get("base"), session.get("head"), target["progress"]])
@@ -110,14 +122,100 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
             if watch.get("worker") == specification["worker"]:
                 matching[watch.get("pr")] = watch
         for url in set(specification["prs"]) | set(matching):
-            match = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+)/pull/([1-9][0-9]*)", url) if isinstance(url, str) else None
+            match = PR_URL.fullmatch(url) if isinstance(url, str) else None
             if match is None or f"{match[1]}/{match[2]}".casefold() not in {repo.casefold() for repo in repositories}:
                 raise ObservationError("PR is outside the authorized repositories")
             watch = matching.get(url, {"pr": url, "status": "watching", "reason": "not registered"})
             targets[f"pr:{task}:{url}"] = pr_observation(run, watch, clock())
+            targets[f"pr:{task}:{url}"]["observedAt"] = clock()
 
     require_parent(run, observer, parent, generation)
     return targets
+
+
+TOPICS = ("protection", "rollout", "spillover", "prerequisite")
+PR_URL = re.compile(r"https://github\.com/([^/]+)/([^/]+)/pull/([1-9][0-9]*)")
+
+
+def pr_reference(run, url, repositories, now):
+    match = PR_URL.fullmatch(url)
+    if f"{match[1]}/{match[2]}".casefold() not in {repo.casefold() for repo in repositories}:
+        return {"pr": url, "observedAt": now, "unavailable": "outside_repositories"}
+    try:
+        pr = run(["gh-loupe", "pr", "overview", url], None)["data"]["pullRequest"]
+        if pr["url"] != url or not isinstance(pr["state"], str) or not isinstance(pr["headRefOid"], str):
+            raise ObservationError("referenced PR unavailable")
+        return {"pr": url, "observedAt": now, "state": pr["state"], "head": pr["headRefOid"]}
+    except (KeyError, TypeError, AttributeError, ObservationError):
+        return {"pr": url, "observedAt": now, "unavailable": "unreadable"}
+
+
+def impact_notes(session, settled, observe_reference):
+    impact = session.get("impact")
+    impact = impact if isinstance(impact, dict) else {}
+    recorded = impact.get("topics")
+    recorded = recorded if isinstance(recorded, dict) else {}
+    topics = {}
+    for name in TOPICS:
+        topic = recorded.get(name)
+        if not isinstance(topic, dict) or type(topic.get("applies")) is not bool:
+            # A topic nobody answered is not a topic that does not apply, so it keeps a status of its own.
+            topics[name] = {"status": "not_recorded"}
+        else:
+            topics[name] = {"status": "applies" if topic["applies"] else "not_applicable",
+                            "basis": topic.get("basis"), "refs": topic.get("refs", [])}
+    conditions = []
+    listed = impact.get("conditions")
+    for condition in listed if isinstance(listed, list) else []:
+        if not isinstance(condition, dict) or not isinstance(condition.get("id"), str):
+            raise ObservationError("invalid recorded condition")
+        refs = [ref for ref in condition.get("refs") or [] if isinstance(ref, str)]
+        accepted = condition["id"] in settled
+        conditions.append({"id": condition["id"], "when": condition.get("when"), "owner": condition.get("owner"),
+                           "trigger": condition.get("trigger"), "done": condition.get("done"), "refs": refs,
+                           "accepted": accepted,
+                           # Whether a condition holds is not decided here, so a reference only gains what was seen of it and when.
+                           "observed": [] if accepted else [observe_reference(ref) for ref in refs if PR_URL.fullmatch(ref)]})
+    return topics, conditions
+
+
+def review_request(session, settled=(), observe_reference=None):
+    topics, conditions = impact_notes(session, settled, observe_reference)
+    refs = session.get("documentRefs")
+    if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+        refs = None
+    # A reference outside this machine cannot be probed, so only an absolute path that is gone counts as unreadable.
+    unreadable = None if refs is None else [ref for ref in refs if ref.startswith("/") and not os.access(ref, os.R_OK)]
+    round_number = session.get("round")
+    url = session.get("prUrl")
+    return {"round": round_number if type(round_number) is int else None, "pr": url if isinstance(url, str) else None,
+            "documentRefs": refs, "unreadableDocuments": unreadable, "topics": topics, "conditions": conditions}
+
+
+def submitted_reviews(run, url, head):
+    response = run(["gh-loupe", "pr", "reviews", url], None)
+    items = response["data"]["reviews"]
+    if response.get("schemaVersion") != 1 or not isinstance(items, list) or response["data"].get("truncated"):
+        raise ObservationError("PR reviews unavailable")
+    latest = {}
+    for position, item in enumerate(items):
+        author, state, commit = item["author"], item["state"], item["commitOid"]
+        if not isinstance(state, str) or not all(value is None or isinstance(value, str) for value in (author, commit)):
+            raise ObservationError("invalid PR review")
+        # A comment leaves the reviewer's earlier approval or change request standing, so it is not their latest stance.
+        if state in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
+            # Reviews without an author cannot be told apart, so each one stays its own entry.
+            latest[author if author is not None else position] = item
+    reviews = []
+    for item in latest.values():
+        if item["state"] == "APPROVED":
+            status = ("approved_commit_unknown" if item["commitOid"] is None else
+                      "approved_current" if item["commitOid"] == head else "approved_outdated")
+        else:
+            status = item["state"].lower()
+        reviews.append({"author": item["author"], "status": status, "commit": item["commitOid"],
+                        "submittedAt": item.get("submittedAt")})
+    return reviews
 
 
 def require_parent(run, observer, parent, generation):
@@ -194,6 +292,11 @@ def pr_observation(run, watch, now):
                 if not isinstance(item, dict) or not isinstance(item.get("id"), str):
                     raise ObservationError("PR review thread identity unavailable")
                 observed_issues.append(f"review_unresolved:{url}:{item['id']}")
+        try:
+            reviews = submitted_reviews(run, url, pr["headRefOid"])
+        except (KeyError, TypeError, AttributeError, ObservationError):
+            # CI and conflicts stay usable without the reviews, so only the reviews are marked unread.
+            reviews = None
         confirmed = run(["gh-loupe", "pr", "overview", url], None)
         confirmed_data = confirmed["data"]
         confirmed_pr = confirmed_data["pullRequest"]
@@ -202,12 +305,20 @@ def pr_observation(run, watch, now):
         progress = json.dumps([pr["headRefOid"], pr["state"], pr["mergeStateStatus"], checks, threads], sort_keys=True)
         issues.extend(observed_issues)
         facts = {"head": pr["headRefOid"], "state": pr["state"],
-                 "checks": {key: checks[key] for key in ("required", "passed", "pending", "failed")}}
+                 "checks": {key: checks[key] for key in ("required", "passed", "pending", "failed")},
+                 "allChecks": {key: all_checks[key] for key in ("total", "passed", "pending", "failed")},
+                 "base": text_or_none(pr.get("baseRefOid")), "draft": pr.get("isDraft") if type(pr.get("isDraft")) is bool else None,
+                 "mergeState": pr["mergeStateStatus"], "reviewDecision": text_or_none(pr.get("reviewDecision")),
+                 "unresolvedThreads": threads["unresolved"], "reviews": reviews}
     except (KeyError, TypeError, AttributeError, ObservationError):
         issues.append(f"pr_unavailable:{url}")
         progress = None
         facts = None
     return {"progress": progress, "complete": True, "issues": issues, "pr": facts}
+
+
+def text_or_none(value):
+    return value if isinstance(value, str) else None
 
 
 def run_command(argv, payload):

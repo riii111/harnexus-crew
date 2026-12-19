@@ -156,7 +156,8 @@ def overview(manifest, state, run, now, clock=None, *, actor=None, everything=Fa
     return {"parent": parent, "generation": generation, "observedAt": now, "previousObservedAt": previous,
             "coverage": "incomplete" if gaps or unobserved else "observed", "gaps": gaps,
             "tasks": result["tasks"],
-            "rows": [row for row in rows if actor is None or row["actor"] == actor]}
+            "rows": [row for row in rows if actor is None or row["actor"] == actor],
+            "evidence": result["evidence"]}
 
 
 def visible(rows):
@@ -168,7 +169,7 @@ def main():
     parser.add_argument("action", choices=["init", "run", "list"])
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--state", required=True, type=Path)
-    parser.add_argument("--actor", choices=["orchestrator", "worker", "reviewer", "ci", "unknown", "none"])
+    parser.add_argument("--actor", choices=["orchestrator", "worker", "reviewer", "ci", "owner", "unknown", "none"])
     parser.add_argument("--all", action="store_true")
     args = parser.parse_args()
     try:

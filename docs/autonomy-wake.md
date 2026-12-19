@@ -16,6 +16,7 @@ Observerの登録と親の世代への許可は [初回設定](../skills/autonom
 PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にする。
 新たなPRは `prs` に追加する。pr-wakeに正しいworkerで登録されたPRも自動的に確認する。
 親が最終報告を受理したタスクだけ `acknowledged` を `true` にする。
+Workerがレビュー依頼に書いた[条件](#影響の調査結果と条件)のうち、親が完了を受理したものだけ、そのIDを `acceptedConditions` に追加する。
 子のturn終了だけではタスク完了にならない。
 レビュー結果の返却を確かめたreviewerは停滞とせず、別の依頼への再レビューは引き続き監視する。
 確かめ方は [レビュー結果の返却の判定](#レビュー結果の返却の判定) に従う。
@@ -33,7 +34,10 @@ PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にす
       "worker": "workerの実スレッドID",
       "prsKnown": true,
       "prs": ["https://github.com/owner/repo/pull/1"],
-      "acceptedReviews": [{"base": "レビュー基点のSHA", "head": "レビュー対象のSHA"}],
+      "acceptedReviews": [
+        { "base": "レビュー基点のSHA", "head": "レビュー対象のSHA" }
+      ],
+      "acceptedConditions": [],
       "acknowledged": false
     }
   }
@@ -76,7 +80,12 @@ workerの停滞、PR、送達不明の検知と、タスクの完了に必要な
 親が実際の返却先と結果を確かめ、base、head、reviewerの実スレッドID、`returnDelivery.eventId` を記録する。
 
 ```json
-{"base": "レビュー基点のSHA", "head": "レビュー対象のSHA", "reviewer": "reviewerの実スレッドID", "returnEventId": "今回の返却用ID"}
+{
+  "base": "レビュー基点のSHA",
+  "head": "レビュー対象のSHA",
+  "reviewer": "reviewerの実スレッドID",
+  "returnEventId": "今回の返却用ID"
+}
 ```
 
 再依頼では返却用IDが変わるため、同じ版でも以前の結果と手動確認は使われない。
@@ -152,6 +161,7 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 | `gaps`               | 取得または判定できなかった範囲                                     |
 | `tasks`              | タスクごとの全体の状態                                             |
 | `rows`               | 行                                                                 |
+| `evidence`           | PRごとの[マージ判断の根拠](#マージ判断の根拠)                      |
 
 行は次の項目を持つ。
 
@@ -171,13 +181,145 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 
 `gaps` は、取得または判定できなかった範囲を `scope` と `reason` で示す。
 
-| `scope`              | `reason`                 | 取得または判定できない範囲                                                   |
-| -------------------- | ------------------------ | ---------------------------------------------------------------------------- |
-| `targets`            | `collection_unavailable` | Observerが未設定、または対象を取得できず、担当とPRの今回の状態が分からない   |
-| `stall`              | `first_observation`      | 前回の観測がなく、停滞を判定できない                                         |
-| `history`            | `unavailable`            | 送達履歴を取得できない                                                       |
-| `history`            | `coverage_unknown`       | 送達履歴の確認が途切れている                                                 |
-| `independent_review` | `version_changed`        | 最新の独立レビューの対象版がPRの現行版と異なり、現行版のレビューの記録がない |
+| `scope`              | `reason`                  | 取得または判定できない範囲                                                   |
+| -------------------- | ------------------------- | ---------------------------------------------------------------------------- |
+| `targets`            | `collection_unavailable`  | Observerが未設定、または対象を取得できず、担当とPRの今回の状態が分からない   |
+| `stall`              | `first_observation`       | 前回の観測がなく、停滞を判定できない                                         |
+| `history`            | `unavailable`             | 送達履歴を取得できない                                                       |
+| `history`            | `coverage_unknown`        | 送達履歴の確認が途切れている                                                 |
+| `independent_review` | `version_changed`         | 最新の独立レビューの対象版がPRの現行版と異なり、現行版のレビューの記録がない |
+| `pr_review`          | `unavailable`             | PRのレビュー提出を取得できない                                               |
+| `pr_review`          | `approved_outdated`       | 承認の対象コミットがPRの現行版と異なる                                       |
+| `pr_review`          | `approved_commit_unknown` | 承認の対象コミットが分からない                                               |
+| `pr_review`          | `dismissed`               | 提出者の最新のレビューが取り消されている                                     |
+| `review_material`    | `unreadable`              | 独立レビューの依頼資料のうち、この端末の絶対パスで読めないものがある         |
+| `impact`             | `not_recorded_for_head`   | 現行版の独立レビューの依頼に、調査結果の記録がない着目点がある               |
+
+### マージ判断の根拠
+
+`evidence` は、未受理のタスクのPRごとに、観測した事実を1件ずつ示す。
+マージの可否、承認の充足、次に動く一者は判定しない。
+統括AIは、Approveの通知・担当の報告・再開のたびに照会し直し、`observedAt` の古い結果を使わない。
+
+| 項目                  | 内容                                                                              |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `task`・`pr`          | タスクIDとPRのURL                                                                 |
+| `observedAt`          | このPRを観測した時刻（Unix秒）                                                    |
+| `head`・`base`        | PRの現行版と基点のコミット                                                        |
+| `state`・`draft`      | PRの状態と、Draftかどうか                                                         |
+| `mergeState`          | GitHubが示す競合と反映可否の状態                                                  |
+| `reviewDecision`      | GitHubが示すレビューの総合状態。保護設定がなければ `null`                         |
+| `checks`・`allChecks` | 必須検査と全検査の件数。必須検査が0件なら、全検査の成功は必須条件の充足を示さない |
+| `unresolvedThreads`   | 未解決スレッドの数                                                                |
+| `reviews`             | 提出者ごとの最新のレビュー。取得できなければ `null`                               |
+| `independentReviews`  | このPRに対応する独立レビューの依頼                                                |
+| `unavailable`         | 取得できなかった範囲。`pr` ならPR全体、`reviews` ならレビュー提出                 |
+
+`reviews` は、提出者ごとに、承認・変更要求・取り消しのうち最新の1件を `author`・`status`・`commit`・`submittedAt` で示す。
+コメントだけのレビューは、それ以前の承認や変更要求を置き換えない。
+
+| `status`                  | 状況                           |
+| ------------------------- | ------------------------------ |
+| `approved_current`        | 現行版への承認                 |
+| `approved_outdated`       | 現行版より前のコミットへの承認 |
+| `approved_commit_unknown` | 対象コミットが分からない承認   |
+| `changes_requested`       | 変更要求                       |
+| `dismissed`               | 取り消されたレビュー           |
+
+`approved_current` があっても、必須の承認がすべてそろったことは示さない。
+必要な承認者と人数は、リポジトリの保護設定と委任範囲で確かめる。
+
+`independentReviews` は、Crewの記録にある依頼を次の項目で示す。
+
+| 項目                  | 内容                                                                          |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `session`             | Crewの記録のキー                                                              |
+| `round`               | 依頼回。記録がなければ `null`                                                 |
+| `base`・`head`        | レビューの基点と対象版                                                        |
+| `matchesHead`         | 対象版がPRの現行版と同じか。PRを取得できなければ `null`                       |
+| `return`              | `returnDelivery` の `status`                                                  |
+| `returnConfirmed`     | [停滞通知を抑える条件](#レビュー結果の返却の判定)を満たすか                   |
+| `verdict`             | 常に `not_recorded`。合否はCrewの記録になく、レビュー担当のスレッドで確かめる |
+| `documentRefs`        | 依頼時の資料の参照。旧版のCrewの依頼では `null`                               |
+| `unreadableDocuments` | この端末の絶対パスのうち読めない資料。URLは確かめない                         |
+| `impact`              | 依頼に書かれた[影響の調査結果と条件](#影響の調査結果と条件)                   |
+
+依頼がPRのURLを記録していれば、そのPRの根拠にだけ示す。
+
+### 影響の調査結果と条件
+
+Workerは、独立レビューの依頼JSONの `impact` に、着目点ごとの調査結果と、マージの前後に残る条件を書く。
+Crewはその内容を依頼回・基点・対象版とともに記録し、`state --parent` と一覧に示す。
+レビュー担当への依頼文には、参照文書の末尾に `impact` の内容を添える。
+`impact` を省いた依頼は、これまでどおり受け付ける。
+
+```json
+{
+  "impact": {
+    "topics": {
+      "rollout": { "applies": false, "basis": "マージで配備は始まらない" },
+      "prerequisite": {
+        "applies": true,
+        "basis": "参照先は次のデータ更新で準備される",
+        "refs": ["https://github.com/owner/repo/pull/2"]
+      }
+    },
+    "conditions": [
+      {
+        "id": "screen",
+        "when": "after_merge",
+        "owner": "worker",
+        "trigger": "次のデータ更新の後",
+        "done": "対象画面の表示が期待値と一致する",
+        "refs": []
+      }
+    ]
+  }
+}
+```
+
+`topics` のキーは次の4つで、調べたものだけを書く。
+各項目は `applies`（該当するか）と `basis`（根拠）を必ず持ち、`refs` に根拠の参照を並べられる。
+
+| キー           | 着目点                   |
+| -------------- | ------------------------ |
+| `protection`   | 保護の代替               |
+| `rollout`      | 反映順と同時変更         |
+| `spillover`    | 他の作業への波及         |
+| `prerequisite` | 先行条件と利用者への影響 |
+
+`conditions` の各項目は、`id`、`when`（`before_merge` か `after_merge`）、`owner`（`worker`・`orchestrator`・`owner`。`owner` は本人）、`trigger`（実施のきっかけ）、`done`（完了条件）を持つ。
+`id` は依頼の中で重複させず、条件が残る間は再依頼でも同じ値を使う。
+記録は最新の依頼の内容で置き換わるため、残っている条件は再依頼にも書く。
+同じ版は再依頼できないため、内容を直すときは新しい版で依頼する。
+
+`evidence` の `impact.topics` は、4つの着目点それぞれを次の `status` で示す。
+
+| `status`         | 状況                                         |
+| ---------------- | -------------------------------------------- |
+| `applies`        | 該当する。`basis` と `refs` を伴う           |
+| `not_applicable` | 該当しない。`basis` と `refs` を伴う         |
+| `not_recorded`   | 記録がない。調査済みとも該当なしとも扱わない |
+
+`matchesHead` が `false` の依頼の調査結果は、旧版に対するものである。
+現行版の依頼に記録のない着目点は、`gaps` に `impact` として出る。
+
+条件は、受理されるまで次の行として一覧に残る。
+PRの終了でも `acknowledged` でも消えない。
+`acknowledged` のタスクは全体の状態が `finished` のまま、未受理の条件の行だけを示す。
+
+| `step`            | `status`   | `actor`        | 根拠                             |
+| ----------------- | ---------- | -------------- | -------------------------------- |
+| `merge_condition` | `open`     | 条件の `owner` | マージ前の条件が受理されていない |
+| `follow_up`       | `open`     | 条件の `owner` | マージ後の対応が受理されていない |
+| 上の2つ           | `accepted` | `none`         | IDが `acceptedConditions` にある |
+
+行の `refs` は、条件のID、`trigger`、`done`、参照、記録した対象版 `recordedFor`、それが現行版か `current` を持つ。
+`current` は、PRを観測していなければ `null` である。
+条件の成否はCrewが判定しない。
+参照が許可済みリポジトリのPRのURLなら、`observed` にそのPRの状態・現行版・観測時刻を添える。
+読めなかった参照と許可外のリポジトリの参照は `unavailable` で示す。
+未受理の条件は通知を起こさないため、統括AIは一覧で確かめる。
 
 再起動や会話の圧縮の後は、次の順で入力ファイルを見つける。
 
