@@ -48,7 +48,8 @@ def board(tasks, targets, findings, carried=()):
             part = breakdown.setdefault((entry["status"], entry["reason"], entry["carried"]), {})
             part[repr(entry["ref"])] = entry
         parts = [{"status": status, "reason": reason, "carried": carry,
-                  "count": total(part.values()), "refs": [entry["ref"] for entry in part.values()]}
+                  "count": None if carry else total(part.values()),
+                  "refs": [entry["ref"] for entry in part.values()]}
                  for (status, reason, carry), part in breakdown.items()]
         statuses = sorted({part["status"] for part in parts})
         rows.append({"task": task, "overall": overall.get(task, "unknown"), "step": step,
