@@ -162,7 +162,7 @@ fn parse_review_input(
       options.flag("retry-refused")
     ) {
     raise UsageError(
-      "--ask takes none of --update-base, --recover, --model and --thinking",
+      "--ask takes none of --update-base, --recover, --model, --thinking and --retry-refused",
     )
   }
 

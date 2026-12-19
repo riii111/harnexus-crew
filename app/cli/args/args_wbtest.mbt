@@ -158,7 +158,7 @@ test "a flag takes no value" {
 test "a question to the reviewer conflicts with the other review options" {
   inspect(
     describe_parse("review", ["--request", "a", "--ask", "q", "--model", "m"]),
-    content="usage: --ask takes none of --update-base, --recover, --model and --thinking",
+    content="usage: --ask takes none of --update-base, --recover, --model, --thinking and --retry-refused",
   )
 }
 
