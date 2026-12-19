@@ -248,7 +248,7 @@ async fn Adapter::read_declared_bindings(self : Adapter) -> Array[Json] noraise 
 ///|
 async fn Adapter::take_ready(self : Adapter, line : Json) -> Unit noraise {
   let bindings = field(line, "bindings")
-  self.adopt_bridge_bindings(bindings)
+  self.adopt_bridge_bindings(bindings, field(line, "conflicts"))
   self.run_in_order(() => self.post_missed_openings(bindings))
 
   if field(line, "conflicts") is Some(Array(conflicts)) &&
@@ -266,6 +266,7 @@ async fn Adapter::take_ready(self : Adapter, line : Json) -> Unit noraise {
 async fn Adapter::adopt_bridge_bindings(
   self : Adapter,
   bindings : Json?,
+  conflicts : Json?,
 ) -> Unit noraise {
   guard self.writing && bindings is Some(Array(items)) else { return }
 
@@ -278,11 +279,7 @@ async fn Adapter::adopt_bridge_bindings(
     }
 
     let kept = chats.get(reviewer)
-    if kept is Some(chat) && chat.thread_id == thread_id {
-      continue
-    }
-
-    if kept is Some(_) {
+    if kept is Some(chat) && chat.thread_id != thread_id {
       (self.deps.log)([
         ("step", Json::string("binding_differs")),
         ("conversationId", Json::string(reviewer)),
@@ -290,7 +287,13 @@ async fn Adapter::adopt_bridge_bindings(
       continue
     }
 
-    let session = self.read_opening_session(reviewer)
+    let session = self.bind_opening(
+      reviewer, thread_id, chats, items, conflicts,
+    )
+
+    if kept is Some(_) {
+      continue
+    }
 
     // The chats file stays the record of which chat shows which reviewer, so a binding the bridge saved while this adapter was stopped is written to it.
     self.deps.store.keep_chat(reviewer, { thread_id, session, }) catch {
@@ -484,11 +487,12 @@ async fn Adapter::take_bound(self : Adapter, event : Json) -> Unit noraise {
   let reviewer = text_member_or_empty(event, "conversationId")
   let thread_id = text_member_or_empty(event, "threadId")
   let chats = self.deps.store.read_chats() catch { _ => return }
+  let session = self.bind_opening(reviewer, thread_id, chats, [], None)
+
   if chats.get(reviewer) is Some(chat) && chat.thread_id == thread_id {
     return
   }
 
-  let session = self.read_opening_session(reviewer)
   self.deps.store.keep_chat(reviewer, { thread_id, session, }) catch {
     _ => ()
   }
@@ -778,15 +782,43 @@ async fn Adapter::show_opening(
 }
 
 ///|
-fn Adapter::read_opening_session(
+async fn Adapter::bind_opening(
   self : Adapter,
   reviewer : String,
+  thread_id : String,
+  chats : Map[String, Chat],
+  bindings : Array[Json],
+  conflicts : Json?,
 ) -> String? noraise {
-  match
-    (Ok(self.deps.observations.read_opening(reviewer)) catch { e => Err(e) }) {
-    Ok(Some(record)) => record.session_id
-    _ => None
+  let opening = self.deps.observations.read_opening(reviewer) catch {
+    _ => return None
   }
+  guard opening is Some(record) else { return None }
+
+  for other, chat in chats {
+    if (other == reviewer) != (chat.thread_id == thread_id) {
+      return record.session_id
+    }
+  }
+
+  for binding in bindings {
+    if (text_member(binding, "conversationId") == Some(reviewer)) !=
+      (text_member(binding, "threadId") == Some(thread_id)) {
+      return record.session_id
+    }
+  }
+
+  if conflicts is Some(Array(ids)) && ids.contains(Json::string(thread_id)) {
+    return record.session_id
+  }
+
+  if self.writing && reviewer != "" && thread_id != "" {
+    self.deps.store.bind_review(record, reviewer, thread_id) catch {
+      failed => self.log_failure("review_unwritable", failed)
+    }
+  }
+
+  record.session_id
 }
 
 ///|
