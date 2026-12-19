@@ -109,6 +109,7 @@ class WakeObservationTest(unittest.TestCase):
             (missing, "inProgress", True, manual, None),
             (missing, "completed", True, {**manual, "returnEventId": "crew-return-1"}, None),
             (missing, "completed", True, {**manual, "reviewer": "other"}, None),
+            (missing, "completed", True, {**manual, "base": "old-base"}, None),
             (missing, "completed", True, {**manual, "head": "old-head"}, None),
             (legacy, "completed", True, versions, "legacy"),
             (legacy, "completed", True, None, None),
