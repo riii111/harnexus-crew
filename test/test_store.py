@@ -124,7 +124,7 @@ class LockBetweenProcesses(StoreBetweenProcesses):
         self.assertIs(False, waited["ok"])
         self.assertRegex(
             waited["message"],
-            r"chats\.lock stayed locked: another harnexus-crew adapter \(pid \d+\) is using this session$",
+            r"chats\.lock stayed locked: another harnexus-crew process \(pid \d+\) is using this session$",
         )
 
     def race_for_a_dead_holders_lock(self):

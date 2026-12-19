@@ -18,7 +18,7 @@ pub async fn[T] with_lock(
   let until = @async.now() + wait_ms.to_int64()
 
   while true {
-    let taken = Some(acquire(path, "harnexus-crew adapter")) catch {
+    let taken = Some(acquire(path, "harnexus-crew process")) catch {
       failed => {
         if @async.now() >= until {
           @failure.fail("\{path} stayed locked: \{failed.message()}")

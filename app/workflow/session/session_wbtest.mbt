@@ -509,3 +509,37 @@ fn with_member(request : Json, key : String, value : Json) -> Json {
 fn exists(path : String) -> Bool {
   @store.path_exists(path)
 }
+
+///|
+async test "resolve refuses a busy send and accepts a fresh decision after release" {
+  with_rig("resolve-interrupted-send", [], rig => {
+    let ctx = rig.context([])
+    let args : @workflow.ResolveInput = {
+      request: rig.write_launch_file(),
+      sent: false,
+      thread_id: None,
+    }
+    let pending = "\{rig.launch_dir()}/pending.json"
+    let lock = "\{rig.launch_dir()}/autonomy.lock"
+
+    for metadata in [[], autonomy_metadata("w1", "first", "event")] {
+      let record = Map::from_array(metadata)
+      record["status"] = Json::string("sending")
+      record["tool"] = Json::string("create_thread")
+      write_text(pending, Json::object(record).stringify())
+      let token = @store.acquire(lock, "test")
+      let start = @async.now()
+      let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
+      let elapsed = @async.now() - start
+      @store.release(lock, token)
+
+      assert_true(failure.contains("stayed locked"))
+      assert_true(elapsed < 1000)
+      assert_eq(read_state(pending), Json::object(record))
+
+      ignore(resolve_in(ctx, args))
+
+      assert_false(exists(pending))
+    }
+  })
+}

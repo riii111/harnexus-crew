@@ -38,9 +38,11 @@ Cloudでのレビュー（Codex CLI）と `cloud` コマンドは含まず、`re
 | それ以外（`unknown`、未知の結果名など）                  | `pending.json` を `unknown` にして答えを残す             | 失敗。再送せず、Appで確かめるよう案内する |
 
 2つの実行が同時に始まっても、`create_thread` を送るのは1つだけである。
-送信中に実行が死んだときの `pending.json`（`sending`）は自動では回収せず、`resolve --sent` または `--not-sent` で解く。
-`launch`・`review` はロックファイルを使わず、この排他作成が使用中の判定を兼ねる。
-ロックの待機・回収（`store::with_lock`・`acquire`）は、Cloudレビューとアダプターだけが使う。
+通常・自律どちらの依頼でも、`launch`・`review` は送信結果を記録するまでセッションの `autonomy.lock` を保持する。
+`resolve` は同じロックを取得し、待機前と保留の保存先・内容が一致する場合だけ処理する。
+通常・自律ともに、保留が `sending` なら `resolve` はロック競合時に待たずに失敗する。
+それ以外の保留では、ロックの取得を最大30秒待つ。
+送信元が終了しても `pending.json` が `sending` のまま残った場合は、Appで送信結果を確認してから `resolve --sent` または `--not-sent` で記録する。
 
 ## 共有する検査
 
