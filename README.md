@@ -1,16 +1,47 @@
 # harnexus-crew
 
-harnexus-crew is a CLI that helps an AI orchestrator manage parallel tasks from assignment through post-merge follow-up.
+harnexus-crew gives AI orchestrators a CLI to track task state across the entire development workflow, from delegation through post-merge follow-up.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/crew-dark.svg">
   <img src="docs/crew.svg" alt="The orchestrator uses Crew to launch workers, request independent reviews and track PRs and CI. The optional task list shows whose turn it is.">
 </picture>
 
-With [local monitoring](#local-monitoring) enabled, the orchestrator can pick up where it left off without reopening every chat.
+## Task states
 
-For example, if a worker pushes a fix after approval, Crew shows that the approval covers an earlier commit.
-The orchestrator decides whether to merge. Afterward, any recorded follow-up stays on the list until the orchestrator accepts the result.
+With [local monitoring](#local-monitoring) enabled, Crew reports one overall state per task and shows whose turn it is at each step.
+
+| Overall state | What it means |
+| --- | --- |
+| `working` | A worker or reviewer is active. |
+| `waiting` | All tracked workers and reviewers are idle. |
+| `finished` | The orchestrator has accepted the completion report. |
+| `unknown` | Crew lacks enough information to determine the state. |
+
+Steps can overlap. For example, a task stays `working` while a reviewer is active, even if CI is still pending.
+Once only CI is running, the task moves to `waiting`.
+
+The default list shows steps that still need attention or have a pending result.
+
+| Step | Status | Whose turn |
+| --- | --- | --- |
+| Handoff | `pending` or `unconfirmed` | Orchestrator |
+| Implementation | `working` | Worker |
+| Independent review | `requested` | Reviewer |
+| Review result delivery | `unconfirmed` | Orchestrator |
+| PR review threads | `unresolved` | Unknown |
+| Merge conflict | `conflicting` | Worker |
+| Required CI checks | `pending` | CI |
+| Required CI checks | `failed` | Worker |
+| Required CI checks | `required_unknown` | Orchestrator |
+| Pre-merge condition | `open` | Assigned participant |
+| Completion after PR merge or closure | `report_unconfirmed` | Orchestrator |
+| Post-merge follow-up | `open` | Assigned participant |
+
+The orchestrator also handles stalled, failed or interrupted turns and gaps in monitoring.
+
+A task can be `finished` while a recorded follow-up remains open.
+Use `--all` to include [steps that need no further action](docs/autonomy-wake.md#工程別の判定).
 
 ## Get started
 
@@ -85,7 +116,8 @@ python3 -m scripts.autonomy_wake list \
   --actor orchestrator
 ```
 
-The list includes [merge evidence and gaps](docs/autonomy-wake.md#マージ判断の根拠) and [follow-ups recorded during review](docs/autonomy-wake.md#影響の調査結果と条件).
+Before merging, the orchestrator can check [merge evidence and gaps](docs/autonomy-wake.md#マージ判断の根拠).
+For example, Crew flags approvals that cover an earlier commit and lists [conditions recorded during review](docs/autonomy-wake.md#影響の調査結果と条件).
 
 For alerts, schedule [`run`](docs/autonomy-wake.md#実行).
 It notifies the orchestrator about stalls, failed checks and delivery problems while normal progress stays quiet.
