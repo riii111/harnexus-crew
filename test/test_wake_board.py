@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scripts.wake_board import board
 from scripts.autonomy_wake import cycle, overview
 from harness.wake import Fixture
 
@@ -110,25 +111,47 @@ class TurnOverviewTest(unittest.TestCase):
         self.assertEqual(listed["gaps"], [])
         self.assertEqual(summary(listed), [("implementation", "stalled", 1, "orchestrator"), ("implementation", "working", 1, "worker")])
 
-    def test_failure_reported_before_stays_without_a_count_while_it_cannot_be_read(self):
-        def lose_the_pr(rig):
-            rig.fixture.pr_fails = True
+    def test_carried_findings_keep_their_references_until_recovery(self):
+        cases = [
+            ("review_threads", "unresolved", {"threads": ["a", "b"]}, 2),
+            ("conflict", "conflicting", {"merge_state": "DIRTY"}, 1),
+            ("ci", "failed", {"failed_checks": 1}, 1),
+        ]
 
-        def lose_every_target(rig):
-            rig.fixture.tasks["task"]["prsKnown"] = False
+        for step, status, inputs, count in cases:
+            for loss in ("pr_fails", "head_changes", "targets"):
+                with self.subTest(step=step, loss=loss):
+                    rig = Rig()
+                    rig.fixture.watches = [WATCH]
+                    vars(rig.fixture).update(inputs)
+                    initial = next(row for row in rig.run(1)["rows"] if row["step"] == step)
+                    part, = initial["breakdown"]
+                    self.assertEqual((part["status"], part["carried"], part["count"]), (status, False, count))
 
-        for lose in (lose_the_pr, lose_every_target):
-            rig = Rig()
-            rig.fixture.watches = [WATCH]
-            rig.fixture.failed_checks = 1
-            rig.run(1)
-            lose(rig)
+                    if loss == "targets":
+                        rig.fixture.tasks["task"]["prsKnown"] = False
+                    else:
+                        setattr(rig.fixture, loss, True)
 
-            for rows in (rig.list(2)["rows"], rig.run(2)["rows"]):
-                with self.subTest(lose=lose.__name__, rows=rows):
-                    part = next(row for row in rows if row["step"] == "ci")["breakdown"][0]
+                    for observe in (rig.list, rig.run):
+                        rig.fixture.pr_reads = 0
+                        row = next(row for row in observe(2)["rows"] if row["step"] == step)
+                        self.assertIsNone(row["count"])
+                        self.assertEqual(row["breakdown"], [dict(part, carried=True, count=None)])
 
-                    self.assertEqual((part["status"], part["carried"], part["count"]), ("failed", True, None))
+                    rig.fixture = Fixture()
+                    rig.fixture.watches = [WATCH]
+                    rig.manifest["tasks"] = rig.fixture.tasks
+                    self.assertNotIn(status, [row["status"] for row in rig.run(3)["rows"]])
+
+    def test_carried_threads_make_only_the_total_and_their_own_count_unknown(self):
+        other = "https://github.com/a/b/pull/2"
+        current = [(f"pr:task:{PR}", f"review_unresolved:{PR}:a")]
+        carried = [(f"pr:task:{other}", f"review_unresolved:{other}:b")]
+        row, = board({"task": {}}, {}, current, carried)["rows"]
+
+        self.assertIsNone(row["count"])
+        self.assertEqual({part["carried"]: part["count"] for part in row["breakdown"]}, {False: 1, True: None})
 
     def test_review_moves_from_the_reviewer_to_the_orchestrator_until_its_return_is_confirmed(self):
         rig = Rig()
