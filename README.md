@@ -1,79 +1,91 @@
 # harnexus-crew
 
-My CLI for starting workers, requesting reviews, and monitoring PRs in [harnexus](https://github.com/riii111/harnexus).
-Shared as a reference for Codex App and T3 Code setups using my workflow and prompt templates.
+harnexus-crew is a CLI that helps an AI orchestrator manage parallel tasks from assignment through post-merge follow-up.
 
-## Install
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/crew-dark.svg">
+  <img src="docs/crew.svg" alt="The orchestrator uses Crew to launch workers, request independent reviews and track PRs and CI. The optional task list shows whose turn it is.">
+</picture>
 
-Requires Git, a C compiler, and either Nix or the MoonBit version pinned in [flake.nix](flake.nix).
+With [local monitoring](#local-monitoring) enabled, the orchestrator can pick up where it left off without reopening every chat.
 
-From this checkout, run:
+For example, if a worker pushes a fix after approval, Crew shows that the approval covers an earlier commit.
+The orchestrator decides whether to merge. Afterward, any recorded follow-up stays on the list until the orchestrator accepts the result.
+
+## Get started
+
+Install Git, a C compiler and either Nix or the MoonBit version pinned in [flake.nix](flake.nix).
+Then run the installer from this checkout and add `~/.local/bin` to your `PATH`.
 
 ```sh
 scripts/install.sh
 ```
 
-Installs `harnexus-crew` to `~/.local/bin`.
-Add that directory to `PATH`.
-Use `scripts/install.sh --prefix /absolute/path` for another location.
-The script builds with `moon` on `PATH`, or with the pinned toolchain through `nix develop` when there is none.
-If the build or its checks fail, the installed binary stays as it was.
+Set absolute paths to your [worker](https://github.com/riii111/dotfiles/blob/main/dot_codex/skills/task-session-launch/references/worker.md) and [reviewer](https://github.com/riii111/dotfiles/blob/main/dot_codex/skills/task-review-cycle/references/reviewer.md) templates in `~/.config/harnexus/task.json` (or `$XDG_CONFIG_HOME/harnexus/task.json`).
 
-## Use
+```json
+{
+  "templates": {
+    "worker": "/absolute/path/to/worker.md",
+    "reviewer": "/absolute/path/to/reviewer.md"
+  }
+}
+```
 
-Run commands from a worker or orchestration chat in harnexus or T3 Code.
+Run `harnexus-crew check` to verify the paths.
+For local reviews, add `~/review-home` as a project in the Codex App.
 
-Set prompt template paths in `~/.config/harnexus/task.json` (under `$XDG_CONFIG_HOME` when set).
-Both `templates.worker` and `templates.reviewer` take absolute paths.
-For local reviews, add `~/review-home` as a project in Codex App.
-PR monitoring requires [pr-wake](https://github.com/riii111/pr-wake) on `PATH`.
-Local Codex reviews and PR links use `harnexus autonomy origin` when harnexus is installed; update harnexus to a version that supports it.
-PR links, including an autonomous worker's, preserve an existing owner's registration.
+## Usage
 
-| Command                                        | Purpose                                  |
-| ---------------------------------------------- | ---------------------------------------- |
-| `harnexus-crew launch --request launch.json`   | Start a worker in its own worktree.      |
-| `harnexus-crew review --request review.json`   | Request an independent review.           |
-| `harnexus-crew state`                          | Inspect tracked workers and reviews.     |
-| `harnexus-crew cloud --prompt-file request.md` | Start a Claude Cloud session in the app. |
-| `harnexus-crew watch --link <PR URL>`          | Link PR monitoring to the current chat.  |
+Run these commands from a Codex App chat. See the [workflow examples](docs/autonomy-workflow.md) for request files and the review cycle.
 
-Use `harnexus-crew state --request review.json --compact` to inspect a session without its last prompt.
-If the caller has no matching state or pending record, compact output says so and points to the parent and generation listing.
+| Command | Action |
+| --- | --- |
+| `harnexus-crew launch --request launch.json` | Start a worker in its own worktree. |
+| `harnexus-crew review --request review.json` | Request an independent review. |
+| `harnexus-crew state` | List tracked workers and reviews. |
+| `harnexus-crew state --request review.json --compact` | Check a review without printing the last prompt. |
+| `harnexus-crew watch --link <PR URL>` | Link the PR to this chat via [pr-wake](https://github.com/riii111/pr-wake). |
+| `harnexus-crew cloud --prompt-file request.md` | Start a Claude Cloud session. |
 
-## Optional: keep the current thread in charge
+Use `harnexus-crew --help` for options and `harnexus-crew environment` to check the current environment.
 
-Install the autonomy-capable harnexus host first. From a **stable** crew checkout, link the explicitly invoked Skills once:
+<details>
+<summary>Using T3 Code</summary>
+
+Crew supports `launch`, `review`, `state` and `resolve` through the `t3` CLI.
+Run `t3 project add ~/review-home` before the first review and put `reply-T3.md` beside the other reviewer replies.
+Then check the `t3` section of `harnexus-crew check`.
+
+Set thinking levels and change the model for re-reviews in T3 Code.
+PR monitoring requires a T3-compatible version of pr-wake. Cloud sessions require the Codex App.
+
+</details>
+
+## Local monitoring
+
+To keep the current [harnexus](https://github.com/riii111/harnexus) thread in charge, link the autonomy skills from a checkout you plan to keep.
 
 ```sh
 python3 scripts/link-autonomy-skills.py "${CODEX_HOME:-$HOME/.codex}/skills"
 ```
 
-For Claude Code's Skill directory use `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"` instead. The links follow this checkout's updates and never overwrite an existing Skill. Linking installs instructions only: it does not activate a thread or start a service. To uninstall, remove only the links installed by this script.
+In that thread, invoke `$autonomy-start` with a goal, permissions and a stopping condition.
+Use `$autonomy-stop` to end the delegation.
 
-In a supported local harnexus thread, use `$autonomy-start` with the goal, allowed work and stopping condition, and `$autonomy-stop` to return to ordinary conversation. An Issue is optional. Calling task-orchestration alone does not enable this mode. Autonomous launches use the normal crew request, but pass through the host's generation check via `launch --autonomy-generation ID`. T3 Code and unattached cloud sessions have no such host gate; never substitute an ordinary launch there. The registered worker requests reviews through `review --autonomy-generation ID` and receives the results directly through the host gate. See [the Issue-free and worker-to-parent walkthroughs](docs/autonomy-workflow.md) for autonomy examples.
+For a live task list, follow the [monitoring guide](docs/autonomy-wake.md) to configure the observer and initialize the state file.
+The monitor runs from this checkout and needs Python 3, `harnexus observer progress`, `harnexus-crew` and [gh-loupe](https://github.com/riii111/gh-loupe).
 
-To let Dots wake a parent, invoke [`$autonomy-wake-setup`](skills/autonomy-wake-setup/SKILL.md) once on the approved PC. It enables harnexus's observer inbox, records which workspaces and repositories the observer may see, and gives the steps for the Dots scheduled run. After setup, `$autonomy-start` permits the observer for each generation, so no link is needed for each case.
+To see just the steps that need the orchestrator's attention, run this read-only query.
+Omit `--actor orchestrator` to include other participants and steps with no known assignee.
 
-## T3 Code
+```sh
+python3 -m scripts.autonomy_wake list \
+  --manifest /absolute/manifest.json --state /absolute/state.json \
+  --actor orchestrator
+```
 
-`launch`, `review`, `state` and `resolve` also work in T3 Code through its `t3` CLI.
-Before the first review, run `t3 project add ~/review-home`.
-The reviewer template needs a `reply-T3.md` beside its other replies.
-The task skills need `T3CODE_THREAD_ID` and T3 Code's thread tools, such as `t3_thread_wait`.
-`harnexus-crew check` reports template readiness under `t3`.
+The list includes [merge evidence and gaps](docs/autonomy-wake.md#マージ判断の根拠) and [follow-ups recorded during review](docs/autonomy-wake.md#影響の調査結果と条件).
 
-Set thinking levels in T3 Code; `--thinking` is refused.
-Change the model for a re-review in T3 Code; `--model` is refused for re-reviews.
-PR monitoring in T3 Code needs a pr-wake that supports T3 Code.
-`name --pr` keeps the thread's title in T3 Code.
-`cloud` works only in the Codex App.
-`t3` is found on `PATH` or at `~/.t3/bin/t3`.
-Use `HARNEXUS_T3_BIN` to specify another path.
-
-## Troubleshooting
-
-- `harnexus-crew --help`: Command options.
-- `harnexus-crew check`: Validate configured prompt templates.
-- `harnexus-crew environment`: Identify the current execution environment.
-- `unsupported`: Update harnexus and restart the app.
+For alerts, schedule [`run`](docs/autonomy-wake.md#実行).
+It notifies the orchestrator about stalls, failed checks and delivery problems while normal progress stays quiet.
