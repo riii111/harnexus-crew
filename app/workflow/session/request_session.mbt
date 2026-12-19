@@ -64,12 +64,20 @@ async fn resolve_in(
     @failure.fail("nothing is pending")
   }
 
-  @store.with_lock(@path.dirname(session.pending_path), "autonomy", () => {
+  let directory = @path.dirname(session.pending_path)
+  @store.with_lock_status(directory, "autonomy", waited => {
     let locked = open_requested_session(ctx, args.request)
     if locked.pending_path != session.pending_path ||
       state_json(locked.pending) != Json::object(pending) {
       @failure.fail(
         "the pending operation changed; inspect state before resolving",
+      )
+    }
+
+    // A sender can die without updating the record, so a decision made while it was sending is stale.
+    if waited && pending.get("status") == Some(Json::string("sending")) {
+      @failure.fail(
+        "the session was busy while sending; check the App before resolving again",
       )
     }
 

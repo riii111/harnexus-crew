@@ -509,3 +509,33 @@ fn with_member(request : Json, key : String, value : Json) -> Json {
 fn exists(path : String) -> Bool {
   @store.path_exists(path)
 }
+
+///|
+async test "resolve that waited during a send requires a fresh decision even if sending is unchanged" {
+  with_rig("resolve-interrupted-send", [], rig => {
+    let ctx = rig.context([])
+    let args : @workflow.ResolveInput = {
+      request: rig.write_launch_file(),
+      sent: false,
+      thread_id: None,
+    }
+    let pending = "\{rig.launch_dir()}/pending.json"
+    write_text(pending, "{\"status\":\"sending\",\"tool\":\"create_thread\"}")
+    let lock = "\{rig.launch_dir()}/autonomy.lock"
+    let token = @store.acquire(lock, "test")
+
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        @async.sleep(150)
+        @store.release(lock, token)
+      })
+
+      let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
+      assert_true(failure.contains("check the App"))
+    })
+
+    assert_true(exists(pending))
+    ignore(resolve_in(ctx, args))
+    assert_false(exists(pending))
+  })
+}
