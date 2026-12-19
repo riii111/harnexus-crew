@@ -5,7 +5,7 @@
   "env": {
     "CLAUDE_CODE_REMOTE": "true",
     "CLAUDE_CODE_SESSION_ID": "worker-session",
-    "HARNEXUS_CODEX_BIN": "{{root}}/bin/codex"
+    "HARNEXUS_CODEX_BIN": "{{root}}/bin/custom-codex"
   },
   "seed": {
     "skills": "test/fixtures/task-skills"
@@ -28,7 +28,8 @@
     ]
   ],
   "commands": {
-    "codex": {
+    "codex": { "exit": 1 },
+    "custom-codex": {
       "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"01a18d52-e03a-74c1-a50e-4e697b47172b\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_0\",\"type\":\"agent_message\",\"text\":\"判定: LGTM\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}\n"
     }
   }
