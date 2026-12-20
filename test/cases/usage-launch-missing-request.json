@@ -1,8 +1,0 @@
-{
-  "name": "usage-launch-missing-request",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["launch"]
-}

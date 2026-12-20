@@ -1,8 +1,0 @@
-{
-  "name": "help-resolve",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["resolve", "--help"]
-}

@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from recordings import inputs
+
 from .cases import REPO
 
 GENERATION = "dc15c29c-c304-463b-bdc2-387bb2b667d4"
@@ -12,8 +14,8 @@ PR = "https://github.com/o/r/pull/3"
 
 
 def scenario():
-    launch = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
-    review = json.loads((REPO / "test/cases/review-creates-reviewer.json").read_text())
+    launch = inputs("launch-creates-worker")
+    review = inputs("review-creates-reviewer")
     launch.update(name="monitor-contract", argv=[], git=review["git"])
     launch["files"].update(review["files"])
     launch["env"]["FAKE_AUTONOMOUS_WORKER"] = "w1"

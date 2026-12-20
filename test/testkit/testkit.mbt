@@ -5,11 +5,11 @@ pub fn env_of(pairs : Array[(String, String)]) -> @environment.Env {
 
 ///|
 /// The message `body` fails with, or "" when it succeeds.
-pub async fn failure_of(
-  body : async () -> Unit raise @failure.TaskFailed,
+pub async fn[T] failure_of(
+  body : async () -> T raise @failure.TaskFailed,
 ) -> String {
   try {
-    body()
+    ignore(body())
     ""
   } catch {
     failed => failed.message()

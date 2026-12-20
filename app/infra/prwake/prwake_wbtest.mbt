@@ -79,7 +79,7 @@ async test "a failing pr-wake is reported with its exit status and trimmed stder
     rig.plan(1, name="pr-wake", exit=3, stderr=" \u{A0}boom\n ", out="{}")
 
     let message = @app_testkit.failure_of(() => {
-      ignore(call(rig.env([]), ["status", "--json"]))
+      call(rig.env([]), ["status", "--json"])
     })
 
     assert_eq(message, "pr-wake watch status --json failed with exit 3: boom")
@@ -92,7 +92,7 @@ async test "a failing pr-wake that said nothing is reported with its exit status
     rig.plan(1, name="pr-wake", exit=2)
 
     let message = @app_testkit.failure_of(() => {
-      ignore(call(rig.env([]), ["release", "u"]))
+      call(rig.env([]), ["release", "u"])
     })
 
     assert_eq(message, "pr-wake watch release u failed with exit 2")
@@ -104,9 +104,7 @@ async test "stderr counts as said when it holds only U+0085, which JavaScript do
   with_pr_wake("c-4c", rig => {
     rig.plan(1, name="pr-wake", exit=1, stderr="\n \u{85}\n")
 
-    let message = @app_testkit.failure_of(() => {
-      ignore(call(rig.env([]), ["sender"]))
-    })
+    let message = @app_testkit.failure_of(() => call(rig.env([]), ["sender"]))
 
     assert_eq(message, "pr-wake watch sender failed with exit 1: \u{85}")
   })
@@ -123,7 +121,7 @@ async test "output that is not one JSON object fails even when pr-wake succeeded
       rig.plan(index + 1, name="pr-wake", out~)
 
       assert_eq(
-        @app_testkit.failure_of(() => ignore(call(rig.env([]), ["sender"]))),
+        @app_testkit.failure_of(() => call(rig.env([]), ["sender"])),
         "pr-wake watch sender printed no JSON object",
         msg=out,
       )
@@ -139,7 +137,7 @@ async test "a pr-wake past its deadline is stopped and reported" {
 
       let (message, elapsed) = @testkit.timed(() => {
         @app_testkit.failure_of(() => {
-          ignore(call_within(rig.env([]), ["status", "--json"], 200))
+          call_within(rig.env([]), ["status", "--json"], 200)
         })
       })
 

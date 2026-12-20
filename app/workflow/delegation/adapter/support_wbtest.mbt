@@ -13,7 +13,10 @@ priv struct Place {
 }
 
 ///|
-async fn with_place(name : String, body : async (Place) -> Unit) -> Unit {
+async fn with_place(
+  name : String,
+  body : async (Place, @async.TaskGroup) -> Unit,
+) -> Unit {
   @testkit.serial(() => {
     let root = @testkit.scratch(name)
     defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
@@ -26,7 +29,7 @@ async fn with_place(name : String, body : async (Place) -> Unit) -> Unit {
       failed => abort(failed.user_message())
     }
 
-    body(at)
+    @async.with_task_group(group => body(at, group))
   })
 }
 
@@ -125,9 +128,9 @@ fn connect(
 
           let members = [
             ("v", Json::number(1.0)),
-            ("type", str("response")),
+            ("type", "response"),
             ("id", field(line, "id").unwrap()),
-            ("bridgeId", str("b1")),
+            ("bridgeId", "b1"),
           ]
 
           if reply is Object(fields) {
@@ -165,22 +168,22 @@ async fn Adapter::receive(self : Adapter, raw : String) -> Unit noraise {
 ///|
 fn hello_line(mode : String) -> Array[(String, Json)] {
   [
-    ("type", str("hello")),
-    ("bridgeId", str("b1")),
-    ("adapterId", str("taskctl")),
+    ("type", "hello"),
+    ("bridgeId", "b1"),
+    ("adapterId", "taskctl"),
     ("mode", str(mode)),
-    ("versions", Json::array([Json::number(1.0)])),
+    ("versions", [Json::number(1.0)]),
   ]
 }
 
 ///|
 fn ready_line(bindings : Array[Json]) -> Array[(String, Json)] {
   [
-    ("type", str("ready")),
-    ("bridgeId", str("b1")),
+    ("type", "ready"),
+    ("bridgeId", "b1"),
     ("bindings", Json::array(bindings)),
-    ("pending", Json::array([])),
-    ("conflicts", Json::array([])),
+    ("pending", []),
+    ("conflicts", []),
   ]
 }
 
@@ -193,8 +196,8 @@ fn turn_line(
   text~ : String = "",
 ) -> Array[(String, Json)] {
   [
-    ("type", str("event")),
-    ("event", str("turn")),
+    ("type", "event"),
+    ("event", "turn"),
     ("turnId", str(turn_id)),
     ("threadId", str(thread_id)),
     ("conversationId", str(conversation)),
@@ -206,16 +209,16 @@ fn turn_line(
 ///|
 /// Records of a Cloud session in which the reviewer judged a head.
 fn judged(head : String, reviewer~ : String = "R1") -> Array[Json] {
-  let output = object([
-    ("status", str("completed")),
-    ("verdict", str("LGTM")),
-    ("taskId", str("harnexus-1")),
-    ("base", str("b1")),
-    ("head", str(head)),
-    ("reviewer", str(reviewer)),
-    ("answer", str("判定: LGTM \{head}")),
-    ("state", str("/tmp/state.json")),
-  ])
+  let output : Json = {
+    "status": "completed",
+    "verdict": "LGTM",
+    "taskId": "harnexus-1",
+    "base": "b1",
+    "head": str(head),
+    "reviewer": str(reviewer),
+    "answer": "判定: LGTM \{head}",
+    "state": "/tmp/state.json",
+  }
   ran("t-\{head}-\{reviewer}", text_of(output))
 }
 
@@ -233,54 +236,37 @@ fn two_reviews() -> Array[Json] {
 /// The two records a tool call leaves: the call and its result.
 fn ran(id : String, content : String) -> Array[Json] {
   [
-    object([
-      ("type", str("assistant")),
-      ("uuid", str("a-\{id}")),
-      (
-        "message",
-        object([
-          ("role", str("assistant")),
-          (
-            "content",
-            Json::array([
-              object([
-                ("type", str("tool_use")),
-                ("id", str(id)),
-                ("name", str("Bash")),
-                ("input", object([])),
-              ]),
-            ]),
-          ),
-        ]),
-      ),
-    ]),
-    object([
-      ("type", str("user")),
-      ("uuid", str("u-\{id}")),
-      (
-        "message",
-        object([
-          ("role", str("user")),
-          (
-            "content",
-            Json::array([
-              object([
-                ("type", str("tool_result")),
-                ("tool_use_id", str(id)),
-                ("content", str(content)),
-                ("is_error", Json::boolean(false)),
-              ]),
-            ]),
-          ),
-        ]),
-      ),
-    ]),
+    {
+      "type": "assistant",
+      "uuid": "a-\{id}",
+      "message": {
+        "role": "assistant",
+        "content": [
+          { "type": "tool_use", "id": str(id), "name": "Bash", "input": {} },
+        ],
+      },
+    },
+    {
+      "type": "user",
+      "uuid": "u-\{id}",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": str(id),
+            "content": str(content),
+            "is_error": false,
+          },
+        ],
+      },
+    },
   ]
 }
 
 ///|
 fn done_answer() -> Json {
-  object([("outcome", str("done"))])
+  { "outcome": "done" }
 }
 
 ///|
@@ -290,7 +276,7 @@ fn write_chats_file(at : Place, chats : Json) -> Unit {
 
 ///|
 fn bound_chat(thread_id : String) -> Json {
-  object([("threadId", str(thread_id)), ("session", str(session))])
+  { "threadId": str(thread_id), "session": str(session) }
 }
 
 ///|

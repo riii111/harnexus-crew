@@ -1,29 +1,30 @@
 ///|
-test "absolute template paths are accepted" {
-  inspect(
-    read("{\"templates\":{\"worker\":\"/w\",\"reviewer\":\"/r\"}}"),
-    content="ok worker=/w reviewer=/r",
-  )
-}
-
-///|
-test "either template path may be left out" {
-  inspect(read("{\"templates\":{}}"), content="ok worker=- reviewer=-")
-
-  inspect(
-    read("{\"templates\":{\"worker\":\"/w\"}}"),
-    content="ok worker=/w reviewer=-",
-  )
-
-  inspect(
-    read("{\"templates\":{\"reviewer\":\"/r\"}}"),
-    content="ok worker=- reviewer=/r",
-  )
-}
-
-///|
-test "a config that is not an object is refused" {
-  inspect(read("[]"), content="/c/task.json is invalid: it must be an object")
+test "template paths are optional but must be absolute and unknown fields are rejected" {
+  for
+    (input, expected) in [
+      (
+        "{\"templates\":{\"worker\":\"/w\",\"reviewer\":\"/r\"}}", "ok worker=/w reviewer=/r",
+      ),
+      ("{\"templates\":{}}", "ok worker=- reviewer=-"),
+      ("{\"templates\":{\"worker\":\"/w\"}}", "ok worker=/w reviewer=-"),
+      ("{\"templates\":{\"reviewer\":\"/r\"}}", "ok worker=- reviewer=/r"),
+      ("[]", "/c/task.json is invalid: it must be an object"),
+      (
+        "{\"templates\":{\"worker\":\"w\"}}", "/c/task.json is invalid: templates.worker must be an absolute path",
+      ),
+      (
+        "{\"templates\":{\"reviewer\":null}}", "/c/task.json is invalid: templates.reviewer must be an absolute path",
+      ),
+      (
+        "{\"templates\":{},\"other\":1}", "/c/task.json is invalid: unknown field \"other\"",
+      ),
+      (
+        "{\"templates\":{\"x\":1}}", "/c/task.json is invalid: unknown field \"templates.x\"",
+      ),
+    ] {
+    let actual = read(input)
+    assert_eq((input, actual), (input, expected))
+  }
 }
 
 ///|
@@ -35,32 +36,6 @@ test "a config without a templates object is refused" {
       msg=text,
     )
   }
-}
-
-///|
-test "a template path must be an absolute string" {
-  inspect(
-    read("{\"templates\":{\"worker\":\"w\"}}"),
-    content="/c/task.json is invalid: templates.worker must be an absolute path",
-  )
-
-  inspect(
-    read("{\"templates\":{\"reviewer\":null}}"),
-    content="/c/task.json is invalid: templates.reviewer must be an absolute path",
-  )
-}
-
-///|
-test "unknown keys are refused at both levels" {
-  inspect(
-    read("{\"templates\":{},\"other\":1}"),
-    content="/c/task.json is invalid: unknown field \"other\"",
-  )
-
-  inspect(
-    read("{\"templates\":{\"x\":1}}"),
-    content="/c/task.json is invalid: unknown field \"templates.x\"",
-  )
 }
 
 ///|

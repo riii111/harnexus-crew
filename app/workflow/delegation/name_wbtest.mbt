@@ -42,13 +42,13 @@ async test "the launch of a thread is found among the launches by their state, s
 test "a value counts as present unless it is null, false, zero or empty" {
   let cases = [
     (Json::null(), false),
-    (Json::boolean(false), false),
+    (false, false),
     (Json::number(0.0), false),
-    (Json::string(""), false),
-    (Json::array([]), false),
-    (Json::object({}), false),
-    (Json::string("0"), true),
-    (Json::array([Json::null()]), true),
+    ("", false),
+    ([], false),
+    ({}, false),
+    ("0", true),
+    ([Json::null()], true),
     (Json::number(-1.0), true),
   ]
 
@@ -60,10 +60,7 @@ test "a value counts as present unless it is null, false, zero or empty" {
 
 ///|
 test "the first value that is not null is chosen" {
-  assert_eq(
-    show(first_set([Json::null(), Json::string("a"), Json::string("b")])),
-    "\"a\"",
-  )
+  assert_eq(show(first_set([Json::null(), "a", "b"])), "\"a\"")
 }
 
 ///|

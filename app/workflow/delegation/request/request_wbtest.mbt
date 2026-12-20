@@ -1,54 +1,39 @@
 ///|
-async test "a launch request keeps the members it was given, null included" {
-  inspect(
-    launch(
-      "{\"taskId\":\"T-1\",\"documentRefs\":[\"/fx/doc.md\"],\"completionTarget\":\"draft_pr\",\"projectId\":\"p\",\"startingBranch\":null}",
-    ),
-    content="ok {\"taskId\":\"T-1\",\"documentRefs\":[\"/fx/doc.md\"],\"completionTarget\":\"draft_pr\",\"projectId\":\"p\",\"startingBranch\":null}",
-  )
-}
-
-///|
-async test "a launch request that is not a JSON object is refused" {
-  inspect(launch("[]"), content="refused: request must be a JSON object")
-}
-
-///|
-async test "a launch request with unknown members is refused, naming them in order" {
-  inspect(
-    launch(
-      "{\"taskId\":\"T\",\"foo\":1,\"bar\":1,\"documentRefs\":[\"https://e.com/t\"],\"completionTarget\":\"merge\",\"projectId\":\"p\"}",
-    ),
-    content="refused: unknown request fields: bar, foo",
-  )
-}
-
-///|
-async test "a launch request without required members is refused, naming them in order" {
-  inspect(
-    launch("{\"taskId\":\"T\"}"),
-    content="refused: missing request fields: completionTarget, documentRefs, projectId",
-  )
-}
-
-///|
-async test "a launch request with several invalid members is refused on the first in member order" {
-  inspect(
-    launch(
-      "{\"taskId\":\"bad id\",\"completionTarget\":\"nope\",\"documentRefs\":[\"https://e.com/t\"],\"projectId\":\"p\"}",
-    ),
-    content="refused: taskId must start with a letter, digit, _ or # and contain only letters, digits and _ . # / : -",
-  )
-}
-
-///|
-async test "a launch request with an unknown completion target is refused" {
-  inspect(
-    launch(
-      "{\"taskId\":\"T\",\"completionTarget\":\"nope\",\"documentRefs\":[\"https://e.com/t\"],\"projectId\":\"p\"}",
-    ),
-    content="refused: completionTarget must be implementation, draft_pr, or merge",
-  )
+async test "launch checks the task ID before completion target and rejects duplicate documents" {
+  for
+    (input, expected) in [
+      (
+        "{\"taskId\":\"T-1\",\"documentRefs\":[\"/fx/doc.md\"],\"completionTarget\":\"draft_pr\",\"projectId\":\"p\",\"startingBranch\":null}",
+        "ok {\"taskId\":\"T-1\",\"documentRefs\":[\"/fx/doc.md\"],\"completionTarget\":\"draft_pr\",\"projectId\":\"p\",\"startingBranch\":null}",
+      ),
+      ("[]", "refused: request must be a JSON object"),
+      (
+        "{\"taskId\":\"T\",\"foo\":1,\"bar\":1,\"documentRefs\":[\"https://e.com/t\"],\"completionTarget\":\"merge\",\"projectId\":\"p\"}",
+        "refused: unknown request fields: bar, foo",
+      ),
+      (
+        "{\"taskId\":\"T\"}", "refused: missing request fields: completionTarget, documentRefs, projectId",
+      ),
+      (
+        "{\"taskId\":\"bad id\",\"completionTarget\":\"nope\",\"documentRefs\":[\"https://e.com/t\"],\"projectId\":\"p\"}",
+        "refused: taskId must start with a letter, digit, _ or # and contain only letters, digits and _ . # / : -",
+      ),
+      (
+        "{\"taskId\":\"T\",\"completionTarget\":\"nope\",\"documentRefs\":[\"https://e.com/t\"],\"projectId\":\"p\"}",
+        "refused: completionTarget must be implementation, draft_pr, or merge",
+      ),
+      (
+        launch_text(refs="\"https://e.com/a\",\"https://e.com/a\""),
+        "refused: documentRefs must not contain duplicate references",
+      ),
+      (
+        launch_text(refs=""),
+        "refused: documentRefs must be a nonempty list of paths or URLs",
+      ),
+    ] {
+    let actual = launch(input)
+    assert_eq((input, actual), (input, expected))
+  }
 }
 
 ///|
@@ -103,22 +88,6 @@ async test "a document reference that is a missing path, a relative path or a UR
 }
 
 ///|
-async test "a document reference listed twice is refused" {
-  inspect(
-    launch(launch_text(refs="\"https://e.com/a\",\"https://e.com/a\"")),
-    content="refused: documentRefs must not contain duplicate references",
-  )
-}
-
-///|
-async test "an empty list of document references is refused" {
-  inspect(
-    launch(launch_text(refs="")),
-    content="refused: documentRefs must be a nonempty list of paths or URLs",
-  )
-}
-
-///|
 async test "a starting branch that is a name Git would take, or null, is kept as given" {
   for branch in ["\"main\"", "\"feature/x-1.y\"", "null"] {
     let text = launch_text(branch~)
@@ -142,87 +111,51 @@ async test "a starting branch that is not a name Git would take is refused" {
 }
 
 ///|
-async test "a review request whose checkout is the top level of an app worktree is accepted" {
-  assert_eq(
-    review(REVIEW, Worktrees("/fx/wt"), toplevel("/fx/wt/ab12/repo")),
-    accepted_review(),
-  )
+async test "review checkouts use the real repository root in app worktrees and Cloud" {
+  let app = Worktrees("/fx/wt")
+  let top = "/fx/wt/ab12/repo"
+  let outside = "/fx/outside"
+  let wrong = "refused: checkout must be the top level of a worker worktree /fx/wt/<id>/<name>"
+  for
+    (label, path, scope, root, result) in [
+      ("worktree root", top, app, top, accepted_review()),
+      ("below repository root", top, app, "/fx/wt/ab12", wrong),
+      ("outside worktrees in app", outside, app, outside, wrong),
+      (
+        "outside worktrees in Cloud",
+        outside,
+        Cloud,
+        outside,
+        accepted_review(checkout=outside),
+      ),
+      (
+        "relative path in Cloud",
+        "wt/ab12/repo",
+        Cloud,
+        outside,
+        "refused: checkout must be the absolute path of a repository's top level",
+      ),
+      ("symlink to worktree", "/fx/link", app, top, accepted_review()),
+    ] {
+    let text = REVIEW.replace_all(old=top, new=path)
+    let actual = review(text, scope~, script=toplevel(root))
+    assert_eq((label, actual), (label, result))
+  }
 }
 
 ///|
-async test "a review request is refused when its checkout is not the top level of its repository" {
-  inspect(
-    review(REVIEW, Worktrees("/fx/wt"), toplevel("/fx/wt/ab12")),
-    content="refused: checkout must be the top level of a worker worktree /fx/wt/<id>/<name>",
-  )
-}
-
-///|
-async test "a checkout outside the app worktrees is refused for an app and accepted in Cloud" {
-  let outside = REVIEW.replace_all(old="/fx/wt/ab12/repo", new="/fx/outside")
-  let top = toplevel("/fx/outside")
-
-  inspect(
-    review(outside, Worktrees("/fx/wt"), top),
-    content="refused: checkout must be the top level of a worker worktree /fx/wt/<id>/<name>",
-  )
-
-  assert_eq(
-    review(outside, Cloud, top),
-    accepted_review(checkout="/fx/outside"),
-  )
-}
-
-///|
-async test "a relative checkout is refused in Cloud" {
-  let relative = REVIEW.replace_all(old="/fx/wt/ab12/repo", new="wt/ab12/repo")
-
-  inspect(
-    review(relative, Cloud, toplevel("/fx/outside")),
-    content="refused: checkout must be the absolute path of a repository's top level",
-  )
-}
-
-///|
-async test "the checkout is saved as its real path" {
-  let linked = REVIEW.replace_all(old="/fx/wt/ab12/repo", new="/fx/link")
-
-  assert_eq(
-    review(linked, Worktrees("/fx/wt"), toplevel("/fx/wt/ab12/repo")),
-    accepted_review(),
-  )
-}
-
-///|
-async test "in Cloud a review request may leave out the project" {
+async test "only Cloud accepts an omitted project and it also rejects null" {
   let without = REVIEW.replace_all(old="\"projectId\":\"p\",", new="")
-
-  assert_eq(
-    review(without, Cloud, toplevel("/fx/wt/ab12/repo")),
-    accepted_review(project=""),
-  )
-}
-
-///|
-async test "a review request that leaves out the project is refused outside Cloud" {
-  let without = REVIEW.replace_all(old="\"projectId\":\"p\",", new="")
-
-  inspect(
-    review(without, Worktrees("/fx/wt"), toplevel("/fx/wt/ab12/repo")),
-    content="refused: missing request fields: projectId",
-  )
-}
-
-///|
-async test "a null project is refused even in Cloud" {
   let null_project = REVIEW.replace_all(
     old="\"projectId\":\"p\"",
     new="\"projectId\":null",
   )
 
-  inspect(
-    review(null_project, Cloud, toplevel("/fx/wt/ab12/repo")),
-    content="refused: projectId must be a nonempty single-line string",
+  assert_eq(review(without, scope=Cloud), accepted_review(project=""))
+  assert_eq(review(without), "refused: missing request fields: projectId")
+  assert_eq(
+    review(null_project, scope=Cloud),
+    "refused: projectId must be a nonempty single-line string",
   )
 }
 
@@ -235,11 +168,7 @@ async test "a pull request URL of any host, or null, is kept as given" {
     ] {
     let text = REVIEW.replace_all(old="}", new=",\"prUrl\":\{literal}}")
 
-    assert_eq(
-      review(text, Worktrees("/fx/wt"), toplevel("/fx/wt/ab12/repo")),
-      accepted_review(pr_url=literal),
-      msg=literal,
-    )
+    assert_eq(review(text), accepted_review(pr_url=literal), msg=literal)
   }
 }
 
@@ -253,7 +182,7 @@ async test "a URL that is not an HTTPS pull request is refused" {
     let text = REVIEW.replace_all(old="}", new=",\"prUrl\":\"\{url}\"}")
 
     assert_eq(
-      review(text, Worktrees("/fx/wt"), toplevel("/fx/wt/ab12/repo")),
+      review(text),
       "refused: prUrl must be a pull request URL or null",
       msg=url,
     )
@@ -268,11 +197,7 @@ async test "impact notes are kept as written, and a topic without its answer or 
   }
 
   assert_eq(
-    review(
-      with_impact(noted),
-      Worktrees("/fx/wt"),
-      toplevel("/fx/wt/ab12/repo"),
-    ),
+    review(with_impact(noted)),
     accepted_review(tail=",\"impact\":\{noted}"),
   )
 
@@ -310,51 +235,21 @@ async test "impact notes are kept as written, and a topic without its answer or 
     ] {
     let (impact, refusal) = entry
 
-    assert_eq(
-      review(
-        with_impact(impact),
-        Worktrees("/fx/wt"),
-        toplevel("/fx/wt/ab12/repo"),
-      ),
-      "refused: \{refusal}",
-      msg=impact,
-    )
+    assert_eq(review(with_impact(impact)), "refused: \{refusal}", msg=impact)
   }
 }
 
 ///|
-async test "a worker chat ID given as a string is kept" {
+async test "worker chat IDs accept strings and null" {
   assert_eq(
-    review(
-      with_worker_chat("\"w-1\""),
-      Worktrees("/fx/wt"),
-      toplevel("/fx/wt/ab12/repo"),
-    ),
+    review(with_worker_chat("\"w-1\"")),
     accepted_review(tail=",\"workerChatId\":\"w-1\""),
   )
-}
+  assert_eq(review(with_worker_chat("null")), accepted_review())
 
-///|
-async test "a null worker chat ID reads as none" {
-  assert_eq(
-    review(
-      with_worker_chat("null"),
-      Worktrees("/fx/wt"),
-      toplevel("/fx/wt/ab12/repo"),
-    ),
-    accepted_review(),
-  )
-}
-
-///|
-async test "a worker chat ID that is neither a string nor null is refused" {
   for value in ["7", "true", "[\"w\"]", "{}"] {
     assert_eq(
-      review(
-        with_worker_chat(value),
-        Worktrees("/fx/wt"),
-        toplevel("/fx/wt/ab12/repo"),
-      ),
+      review(with_worker_chat(value)),
       "refused: workerChatId must be a string or null",
       msg=value,
     )
@@ -374,100 +269,63 @@ async test "a new review resolves its base from the branch" {
 }
 
 ///|
-async test "a recorded base is kept until it is updated explicitly" {
-  let recorded : Map[String, Json] = {
-    "baseBranch": Json::string("main"),
-    "base": Json::string("old"),
+async test "a recorded review base is kept until explicitly updated" {
+  let recorded : Map[String, Json] = { "baseBranch": "main", "base": "old" }
+  let old = { "merge-base old h1": "old" }
+  let cases : Array[(Map[String, Json], Bool, Map[String, String], String)] = [
+    (recorded, false, old, "ok base=old head=h1"),
+    (recorded, true, {}, "ok base=b1 head=h1"),
+    (
+      { "baseBranch": "develop", "base": "old" },
+      false,
+      {},
+      "refused: baseBranch changed; use --update-base after integrating upstream",
+    ),
+    (
+      { "baseBranch": "main" },
+      false,
+      {},
+      "refused: the recorded review candidate has no base",
+    ),
+    ({ "base": "old" }, false, old, "ok base=old head=h1"),
+  ]
+
+  for (previous, update, answers, result) in cases {
+    let script = candidate_script(answers)
+    let label = Json::object(previous).stringify() + " update-base=\{update}"
+    let actual = run_candidate(script, Some(previous), update)
+    assert_eq((label, actual), (label, result))
   }
-  let script = candidate_script({ "merge-base old h1": "old" })
-
-  inspect(
-    run_candidate(script, Some(recorded), false),
-    content="ok base=old head=h1",
-  )
-
-  inspect(
-    run_candidate(candidate_script({}), Some(recorded), true),
-    content="ok base=b1 head=h1",
-  )
 }
 
 ///|
-async test "a recorded candidate for another base branch is refused" {
-  let moved : Map[String, Json] = {
-    "baseBranch": Json::string("develop"),
-    "base": Json::string("old"),
+async test "a review base must be an ancestor on a local or remote branch" {
+  for
+    (label, answers, result) in [
+      (
+        "tag",
+        {
+          "rev-parse --symbolic-full-name --verify --end-of-options main": "refs/tags/main",
+        },
+        "refused: baseBranch must name a local or remote branch",
+      ),
+      (
+        "unrelated branch",
+        { "merge-base b1 h1": "other" },
+        "refused: review base must be an ancestor of head",
+      ),
+      (
+        "remote branch",
+        {
+          "rev-parse --symbolic-full-name --verify --end-of-options main": "refs/remotes/origin/main",
+          "rev-parse --verify refs/remotes/origin/main^{commit}": "b1",
+        },
+        "ok base=b1 head=h1",
+      ),
+    ] {
+    let actual = run_candidate(candidate_script(answers), None, false)
+    assert_eq((label, actual), (label, result))
   }
-
-  inspect(
-    run_candidate(candidate_script({}), Some(moved), false),
-    content="refused: baseBranch changed; use --update-base after integrating upstream",
-  )
-}
-
-///|
-async test "a recorded candidate without a base is refused" {
-  let unbased : Map[String, Json] = { "baseBranch": Json::string("main") }
-
-  inspect(
-    run_candidate(candidate_script({}), Some(unbased), false),
-    content="refused: the recorded review candidate has no base",
-  )
-}
-
-///|
-async test "a recorded candidate without a base branch keeps its base" {
-  let unnamed : Map[String, Json] = { "base": Json::string("old") }
-
-  inspect(
-    run_candidate(
-      candidate_script({ "merge-base old h1": "old" }),
-      Some(unnamed),
-      false,
-    ),
-    content="ok base=old head=h1",
-  )
-}
-
-///|
-async test "a base that is not a branch is refused" {
-  inspect(
-    run_candidate(
-      candidate_script({
-        "rev-parse --symbolic-full-name --verify --end-of-options main": "refs/tags/main",
-      }),
-      None,
-      false,
-    ),
-    content="refused: baseBranch must name a local or remote branch",
-  )
-}
-
-///|
-async test "a base that is not an ancestor of head is refused" {
-  inspect(
-    run_candidate(
-      candidate_script({ "merge-base b1 h1": "other" }),
-      None,
-      false,
-    ),
-    content="refused: review base must be an ancestor of head",
-  )
-}
-
-///|
-async test "a base on a remote branch is accepted" {
-  inspect(
-    run_candidate(
-      candidate_script({
-        "rev-parse --symbolic-full-name --verify --end-of-options main": "refs/remotes/origin/main",
-        "rev-parse --verify refs/remotes/origin/main^{commit}": "b1",
-      }),
-      None,
-      false,
-    ),
-    content="ok base=b1 head=h1",
-  )
 }
 
 ///|
@@ -518,7 +376,7 @@ async test "template fields are refused when a document reference has gone since
   let gone : FileProbe = { ..probe(), path_exists: _ => false, }
 
   assert_eq(
-    @testkit.failure_of(() => ignore(request.build_worker_fields(gone))),
+    @testkit.failure_of(() => request.build_worker_fields(gone)),
     "document reference must be an existing absolute path or HTTPS URL: /fx/doc.md",
   )
 }
@@ -576,7 +434,7 @@ test "a confirmed chat ID is accepted as it is" {
 async test "a chat ID with whitespace or a pending-thread prefix is refused as unconfirmed" {
   for bad in ["a b", "client-new-thread:1"] {
     assert_eq(
-      @testkit.failure_of(() => ignore(check_chat_id(bad, "threadId"))),
+      @testkit.failure_of(() => check_chat_id(bad, "threadId")),
       "threadId must be a confirmed chat ID without whitespace",
       msg=bad,
     )
@@ -587,7 +445,7 @@ async test "a chat ID with whitespace or a pending-thread prefix is refused as u
 async test "a blank chat ID or one with a line break is refused as not a single line" {
   for bad in ["", " ", "a\nb"] {
     assert_eq(
-      @testkit.failure_of(() => ignore(check_chat_id(bad, "threadId"))),
+      @testkit.failure_of(() => check_chat_id(bad, "threadId")),
       "threadId must be a nonempty single-line string",
       msg=bad,
     )
@@ -615,7 +473,7 @@ test "the caller is the thread of the app the command runs in" {
 async test "a caller without a thread variable is refused with the variable to set" {
   assert_eq(
     @testkit.failure_of(() => {
-      ignore(read_caller_id(@testkit.env_of([("T3CODE_THREAD_ID", "")])))
+      read_caller_id(@testkit.env_of([("T3CODE_THREAD_ID", "")]))
     }),
     "CODEX_THREAD_ID is not set; run harnexus-crew from a thread",
   )
@@ -625,7 +483,7 @@ async test "a caller without a thread variable is refused with the variable to s
 async test "a thread variable with whitespace is refused as unconfirmed" {
   assert_eq(
     @testkit.failure_of(() => {
-      ignore(read_caller_id(@testkit.env_of([("CODEX_THREAD_ID", "a b")])))
+      read_caller_id(@testkit.env_of([("CODEX_THREAD_ID", "a b")]))
     }),
     "CODEX_THREAD_ID must be a confirmed chat ID without whitespace",
   )
@@ -692,7 +550,11 @@ fn launch_text(
 }
 
 ///|
-async fn review(text : String, scope : ReviewScope, script : Script) -> String {
+async fn review(
+  text : String,
+  scope~ : ReviewScope = Worktrees("/fx/wt"),
+  script~ : Script = toplevel("/fx/wt/ab12/repo"),
+) -> String {
   try {
     let git = @git.Git::new(script.runner(), @testkit.env_of([("HOME", "/h")]))
     let request = ReviewRequest::from_json(

@@ -29,9 +29,7 @@ test "an absolute path in the binary variable is the binary" {
 async test "a relative path in the binary variable is refused" {
   assert_eq(
     @apptestkit.failure_of(() => {
-      ignore(
-        read_binary_path(@apptestkit.env_of([("BIN", "codex")]), "BIN", "codex"),
-      )
+      read_binary_path(@apptestkit.env_of([("BIN", "codex")]), "BIN", "codex")
     }),
     "BIN must be an absolute path",
   )
@@ -74,7 +72,7 @@ async test "a duration over the 32-bit timer limit is refused" {
   for value in ["2147483648", "99999999999999999999999"] {
     assert_eq(
       @apptestkit.failure_of(() => {
-        ignore(read_milliseconds(@apptestkit.env_of([("T", value)]), "T", 7))
+        read_milliseconds(@apptestkit.env_of([("T", value)]), "T", 7)
       }),
       "T must be at most 2147483647 milliseconds",
       msg=value,
@@ -87,7 +85,7 @@ async test "a duration that is not a positive whole number is refused" {
   for value in ["0", "05", "-1", "1.5", "1e3", "soon", " 5", "5 ", "٣", "+5"] {
     assert_eq(
       @apptestkit.failure_of(() => {
-        ignore(read_milliseconds(@apptestkit.env_of([("T", value)]), "T", 7))
+        read_milliseconds(@apptestkit.env_of([("T", value)]), "T", 7)
       }),
       "T must be a positive number of milliseconds",
       msg=value,

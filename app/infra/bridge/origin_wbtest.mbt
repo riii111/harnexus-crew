@@ -41,7 +41,7 @@ async test "origin requires a matching successful boolean response" {
 
       for _ in 0..<3 {
         let error = @app_testkit.failure_of(() => {
-          ignore(delegated_origin(env, binary, "worker"))
+          delegated_origin(env, binary, "worker")
         })
 
         assert_true(error.contains("cannot verify"))

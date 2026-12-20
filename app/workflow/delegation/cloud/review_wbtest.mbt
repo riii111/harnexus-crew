@@ -5,7 +5,7 @@ async test "a review under another worker AI than the session's is refused witho
     rig.head.val = HEAD_2
 
     let mismatch = @apptestkit.failure_of(() => {
-      ignore(rig.review(request=",\"workerAI\":\"Codex\""))
+      rig.review(request=",\"workerAI\":\"Codex\"")
     })
 
     assert_eq(mismatch, "review session must keep the original workerAI")
@@ -14,7 +14,7 @@ async test "a review under another worker AI than the session's is refused witho
 }
 
 ///|
-async test "a run stopped while resuming names that reviewer in its failure" {
+async test "a stopped resume names the reviewer in the failure and pending record" {
   with_rig("stopped-named", rig => {
     rig.start_review_stopped_on_resume()
 
@@ -22,16 +22,6 @@ async test "a run stopped while resuming names that reviewer in its failure" {
       rig.review_failure(env=stop_quickly_limits),
       "codex was stopped (timeout) in reviewer \{REVIEWER}; its result is unknown, so it is not sent again on its own. Check the reviewer, then rerun with --recover discard to send the candidate again",
     )
-  })
-}
-
-///|
-async test "a run stopped while resuming leaves a pending record naming that reviewer" {
-  with_rig("stopped-pending", rig => {
-    rig.start_review_stopped_on_resume()
-
-    ignore(rig.review_failure(env=stop_quickly_limits))
-
     assert_true(rig.pending_exists("example"))
     assert_eq(
       @jsonio.field(
@@ -44,7 +34,7 @@ async test "a run stopped while resuming leaves a pending record naming that rev
 }
 
 ///|
-async test "an answer that cannot be recorded is shown with the recovery step" {
+async test "a lost write reports the answer and recovery step and leaves only pending" {
   with_rig("unrecorded", rig => {
     rig.plan(1, out=events(REVIEWER, "判定: LGTM"))
     rig.unwritable.val = Some("state.json")
@@ -53,17 +43,6 @@ async test "an answer that cannot be recorded is shown with the recovery step" {
       rig.review_failure(),
       "cannot write \{rig.state_dir("example")}/state.json; reviewer \{REVIEWER} answered, but it was not recorded, its result is unknown, so it is not sent again on its own. Check the reviewer, then rerun with --recover discard to send the candidate again. Its answer:\n判定: LGTM",
     )
-  })
-}
-
-///|
-async test "an answer that cannot be recorded leaves only the pending record" {
-  with_rig("unrecorded-records", rig => {
-    rig.plan(1, out=events(REVIEWER, "判定: LGTM"))
-    rig.unwritable.val = Some("state.json")
-
-    ignore(rig.review_failure())
-
     assert_true(rig.pending_exists("example"))
     assert_false(@store.path_exists("\{rig.state_dir("example")}/state.json"))
     assert_false(@store.path_exists("\{rig.state_dir("example")}/lock.json"))
@@ -144,7 +123,7 @@ async test "a question whose turn fails is refused with the reason of the turn" 
 }
 
 ///|
-async test "a question stopped by the deadline says the reviewer may have answered" {
+async test "a timed out question warns about a possible answer and keeps the reviewer" {
   with_rig("ask-stopped", rig => {
     rig.start_review()
     let ask = "\{rig.root}/ask.md"
@@ -155,19 +134,6 @@ async test "a question stopped by the deadline says the reviewer may have answer
       rig.review_failure(extra=["--ask", ask], env=stop_quickly_limits),
       "codex was stopped (timeout) in reviewer \{REVIEWER}; it may have answered, so check before asking again",
     )
-  })
-}
-
-///|
-async test "a question stopped by the deadline leaves the session's records as they were" {
-  with_rig("ask-stopped-records", rig => {
-    rig.start_review()
-    let ask = "\{rig.root}/ask.md"
-    write_text(ask, "質問")
-    rig.plan(2, out=events(REVIEWER, "x"), sleep="5")
-
-    ignore(rig.review_failure(extra=["--ask", ask], env=stop_quickly_limits))
-
     assert_eq(
       @jsonio.field(
         read_state("\{rig.state_dir("example")}/state.json"),

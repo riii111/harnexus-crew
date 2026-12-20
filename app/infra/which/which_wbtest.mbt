@@ -1,58 +1,71 @@
 ///|
-test "the first runnable file on PATH wins" {
-  let runnable = only(["/a/tool", "/b/tool"])
-
-  assert_eq(
-    find("tool", Some("/a:/b"), Some("/work"), runnable),
-    Some("/a/tool"),
-  )
-}
-
-///|
-test "a file that cannot run is passed over" {
-  let runnable = only(["/b/tool"])
-
-  assert_eq(
-    find("tool", Some("/a:/b:/c"), Some("/work"), runnable),
-    Some("/b/tool"),
-  )
-}
-
-///|
-test "nothing is found when no PATH entry holds a runnable file" {
-  let runnable = only(["/b/tool"])
-
-  assert_eq(
-    find("tool", Some("/a:/b"), Some("/work"), runnable),
-    Some("/b/tool"),
-  )
-
-  assert_eq(find("tool", Some("/a:/c"), Some("/work"), runnable), None)
-}
-
-///|
-test "an empty PATH entry is skipped" {
-  let runnable = only(["/work/tool", "/b/tool"])
-
-  assert_eq(find("tool", Some(":/b"), Some("/work"), runnable), Some("/b/tool"))
-}
-
-///|
-test "a missing PATH finds nothing" {
-  let runnable = only(["/work/tool", "/b/tool"])
-
-  assert_eq(find("tool", Some("/b"), Some("/work"), runnable), Some("/b/tool"))
-
-  assert_eq(find("tool", None, Some("/work"), runnable), None)
-}
-
-///|
-test "an empty name finds nothing" {
-  let runnable = only(["/b/", "/b/tool"])
-
-  assert_eq(find("tool", Some("/b"), Some("/work"), runnable), Some("/b/tool"))
-
-  assert_eq(find("", Some("/b"), Some("/work"), runnable), None)
+test "runnable paths are resolved by name, search path and working directory" {
+  let work = Some("/work")
+  let found = Some("/b/tool")
+  let with_local = ["/work/tool", "/b/tool"]
+  let with_directory = ["/b/", "/b/tool"]
+  for
+    (label, name, path, cwd, files, expected) in [
+      (
+        "first runnable wins",
+        "tool",
+        Some("/a:/b"),
+        work,
+        ["/a/tool", "/b/tool"],
+        Some("/a/tool"),
+      ),
+      ("skip non-runnable", "tool", Some("/a:/b:/c"), work, ["/b/tool"], found),
+      ("last entry matches", "tool", Some("/a:/b"), work, ["/b/tool"], found),
+      ("all entries miss", "tool", Some("/a:/c"), work, ["/b/tool"], None),
+      ("skip empty entry", "tool", Some(":/b"), work, with_local, found),
+      ("explicit PATH", "tool", Some("/b"), work, with_local, found),
+      ("unset PATH", "tool", None, work, with_local, None),
+      ("nonempty name", "tool", Some("/b"), work, with_directory, found),
+      ("empty name", "", Some("/b"), work, with_directory, None),
+      (
+        "relative entry",
+        "tool",
+        Some("rel"),
+        work,
+        ["/work/rel/tool"],
+        Some("/work/rel/tool"),
+      ),
+      (
+        "relative entry without cwd",
+        "tool",
+        Some("rel"),
+        None,
+        ["/work/rel/tool"],
+        None,
+      ),
+      (
+        "absolute name bypasses PATH",
+        "/abs/tool",
+        Some("/b"),
+        work,
+        ["/abs/tool", "/b/abs/tool"],
+        Some("/abs/tool"),
+      ),
+      (
+        "relative name with slash",
+        "bin/tool",
+        Some("/b"),
+        work,
+        ["/work/bin/tool"],
+        Some("/work/bin/tool"),
+      ),
+      (
+        "slash without cwd",
+        "bin/tool",
+        Some("/b"),
+        None,
+        ["/work/bin/tool"],
+        None,
+      ),
+    ] {
+    let actual = find(name, path, cwd, only(files))
+    assert_eq((label, actual), (label, expected))
+  }
 }
 
 ///|
@@ -74,18 +87,6 @@ test "a relative entry is taken from the working directory and kept as written" 
 }
 
 ///|
-test "a relative entry finds nothing without a working directory" {
-  let runnable = only(["/work/rel/tool"])
-
-  assert_eq(
-    find("tool", Some("rel"), Some("/work"), runnable),
-    Some("/work/rel/tool"),
-  )
-
-  assert_eq(find("tool", Some("rel"), None, runnable), None)
-}
-
-///|
 test "a name with a slash is taken from the working directory instead of PATH" {
   let runnable = only(["/work/bin/tool", "/b/bin/tool"])
 
@@ -96,28 +97,6 @@ test "a name with a slash is taken from the working directory instead of PATH" {
       msg=name,
     )
   }
-}
-
-///|
-test "an absolute name is used as it is instead of searching PATH" {
-  let runnable = only(["/abs/tool", "/b/abs/tool"])
-
-  assert_eq(
-    find("/abs/tool", Some("/b"), Some("/work"), runnable),
-    Some("/abs/tool"),
-  )
-}
-
-///|
-test "a name with a slash finds nothing without a working directory" {
-  let runnable = only(["/work/bin/tool"])
-
-  assert_eq(
-    find("bin/tool", Some("/b"), Some("/work"), runnable),
-    Some("/work/bin/tool"),
-  )
-
-  assert_eq(find("bin/tool", Some("/b"), None, runnable), None)
 }
 
 ///|

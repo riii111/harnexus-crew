@@ -5,7 +5,8 @@ import unittest
 
 from harness import jsonvalue
 from harness.asserts import ScenarioAsserts
-from harness.rig import candidate_repository, codes, observed, read_recorded, wait_for, with_rig
+from harness.rig import codes, observed, read_recorded, wait_for, with_rig
+from recordings.given import candidate_repository
 
 
 class SessionCommands(ScenarioAsserts, unittest.TestCase):

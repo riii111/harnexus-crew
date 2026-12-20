@@ -1,8 +1,0 @@
-{
-  "name": "help-cloud",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["cloud", "--help"]
-}

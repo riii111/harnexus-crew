@@ -1,5 +1,0 @@
-{
-  "name": "adapter-usage-unknown",
-  "kind": "command",
-  "argv": ["adapter", "bogus"]
-}

@@ -111,16 +111,6 @@ def read_recorded(name, done):
     return expected.load_expanded("scenarios", name, done.root)
 
 
-def candidate_repository(path):
-    """The git commands that make a repository with a `base` branch and one commit past it."""
-    return [
-        ["init", "-q", path],
-        ["-C", path, "commit", "--allow-empty", "-qm", "test: initial"],
-        ["-C", path, "branch", "base"],
-        ["-C", path, "commit", "--allow-empty", "-qm", "test: candidate 1"],
-    ]
-
-
 def codes(steps):
     return [step["code"] for step in steps]
 

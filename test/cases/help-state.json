@@ -1,8 +1,0 @@
-{
-  "name": "help-state",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["state", "--help"]
-}

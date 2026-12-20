@@ -9,13 +9,13 @@ async test "a delegated worker cannot start an ordinary review before or after i
     let delegated = { ..worker, origin: _ => true, }
 
     let no_record = @apptestkit.failure_of(() => {
-      ignore(review_autonomously(delegated, review, options=[]))
+      review_autonomously(delegated, review, options=[])
     })
 
     assert_true(no_record.contains("original autonomy generation"))
 
     let pending = @apptestkit.failure_of(() => {
-      ignore(review_autonomously(delegated, review))
+      review_autonomously(delegated, review)
     })
 
     assert_true(pending.contains("confirmed launch"))
@@ -24,7 +24,7 @@ async test "a delegated worker cannot start an ordinary review before or after i
     ignore(rig.review_child(parent))
 
     let omitted = @apptestkit.failure_of(() => {
-      ignore(review_autonomously(delegated, review, options=[]))
+      review_autonomously(delegated, review, options=[])
     })
 
     assert_true(omitted.contains("original autonomy generation"))
@@ -43,7 +43,7 @@ async test "an unreadable origin never falls back to an ordinary review" {
     let ctx = { ..worker, origin: _ => @failure.fail("origin unavailable"), }
 
     let error = @apptestkit.failure_of(() => {
-      ignore(review_in(ctx, review_args(review), rig.review_cloud()))
+      review_in(ctx, review_args(review), rig.review_cloud())
     })
 
     assert_true(error.contains("origin unavailable"))
@@ -111,7 +111,7 @@ async test "a review request that was not sent keeps its return event ID when se
       let worker = rig.context([("CODEX_THREAD_ID", "child")])
 
       let unsent = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(worker, review))
+        review_autonomously(worker, review)
       })
 
       assert_true(unsent.contains("was not sent"))
@@ -149,7 +149,7 @@ async test "an unrelated parent, old generation and ordinary continuation cannot
       let ctx = rig.context([("CODEX_THREAD_ID", caller)])
 
       let result = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(ctx, review, options=flags))
+        review_autonomously(ctx, review, options=flags)
       })
 
       assert_false(result.is_empty(), msg=caller)
@@ -174,14 +174,14 @@ async test "parent finds worker's unknown review using the original request" {
       let worker = rig.context([("CODEX_THREAD_ID", "child")])
 
       let failure = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(worker, review))
+        review_autonomously(worker, review)
       })
 
       assert_false(failure.is_empty())
       let shown = show_request_state_in(parent, review)
 
-      assert_eq(@jsonio.field(shown, "workerThreadId"), Json::string("child"))
-      assert_eq(@jsonio.field(shown, "pending"), Json::string("unknown"))
+      assert_eq(@jsonio.field(shown, "workerThreadId"), "child")
+      assert_eq(@jsonio.field(shown, "pending"), "unknown")
       assert_eq(@jsonio.field(shown, "pendingHead"), Json::string(HEAD_1))
       let resolved = resolve_in(parent, {
         request: review,
@@ -189,7 +189,7 @@ async test "parent finds worker's unknown review using the original request" {
         thread_id: None,
       })
 
-      assert_eq(@jsonio.field(resolved, "status"), Json::string("unknown"))
+      assert_eq(@jsonio.field(resolved, "status"), "unknown")
     },
   )
 }
@@ -210,30 +210,24 @@ async test "ambiguous parent and worker pending reviews require an explicit work
       let worker = rig.context([("CODEX_THREAD_ID", "child")])
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(review_in(parent, review_args(review), rig.review_cloud()))
+          review_in(parent, review_args(review), rig.review_cloud())
         }),
       )
-      ignore(
-        @apptestkit.failure_of(() => ignore(review_autonomously(worker, review))),
-      )
+      ignore(@apptestkit.failure_of(() => review_autonomously(worker, review)))
 
       let ambiguous = @apptestkit.failure_of(() => {
-        ignore(
-          resolve_in(parent, { request: review, sent: false, thread_id: None, }),
-        )
+        resolve_in(parent, { request: review, sent: false, thread_id: None, })
       })
 
       assert_true(ambiguous.contains("set workerChatId"))
       let wrong = rig.write_review_file(extra=",\"workerChatId\":\"reviewer\"")
 
       let wrong_state = @apptestkit.failure_of(() => {
-        ignore(show_request_state_in(parent, wrong))
+        show_request_state_in(parent, wrong)
       })
 
       let wrong_resolve = @apptestkit.failure_of(() => {
-        ignore(
-          resolve_in(parent, { request: wrong, sent: false, thread_id: None, }),
-        )
+        resolve_in(parent, { request: wrong, sent: false, thread_id: None, })
       })
 
       assert_true(wrong_state.contains("workerChatId"))
@@ -241,14 +235,14 @@ async test "ambiguous parent and worker pending reviews require an explicit work
       let own = rig.write_review_file(extra=",\"workerChatId\":\"w1\"")
       let own_state = show_request_state_in(parent, own)
 
-      assert_eq(@jsonio.field(own_state, "pending"), Json::string("unknown"))
+      assert_eq(@jsonio.field(own_state, "pending"), "unknown")
       ignore(
         resolve_in(parent, { request: own, sent: false, thread_id: None, }),
       )
       let child = rig.write_review_file(extra=",\"workerChatId\":\"child\"")
       let shown = show_request_state_in(parent, child)
 
-      assert_eq(@jsonio.field(shown, "pending"), Json::string("unknown"))
+      assert_eq(@jsonio.field(shown, "pending"), "unknown")
       assert_eq(@jsonio.field(shown, "pendingHead"), Json::string(HEAD_1))
     },
   )
@@ -272,7 +266,7 @@ async test "host rejection never falls back to an ungated review" {
       let worker = rig.context([("CODEX_THREAD_ID", "child")])
 
       let failure = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(worker, review))
+        review_autonomously(worker, review)
       })
 
       assert_true(failure.contains("not sent"))
@@ -292,8 +286,8 @@ fn recovered(child : String, event_id : String) -> @bridge.CallAnswer {
   @bridge.CallAnswer::new(Done, [
     ("threadId", Json::string(child)),
     ("eventId", Json::string(event_id)),
-    ("generation", Json::string("first")),
-    ("bound", Json::boolean(true)),
+    ("generation", "first"),
+    ("bound", true),
   ])
 }
 
@@ -361,7 +355,7 @@ async test "explicit resolve recovers the original child receipt, without launch
       let pending_path = "\{rig.launch_dir()}/pending.json"
 
       let failure = @apptestkit.failure_of(() => {
-        ignore(launch_in(parent, launch_args(launch, extra=autonomy_options)))
+        launch_in(parent, launch_args(launch, extra=autonomy_options))
       })
 
       assert_false(failure.is_empty())
@@ -369,7 +363,7 @@ async test "explicit resolve recovers the original child receipt, without launch
       let unrelated = rig.context([("CODEX_THREAD_ID", "unrelated")])
 
       let wrong_caller = @apptestkit.failure_of(() => {
-        ignore(resolve_child(unrelated, launch, "child"))
+        resolve_child(unrelated, launch, "child")
       })
 
       assert_false(wrong_caller.is_empty())
@@ -379,12 +373,12 @@ async test "explicit resolve recovers the original child receipt, without launch
         write_text(pending_path, pending.stringify())
 
         let denied = @apptestkit.failure_of(() => {
-          ignore(resolve_child(parent, launch, "child"))
+          resolve_child(parent, launch, "child")
         })
 
         assert_false(denied.is_empty())
         assert_eq(read_state(pending_path), pending)
-        record["autonomyGeneration"] = Json::string("first")
+        record["autonomyGeneration"] = "first"
         write_text(pending_path, pending.stringify())
       }
 
@@ -394,14 +388,14 @@ async test "explicit resolve recovers the original child receipt, without launch
 
       assert_eq(rig.calls.length(), 2)
       assert_eq((caller, tool), ("w1", "autonomy_recover"))
-      assert_eq(value_of(fields, "threadId"), Json::string("child"))
+      assert_eq(value_of(fields, "threadId"), "child")
       assert_eq(value_of(fields, "eventId"), Json::string(id))
-      assert_eq(value_of(fields, "verified"), Json::boolean(true))
-      assert_eq(@jsonio.field(result, "autonomyBound"), Json::boolean(true))
-      assert_eq(@jsonio.field(result, "threadId"), Json::string("child"))
+      assert_eq(value_of(fields, "verified"), true)
+      assert_eq(@jsonio.field(result, "autonomyBound"), true)
+      assert_eq(@jsonio.field(result, "threadId"), "child")
       let shown = show_request_state_in(parent, launch)
 
-      assert_eq(@jsonio.field(shown, "autonomyBound"), Json::boolean(true))
+      assert_eq(@jsonio.field(shown, "autonomyBound"), true)
       assert_false(exists(pending_path))
     },
   )
@@ -423,57 +417,57 @@ async test "reviewer create recovery keeps pending unless the host confirms the 
       let worker = rig.context([("CODEX_THREAD_ID", "child")])
 
       let unknown = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(worker, review))
+        review_autonomously(worker, review)
       })
 
       let sent = @apptestkit.failure_of(() => {
-        ignore(resolve_child(worker, review, "reviewer"))
+        resolve_child(worker, review, "reviewer")
       })
 
       assert_false(unknown.is_empty())
       assert_false(sent.is_empty())
       assert_eq(rig.calls[2].1, "autonomy_recover")
-      assert_eq(value_of(rig.calls[2].2, "parentThreadId"), Json::string("w1"))
+      assert_eq(value_of(rig.calls[2].2, "parentThreadId"), "w1")
       assert_eq(
         value_of(rig.calls[1].2, "eventId"),
         value_of(rig.calls[2].2, "eventId"),
       )
       let status = show_request_state_in(ctx, review)
 
-      assert_eq(@jsonio.field(status, "pending"), Json::string("unknown"))
+      assert_eq(@jsonio.field(status, "pending"), "unknown")
     },
   )
 }
 
 ///|
 test "retry guidance is only for confirmed refused autonomous creations" {
-  for reason in [Json::null(), Json::string("directory_unknown")] {
+  for reason in [Json::null(), "directory_unknown"] {
     let pending : Map[String, Json] = {
-      "status": Json::string("refused"),
-      "tool": Json::string("create_thread"),
-      "threadId": Json::string("child"),
+      "status": "refused",
+      "tool": "create_thread",
+      "threadId": "child",
       "reason": reason,
-      "autonomyGeneration": Json::string("first"),
-      "request": Json::object({}),
-      "answer": Json::object({ "outcome": Json::string("first_turn_refused") }),
+      "autonomyGeneration": "first",
+      "request": {},
+      "answer": { "outcome": "first_turn_refused" },
     }
     let refused = pending_send_message(pending)
 
     assert_true(refused.contains("resolve --not-sent"))
     assert_true(refused.contains("verify the first turn did not run"))
 
-    pending["status"] = Json::string("unknown")
+    pending["status"] = "unknown"
     let unknown = pending_send_message(pending)
 
     assert_true(unknown.contains("never resend"))
     assert_false(unknown.contains("--retry-refused"))
 
-    pending["status"] = Json::string("refused")
+    pending["status"] = "refused"
     pending.remove("autonomyGeneration")
     let manual = pending_send_message(pending)
-    pending["autonomyGeneration"] = Json::string("first")
+    pending["autonomyGeneration"] = "first"
     pending.remove("request")
-    pending["candidate"] = Json::object({})
+    pending["candidate"] = {}
     let reviewer = pending_send_message(pending)
 
     assert_false(manual.contains("--retry-refused"))
@@ -498,7 +492,7 @@ async test "an archived first-turn refusal requires an explicit retry and preser
       let path = rig.write_launch_file()
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+          launch_in(parent, launch_args(path, extra=autonomy_options))
         }),
       )
       ignore(
@@ -506,13 +500,13 @@ async test "an archived first-turn refusal requires an explicit retry and preser
       )
 
       let blocked = @apptestkit.failure_of(() => {
-        ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        launch_in(parent, launch_args(path, extra=autonomy_options))
       })
 
       assert_true(blocked.contains("--retry-refused"))
 
       let manual = @apptestkit.failure_of(() => {
-        ignore(launch_in(parent, launch_args(path)))
+        launch_in(parent, launch_args(path))
       })
 
       assert_false(manual.is_empty())
@@ -522,7 +516,7 @@ async test "an archived first-turn refusal requires an explicit retry and preser
         launch_args(path, extra=autonomy_options + ["--retry-refused"]),
       )
 
-      assert_eq(@jsonio.field(result, "threadId"), Json::string("child"))
+      assert_eq(@jsonio.field(result, "threadId"), "child")
       assert_eq(rig.calls.length(), 2)
       assert_eq(
         value_of(rig.calls[1].2, "eventId"),
@@ -557,15 +551,13 @@ async test "an autonomous review retries a refused first turn at the same head" 
       let parent = rig.context([])
       let path = rig.review_child(parent)
       let worker = rig.context([("CODEX_THREAD_ID", "child")])
-      ignore(
-        @apptestkit.failure_of(() => ignore(review_autonomously(worker, path))),
-      )
+      ignore(@apptestkit.failure_of(() => review_autonomously(worker, path)))
       ignore(
         resolve_in(worker, { request: path, sent: false, thread_id: None, }),
       )
 
       let manual = @apptestkit.failure_of(() => {
-        ignore(review_autonomously(worker, path, options=[]))
+        review_autonomously(worker, path, options=[])
       })
 
       assert_false(manual.is_empty())
@@ -578,12 +570,10 @@ async test "an autonomous review retries a refused first turn at the same head" 
       rig.head.val = HEAD_2
 
       let changed = @apptestkit.failure_of(() => {
-        ignore(
-          review_autonomously(
-            worker,
-            path,
-            options=autonomy_options + ["--retry-refused"],
-          ),
+        review_autonomously(
+          worker,
+          path,
+          options=autonomy_options + ["--retry-refused"],
         )
       })
 
@@ -642,7 +632,7 @@ async fn check_waiting_resolve(extra : Array[String]) -> Unit {
       let path = rig.write_launch_file()
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(launch_in(parent, launch_args(path, extra~)))
+          launch_in(parent, launch_args(path, extra~))
         }),
       )
       let lock_path = "\{rig.launch_dir()}/autonomy.lock"
@@ -714,10 +704,7 @@ async test "a waiting launch uses the request that selected its lock" {
 
     let state = read_state("\{directory}/state.json")
 
-    assert_eq(
-      @jsonio.field(@jsonio.field(state, "request"), "taskId"),
-      Json::string("TR1"),
-    )
+    assert_eq(@jsonio.field(@jsonio.field(state, "request"), "taskId"), "TR1")
     assert_eq(rig.calls.length(), 1)
     assert_false(
       exists("\{rig.state_dir("launch", "project\nTR2")}/state.json"),
@@ -742,17 +729,14 @@ async test "a waiting review uses the request that selected its lock" {
       @async.sleep(150)
       let input = read_state(path)
       guard input is Object(fields) else { abort("missing request") }
-      fields["taskId"] = Json::string("TR2")
+      fields["taskId"] = "TR2"
       write_text(path, input.stringify())
       @store.release("\{directory}/autonomy.lock", token)
     })
 
     let state = read_state("\{directory}/state.json")
 
-    assert_eq(
-      @jsonio.field(@jsonio.field(state, "candidate"), "taskId"),
-      Json::string("TR1"),
-    )
+    assert_eq(@jsonio.field(@jsonio.field(state, "candidate"), "taskId"), "TR1")
     assert_eq(rig.calls.length(), 2)
   })
 }
@@ -774,7 +758,7 @@ async test "concurrent explicit retries create only one worker" {
       let path = rig.write_launch_file()
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+          launch_in(parent, launch_args(path, extra=autonomy_options))
         }),
       )
       ignore(
@@ -816,15 +800,15 @@ async test "an unknown retry is never sent again" {
       let path = rig.write_launch_file()
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+          launch_in(parent, launch_args(path, extra=autonomy_options))
         }),
       )
       ignore(
         resolve_in(parent, { request: path, sent: false, thread_id: None, }),
       )
       let args = launch_args(path, extra=autonomy_options + ["--retry-refused"])
-      ignore(@apptestkit.failure_of(() => ignore(launch_in(parent, args))))
-      let failure = @apptestkit.failure_of(() => ignore(launch_in(parent, args)))
+      ignore(@apptestkit.failure_of(() => launch_in(parent, args)))
+      let failure = @apptestkit.failure_of(() => launch_in(parent, args))
 
       assert_true(failure.contains("never resend"))
       assert_eq(rig.calls.length(), 2)
@@ -849,7 +833,7 @@ async test "resolving after history was saved retains one refusal and one retry"
       let path = rig.write_launch_file()
       ignore(
         @apptestkit.failure_of(() => {
-          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+          launch_in(parent, launch_args(path, extra=autonomy_options))
         }),
       )
       let pending = read_state("\{rig.launch_dir()}/pending.json")

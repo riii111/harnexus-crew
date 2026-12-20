@@ -12,10 +12,5 @@ fn parse(text : String) -> Json {
 
 ///|
 fn failed_json(outcome : String, error : String) -> String {
-  json_text(
-    Json::object({
-      "outcome": Json::string(outcome),
-      "error": Json::string(error),
-    }),
-  )
+  json_text({ "outcome": Json::string(outcome), "error": Json::string(error) })
 }

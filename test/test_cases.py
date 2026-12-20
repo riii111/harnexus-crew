@@ -1,4 +1,4 @@
-"""Every case in test/cases, run on the Native build and compared with the recorded expectation."""
+"""Every case in test/recordings, run on the Native build and compared with the recorded expectation."""
 
 import json
 import unittest

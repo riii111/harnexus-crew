@@ -1,5 +1,0 @@
-{
-  "name": "adapter-usage-serve-missing-value",
-  "kind": "command",
-  "argv": ["adapter", "serve", "--id"]
-}

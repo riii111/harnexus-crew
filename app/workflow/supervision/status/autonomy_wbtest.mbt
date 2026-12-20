@@ -3,14 +3,14 @@ async test "autonomy state filters parent and generation and excludes prompts" {
   let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
   let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
   let directory = @store.state_directory(env.state_root(), "launch", "a")
-  let state = Json::object({
-    "parentThreadId": Json::string("parent"),
-    "autonomyGeneration": Json::string("generation"),
-    "autonomyBound": Json::boolean(false),
-    "threadId": Json::string("child"),
-    "request": Json::object({ "taskId": Json::string("task") }),
-    "sent": Json::object({ "prompt": Json::string("private prompt") }),
-  })
+  let state : Json = {
+    "parentThreadId": "parent",
+    "autonomyGeneration": "generation",
+    "autonomyBound": false,
+    "threadId": "child",
+    "request": { "taskId": "task" },
+    "sent": { "prompt": "private prompt" },
+  }
   @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
     _ => abort("save failed")
   }
@@ -28,19 +28,15 @@ async test "autonomy state filters parent and generation and excludes prompts" {
 
   assert_false(other.stringify().contains("child"))
   let refused_dir = @store.state_directory(env.state_root(), "review", "b")
-  let refused = Json::object({
-    "parentThreadId": Json::string("parent"),
-    "autonomyGeneration": Json::string("generation"),
-    "status": Json::string("refused"),
-    "threadId": Json::string("refused-reviewer"),
-    "reason": Json::string("directory_unknown"),
-    "candidate": Json::object({ "taskId": Json::string("review-task") }),
-  })
-  @store.save_json(
-    "\{refused_dir}/history.json",
-    Json::array([refused]),
-    exclusive=false,
-  ) catch {
+  let refused : Json = {
+    "parentThreadId": "parent",
+    "autonomyGeneration": "generation",
+    "status": "refused",
+    "threadId": "refused-reviewer",
+    "reason": "directory_unknown",
+    "candidate": { "taskId": "review-task" },
+  }
+  @store.save_json("\{refused_dir}/history.json", [refused], exclusive=false) catch {
     _ => abort("save failed")
   }
   let archived = autonomy_state_in(env, "parent", "generation", _ => None) catch {
@@ -54,12 +50,12 @@ async test "autonomy state filters parent and generation and excludes prompts" {
     archived.stringify().contains("does not permit an automatic retry"),
   )
   let review_dir = @store.state_directory(env.state_root(), "review", "c")
-  let review = Json::object({
-    "parentThreadId": Json::string("parent"),
-    "autonomyGeneration": Json::string("generation"),
-    "autonomyBound": Json::boolean(false),
-    "reviewer": Json::string("unbound-reviewer"),
-  })
+  let review : Json = {
+    "parentThreadId": "parent",
+    "autonomyGeneration": "generation",
+    "autonomyBound": false,
+    "reviewer": "unbound-reviewer",
+  }
   @store.save_json("\{review_dir}/state.json", review, exclusive=false) catch {
     _ => abort("save failed")
   }
@@ -77,16 +73,13 @@ async test "a pending successful creation exposes binding while prohibiting rese
   let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
   let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
   let directory = @store.state_directory(env.state_root(), "review", "pending")
-  let pending = Json::object({
-    "parentThreadId": Json::string("parent"),
-    "autonomyGeneration": Json::string("generation"),
-    "tool": Json::string("create_thread"),
-    "status": Json::string("unknown"),
-    "answer": Json::object({
-      "outcome": Json::string("done"),
-      "bound": Json::boolean(false),
-    }),
-  })
+  let pending : Json = {
+    "parentThreadId": "parent",
+    "autonomyGeneration": "generation",
+    "tool": "create_thread",
+    "status": "unknown",
+    "answer": { "outcome": "done", "bound": false },
+  }
   @store.save_json("\{directory}/pending.json", pending, exclusive=false) catch {
     _ => abort("save failed")
   }
@@ -100,8 +93,8 @@ async test "a pending successful creation exposes binding while prohibiting rese
     abort("missing session")
   }
 
-  assert_eq(session.get("autonomyBound"), Some(Json::boolean(false)))
-  assert_eq(session.get("pending"), Some(Json::string("unknown")))
+  assert_eq(session.get("autonomyBound"), Some(false))
+  assert_eq(session.get("pending"), Some("unknown"))
   assert_true(
     session.get("next").unwrap().stringify().contains("Do not resend"),
   )

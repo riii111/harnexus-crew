@@ -12,22 +12,13 @@ async test "a git command runs without helpers or transports, in the checkout" {
 }
 
 ///|
-async test "a git command never fetches lazily" {
+async test "git status keeps the caller's environment and disables lazy fetching" {
   let seen = []
   let git = answering(ok(""), seen)
 
   ignore(git.run("/fx/wt", ["status"]))
 
   assert_eq(seen[0].1.get("GIT_NO_LAZY_FETCH"), Some("1"))
-}
-
-///|
-async test "a git command keeps the caller's environment" {
-  let seen = []
-  let git = answering(ok(""), seen)
-
-  ignore(git.run("/fx/wt", ["status"]))
-
   assert_eq(seen[0].1.get("HOME"), Some("/h"))
 }
 
@@ -42,7 +33,7 @@ async test "a git command returns its output without surrounding white space" {
 async test "a git that fails reports its message and that nothing is fetched" {
   let git = answering({ status: 128, stdout: "", stderr: "bad object\n", }, [])
 
-  let shown = @apptestkit.failure_of(() => ignore(git.run("/fx/wt", ["log"])))
+  let shown = @apptestkit.failure_of(() => git.run("/fx/wt", ["log"]))
 
   inspect(
     shown,
@@ -65,7 +56,7 @@ async test "a git that cannot run is shown with the error code" {
     @apptestkit.env_of([]),
   )
 
-  let shown = @apptestkit.failure_of(() => ignore(git.run("/w", ["status"])))
+  let shown = @apptestkit.failure_of(() => git.run("/w", ["status"]))
 
   inspect(shown, content="cannot run git (ENOENT)")
 }
@@ -85,7 +76,7 @@ async test "a git stopped without an error code is shown with its message alone"
     @apptestkit.env_of([]),
   )
 
-  let shown = @apptestkit.failure_of(() => ignore(git.run("/w", ["status"])))
+  let shown = @apptestkit.failure_of(() => git.run("/w", ["status"]))
 
   inspect(shown, content="git was stopped after 10000 ms")
 }

@@ -43,7 +43,7 @@ async test "read_regular_text refuses a directory without an errno" {
 }
 
 ///|
-async test "write_atomic replaces the content of an existing file" {
+async test "write_atomic replaces content and removes its temporary file" {
   in_scratch(directory => {
     let target = "\{directory}/state.json"
 
@@ -54,17 +54,6 @@ async test "write_atomic replaces the content of an existing file" {
     write_atomic(target, "new")
 
     assert_eq(read_text(target), "new")
-  })
-}
-
-///|
-async test "write_atomic leaves no temporary file beside the target" {
-  in_scratch(directory => {
-    let target = "\{directory}/state.json"
-    write_atomic(target, "old")
-
-    write_atomic(target, "new")
-
     assert_eq(list_names(directory), ["state.json"])
   })
 }
@@ -87,7 +76,7 @@ async test "write_atomic fails when the directory is missing" {
 }
 
 ///|
-async test "write_atomic fails and keeps the target when the rename fails" {
+async test "a failed rename preserves the target and removes the temporary file" {
   in_scratch(directory => {
     let target = "\{directory}/state.json"
     prepare_directory("\{target}/occupied")
@@ -96,18 +85,6 @@ async test "write_atomic fails and keeps the target when the rename fails" {
 
     assert_eq(message, "cannot write \{target} (EISDIR)")
     assert_eq(list_names(target), ["occupied"])
-  })
-}
-
-///|
-async test "write_atomic removes the temporary file when the rename fails" {
-  in_scratch(directory => {
-    let target = "\{directory}/state.json"
-    prepare_directory("\{target}/occupied")
-
-    let message = file_failure(() => write_atomic(target, "new"))
-
-    assert_eq(message, "cannot write \{target} (EISDIR)")
     assert_eq(list_names(directory), ["state.json"])
   })
 }

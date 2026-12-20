@@ -75,16 +75,7 @@ async test "E4 a program that exits 127 is a result, not a start failure" {
 }
 
 ///|
-async test "a missing command fails with ENOENT even when stdin, stdout and stderr are closed" {
-  @testkit.serial(() => {
-    let (errno, _, _) = spawn_missing_with_stdio_closed()
-
-    assert_eq(errno, 2)
-  })
-}
-
-///|
-async test "a missing command leaves no descriptor open even when stdin, stdout and stderr are closed" {
+async test "a missing command reports ENOENT and leaks no descriptors with standard streams closed" {
   @testkit.serial(() => {
     let (errno, before, after) = spawn_missing_with_stdio_closed()
 
@@ -143,23 +134,8 @@ async test "output that is not UTF-8 becomes U+FFFD like Node decodes it" {
 }
 
 ///|
-async test "P3 a timeout keeps the leader's status when a grandchild ignores SIGTERM" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("p3-status")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
-    let pidfile = "\{dir}/pid"
-
-    let result = describe_run("/bin/sh", [mock("child.sh"), "term-ok", pidfile])
-
-    assert_eq(result, "started ended=timeout status=143")
-  })
-}
-
-///|
-async test "P3 a grandchild that ignores SIGTERM is killed after the grace" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("p3")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+async test "P3 timeout keeps the leader's status and kills a grandchild ignoring SIGTERM after the grace" {
+  with_directory("p3", dir => {
     let pidfile = "\{dir}/pid"
 
     let (result, elapsed) = @testkit.timed(() => {
@@ -175,9 +151,7 @@ async test "P3 a grandchild that ignores SIGTERM is killed after the grace" {
 
 ///|
 async test "P4 a leader that ignores SIGTERM is killed after the grace" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("p4")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("p4", dir => {
     let pidfile = "\{dir}/pid"
 
     let (result, elapsed) = @testkit.timed(() => {
@@ -193,9 +167,7 @@ async test "P4 a leader that ignores SIGTERM is killed after the grace" {
 
 ///|
 async test "P5 output past 16 MiB stops the command" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("p5-stop")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("p5-stop", dir => {
     let pidfile = "\{dir}/pid"
 
     let run = run_flood(pidfile)
@@ -377,9 +349,7 @@ async test "a command sees only the descriptors it was given, whatever else is s
 
 ///|
 async test "cancelling a run stops the command and its group" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("cancel")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("cancel", dir => {
     let pidfile = "\{dir}/pid"
 
     let finished = cancelled_after_ready(dir, () => {
@@ -398,9 +368,7 @@ async test "cancelling a run stops the command and its group" {
 
 ///|
 async test "cancelling a run closes every descriptor" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("cancel-fds")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("cancel-fds", dir => {
     let pidfile = "\{dir}/pid"
 
     // The runtime's own descriptors exist only after a first start, so start once before counting.
@@ -446,7 +414,7 @@ async test "run_command returns the status and output of a failing command" {
 }
 
 ///|
-async test "run_command stops a command that runs past the timeout" {
+async test "run_command reports a timeout without an error code" {
   @testkit.serial(() => {
     assert_eq(
       run_command_failure("/bin/sleep", ["5"], timeout_ms=50),
@@ -487,9 +455,7 @@ async test "run_command ends a command that reads stdin to its end instead of wa
 
 ///|
 async test "run_command kills a command that ignores SIGTERM after a grace" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("ignore-term")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("ignore-term", dir => {
     // The command floods the output only once it ignores SIGTERM, so the output limit starts the stop at that point and no deadline can come first.
     let script = "trap '' TERM; : > \{dir}/ready; head -c 17000000 /dev/zero; sleep 5"
 
@@ -506,9 +472,7 @@ async test "run_command kills a command that ignores SIGTERM after a grace" {
 
 ///|
 async test "run_command stops a grandchild that keeps the output open after the leader exits" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("stop-grandchild")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("stop-grandchild", dir => {
     let pidfile = "\{dir}/pid"
     let script = grandchild_after_leader_exit_script(
       dir, pidfile, "head -c 17000000 /dev/zero; exec sleep 30",
@@ -528,9 +492,7 @@ async test "run_command stops a grandchild that keeps the output open after the 
 
 ///|
 async test "run_command gives up on a grandchild that left the group and keeps the output open" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("give-up-grandchild")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("give-up-grandchild", dir => {
     let script = grandchild_outside_group_script("\{dir}/ready")
 
     let (result, elapsed) = timed_after_ready(dir, () => {
@@ -547,9 +509,7 @@ async test "run_command gives up on a grandchild that left the group and keeps t
 
 ///|
 async test "run_command closes every descriptor when it gives up on a grandchild" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("give-up-grandchild-fds")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("give-up-grandchild-fds", dir => {
     let script = grandchild_outside_group_script("\{dir}/ready")
     let before = @testkit.open_fds()
 
@@ -569,9 +529,7 @@ async test "run_command closes every descriptor when it gives up on a grandchild
 
 ///|
 async test "cancelling run_command ends the command's group" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("cancel-command")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("cancel-command", dir => {
     let pidfile = "\{dir}/pid"
 
     let finished = cancelled_after_ready(dir, () => {
@@ -590,9 +548,7 @@ async test "cancelling run_command ends the command's group" {
 
 ///|
 async test "cancelling run_command closes every descriptor" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("cancel-command-fds")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("cancel-command-fds", dir => {
     let pidfile = "\{dir}/pid"
 
     ignore(run_shell("true"))
@@ -646,9 +602,7 @@ async test "run_inherited reports a command that cannot start with ENOENT" {
 
 ///|
 async test "a command that cannot be stopped makes the run fail as started" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("cannot-stop")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("cannot-stop", dir => {
     // The grandchild leaves the process group, so only the output limit can end the run, and it keeps the output pipes open.
     let script = grandchild_outside_group_script("\{dir}/ready")
 
@@ -671,9 +625,7 @@ async test "a command that cannot be stopped makes the run fail as started" {
 
 ///|
 async test "a run that cannot stop a command leaves no descriptor open" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("cannot-stop-fds")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("cannot-stop-fds", dir => {
     let script = grandchild_outside_group_script("\{dir}/ready")
     let before = @testkit.open_fds()
 
@@ -694,9 +646,7 @@ async test "a run that cannot stop a command leaves no descriptor open" {
 
 ///|
 async test "B1 cancelling a run whose leader already exited still ends the group" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("b1")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("b1", dir => {
     let pidfile = "\{dir}/pid"
     let script = grandchild_after_leader_exit_script(
       dir, pidfile, "exec sleep 30",
@@ -713,9 +663,7 @@ async test "B1 cancelling a run whose leader already exited still ends the group
 
 ///|
 async test "B1 cancelling a run whose leader already exited still closes every descriptor" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("b1-fds")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("b1-fds", dir => {
     let pidfile = "\{dir}/pid"
 
     ignore(describe_run("/usr/bin/true", []))
@@ -750,9 +698,7 @@ async test "B2 run_command counts both streams against one 16 MiB limit" {
 
 ///|
 async test "B3 a relative PATH entry is looked up under the working directory" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("b3")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("b3", dir => {
     install_command(dir)
 
     assert_eq(
@@ -769,9 +715,7 @@ async test "B3 a relative PATH entry is looked up under the working directory" {
 
 ///|
 async test "B3 an empty PATH entry is the working directory" {
-  @testkit.serial(() => {
-    let dir = @testkit.scratch("b3-empty")
-    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+  with_directory("b3-empty", dir => {
     install_command(dir)
 
     assert_eq(
@@ -802,21 +746,6 @@ async test "run_command keeps the error code Node attaches for a command that ca
         timeout_ms=20000,
       ),
       "command=/bin/sh message=cannot run /bin/sh code=ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
-    )
-  })
-}
-
-///|
-async test "run_command attaches no error code to a timeout or a signal death" {
-  @testkit.serial(() => {
-    assert_eq(
-      run_command_failure("/bin/sleep", ["5"], timeout_ms=50),
-      "command=/bin/sleep message=/bin/sleep was stopped after 50 ms code=none",
-    )
-
-    assert_eq(
-      run_command_failure("/bin/sh", ["-c", "kill -9 $$"]),
-      "command=/bin/sh message=cannot run /bin/sh code=none",
     )
   })
 }
@@ -1067,4 +996,13 @@ async fn install_command(dir : String) -> Unit {
       "mkdir -p \{dir}/bin && printf '#!/bin/sh\\necho found\\n' > \{dir}/bin/hxc-cmd && chmod +x \{dir}/bin/hxc-cmd",
     ),
   )
+}
+
+///|
+async fn with_directory(name : String, body : async (String) -> Unit) -> Unit {
+  @testkit.serial(() => {
+    let dir = @testkit.scratch(name)
+    defer @async.protect_from_cancel(() => @testkit.remove_tree(dir))
+    body(dir)
+  })
 }

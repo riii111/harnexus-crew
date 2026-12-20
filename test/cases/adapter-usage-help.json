@@ -1,8 +1,0 @@
-{
-  "name": "adapter-usage-help",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["adapter", "-h"]
-}

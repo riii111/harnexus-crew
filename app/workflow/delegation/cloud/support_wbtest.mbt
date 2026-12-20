@@ -49,7 +49,7 @@ async fn Rig::review_failure(
   env~ : Array[(String, String)] = [],
   task~ : String = "example",
 ) -> String {
-  @apptestkit.failure_of(() => ignore(self.review(extra~, env~, task~)))
+  @apptestkit.failure_of(() => self.review(extra~, env~, task~))
 }
 
 ///|
