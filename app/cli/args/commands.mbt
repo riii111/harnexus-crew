@@ -2,6 +2,7 @@
 pub enum Command {
   Launch(@workflow.LaunchInput)
   Review(@workflow.ReviewInput)
+  ReviewRecord(@workflow.ReviewRecordInput)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
@@ -22,8 +23,8 @@ pub enum Parsed {
 /// The commands in the order the usage lists them.
 pub fn command_names() -> Array[String] {
   [
-    "launch", "review", "state", "resolve", "name", "watch", "monitor", "environment",
-    "check",
+    "launch", "review", "review-record", "state", "resolve", "name", "watch", "monitor",
+    "environment", "check",
   ]
 }
 
@@ -74,6 +75,16 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "autonomy-generation": Text,
         "retry-refused": Flag,
       }
+    "review-record" =>
+      {
+        "request": Text,
+        "event": Text,
+        "finding": Text,
+        "base": Text,
+        "head": Text,
+        "decision": Text,
+        "resolution": Text,
+      }
     "state" =>
       { "request": Text, "parent": Text, "generation": Text, "compact": Flag }
     "resolve" =>
@@ -107,6 +118,16 @@ fn build_command(
         retry_refused: options.flag("retry-refused"),
       })
     "review" => Review(parse_review_input(options))
+    "review-record" =>
+      ReviewRecord({
+        request: require_text(options, "request"),
+        event: require_text(options, "event"),
+        finding: require_text(options, "finding"),
+        base: require_text(options, "base"),
+        head: require_text(options, "head"),
+        decision: require_text(options, "decision"),
+        resolution: require_text(options, "resolution"),
+      })
     "state" => {
       let request = options.text("request")
       let parent = options.text("parent")

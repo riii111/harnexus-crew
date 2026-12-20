@@ -10,6 +10,43 @@ from recordings.given import candidate_repository
 
 
 class SessionCommands(ScenarioAsserts, unittest.TestCase):
+    def test_worker_records_finding_and_retries_without_duplication(self):
+        fields = {
+            "name": "worker-review-record",
+            **review_fields([
+                answer("create_thread", {"outcome": "done", "threadId": "w1"}),
+                LIST,
+                answer("create_thread", {"outcome": "done", "threadId": "r1"}),
+            ]),
+        }
+        fields["files"]["work/launch.json"] = jsonvalue.dumps(LAUNCH_REQUEST)
+
+        def body(rig):
+            rig.sandbox.env["CODEX_THREAD_ID"] = "parent"
+            launched = rig.run(LAUNCH)
+            rig.sandbox.env["CODEX_THREAD_ID"] = "w1"
+            reviewed = rig.run(REVIEW)
+            state = jsonvalue.loads(rig.run(["state", "--request", "review.json", "--compact"])["stdout"])
+            record = ["review-record", "--request", "review.json", "--event", "e1", "--finding", "B1",
+                      "--base", state["base"], "--head", state["head"], "--decision", "accepted", "--resolution", "unknown"]
+            first = rig.run(record)
+            retry = rig.run(record)
+            conflict = rig.run([*record[:-1], "resolved"])
+            result = jsonvalue.loads(first["stdout"])
+            with open(result["path"], encoding="utf-8") as saved:
+                events = jsonvalue.loads(saved.read())
+
+            return [launched, reviewed, first, retry, conflict, events]
+
+        launched, reviewed, first, retry, conflict, events = observed(with_rig(fields, body))["result"]
+
+        self.assertEqual([0, 0, 0, 0, 1], codes([launched, reviewed, first, retry, conflict]))
+        self.assertTrue(first["stdout"]["recorded"])
+        self.assertFalse(retry["stdout"]["recorded"])
+        self.assertIn("different fields", conflict["stderr"])
+        self.assertEqual(1, len(events))
+        self.assertEqual(("accepted", "unknown"), (events[0]["decision"], events[0]["resolution"]))
+
     def test_compact_state_distinguishes_another_caller_from_an_unknown_send(self):
         fields = {"name": "compact-other-caller", **review_fields([
             LIST,

@@ -21,6 +21,7 @@ pub suberror UsageError {
 pub enum Command {
   Launch(@workflow.LaunchInput)
   Review(@workflow.ReviewInput)
+  ReviewRecord(@workflow.ReviewRecordInput)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
