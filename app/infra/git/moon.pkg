@@ -8,7 +8,7 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "riii111/harnexus-crew/app/testkit" @apptestkit,
+  "riii111/harnexus-crew/test/testkit" @apptestkit,
 } for "wbtest"
 
 options(

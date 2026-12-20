@@ -171,3 +171,12 @@ let open_read_nofollow : Int32 = 4
 
 ///|
 extern "C" fn try_flock_raw(fd : Int32) -> Int32 = "harnexus_store_try_flock"
+
+///|
+pub fn is_readable(path : String) -> Bool {
+  with_c_path(path, readable_raw) == 1
+}
+
+///|
+#borrow(path)
+extern "C" fn readable_raw(path : Bytes) -> Int32 = "crew_document_readable"

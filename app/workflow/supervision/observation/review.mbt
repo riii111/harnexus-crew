@@ -1,15 +1,9 @@
 ///|
-#borrow(path)
-extern "C" fn readable(path : Bytes) -> Int32 = "crew_document_readable"
-
-///|
 fn unreadable(refs : Json) -> Json {
   guard refs is Array(paths) else { return Json::null() }
   Json::array(
     paths.filter(p => {
-      p is String(path) &&
-      path.has_prefix("/") &&
-      !(@sys.c_string(path) is Some(bytes) && readable(bytes) == 1)
+      p is String(path) && path.has_prefix("/") && !@store.is_readable(path)
     }),
   )
 }

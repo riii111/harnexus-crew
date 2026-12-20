@@ -17,7 +17,7 @@ import {
 
 options(
   "allow-experimental-packages": true,
-  "native-stub": [ "stub.c" ],
+  "native-stub": [ "stub.c", "access.c" ],
 )
 
 supported_targets = "+native"
