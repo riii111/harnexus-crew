@@ -23,22 +23,40 @@ Once only CI is running, the task moves to `waiting`.
 
 The default list shows steps that still need attention or have a pending result.
 
+<!-- task-rules -->
 | Step | Status | Whose turn |
 | --- | --- | --- |
-| Handoff | `pending` or `unconfirmed` | Orchestrator |
+| Handoff | `pending` | Orchestrator |
+| Handoff | `unconfirmed` | Orchestrator |
 | Implementation | `working` | Worker |
+| Implementation | `stalled` | Orchestrator |
+| Implementation | `failed` | Orchestrator |
+| Implementation | `interrupted` | Orchestrator |
+| Implementation | `unobservable` | Orchestrator |
 | Independent review | `requested` | Reviewer |
+| Independent review | `stalled` | Orchestrator |
+| Independent review | `failed` | Orchestrator |
+| Independent review | `interrupted` | Orchestrator |
+| Independent review | `unobservable` | Orchestrator |
 | Review result delivery | `unconfirmed` | Orchestrator |
+| Review result delivery | `processed` | None |
 | PR review threads | `unresolved` | Unknown |
 | Merge conflict | `conflicting` | Worker |
 | Required CI checks | `pending` | CI |
 | Required CI checks | `failed` | Worker |
 | Required CI checks | `required_unknown` | Orchestrator |
+| Required CI checks | `passed` | None |
 | Pre-merge condition | `open` | Assigned participant |
+| Pre-merge condition | `accepted` | None |
 | Completion after PR merge or closure | `report_unconfirmed` | Orchestrator |
+| Completion after PR merge or closure | `accepted` | None |
 | Post-merge follow-up | `open` | Assigned participant |
+| Post-merge follow-up | `accepted` | None |
+| PR monitoring | `unobservable` | Orchestrator |
+| Overall monitoring | `unobservable` | Orchestrator |
+<!-- /task-rules -->
 
-The orchestrator also handles stalled, failed or interrupted turns and gaps in monitoring.
+When several statuses share a task, step and actor, the list shows `mixed` and includes the individual statuses in the breakdown.
 
 A task can be `finished` while a recorded follow-up remains open.
 Use `--all` to include [steps that need no further action](docs/autonomy-wake.md#工程別の判定).
