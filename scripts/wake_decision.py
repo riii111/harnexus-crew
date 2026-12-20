@@ -3,20 +3,13 @@
 import json
 
 
-def missing_scopes(findings):
-    return {key.removeprefix("scope:"): reason for key, reason in findings if key.startswith("scope:")}
-
-
-def owner(key, tasks=()):
+def owner(key):
     kind, _, rest = key.partition(":")
     if kind == "scope":
         return kind, rest, None
     if kind not in {"launch", "review", "pr"}:
         return None, None, key
-    for task in sorted(tasks, key=len, reverse=True):
-        if rest.startswith(task + ":"):
-            return kind, task, rest[len(task) + 1:]
-    # Without a manifest only the final thread ID or GitHub URL delimits the task.
+    # A previous task may have disappeared from the manifest while a shorter prefix remains.
     task, separator, suffix = rest.rpartition(":https://github.com/" if kind == "pr" else ":")
     if separator:
         return kind, task, separator[1:] + suffix

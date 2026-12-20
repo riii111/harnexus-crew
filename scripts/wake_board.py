@@ -1,6 +1,6 @@
 """Group one observation into rows of task, step and the single party that moves next."""
 
-from scripts.wake_decision import missing_scopes, owner
+from scripts.wake_decision import owner
 from scripts.wake_observe import TOPICS
 
 STEPS = ["handoff", "implementation", "independent_review", "review_return", "review_threads",
@@ -23,19 +23,19 @@ PR_REASONS = {
 
 
 def board(tasks, targets, findings, carried=()):
-    missing = missing_scopes(findings)
+    missing = {key.removeprefix("scope:"): reason for key, reason in findings if key.startswith("scope:")}
     tasks = {**tasks, **dict.fromkeys(missing)}
     items = []
     heads = {}
     for key, target in (targets or {}).items():
-        kind, task, url = owner(key, tasks)
+        kind, task, url = owner(key)
         if kind == "pr":
             heads.setdefault(task, {})[url] = (target.get("pr") or {}).get("head")
     for task, specification in tasks.items():
         if isinstance(specification, dict) and specification.get("acknowledged") is True:
             items.append(item(task, "completion", "accepted", "none", ref={"task": task}))
     for key, target in (targets or {}).items():
-        kind, task, subject = owner(key, tasks)
+        kind, task, subject = owner(key)
         if kind == "pr":
             items.extend(pr_items(task, subject, target))
         else:
@@ -43,7 +43,7 @@ def board(tasks, targets, findings, carried=()):
             items.extend(condition_items(task, key, target, heads.get(task, {})))
     for carry, source in ((False, findings), (True, carried)):
         for key, reason in source:
-            items.append(dict(finding_item(key, reason, tasks, targets or {}), carried=carry))
+            items.append(dict(finding_item(key, reason, targets or {}), carried=carry))
 
     overall = {task: overall_status(task, tasks, targets) for task in tasks}
     groups = {}
@@ -51,6 +51,8 @@ def board(tasks, targets, findings, carried=()):
         groups.setdefault((entry["task"], entry["step"], entry["actor"]), []).append(entry)
     rows = []
     for (task, step, actor), entries in groups.items():
+        if task is not None:
+            overall.setdefault(task, "unknown")
         breakdown = {}
         for entry in entries:
             part = breakdown.setdefault((entry["status"], entry["reason"], entry["carried"]), {})
@@ -64,10 +66,10 @@ def board(tasks, targets, findings, carried=()):
                      "status": statuses[0] if len(statuses) == 1 else "mixed",
                      "count": total(parts), "actor": actor, "breakdown": parts})
     rows.sort(key=lambda row: (row["task"] is None, row["task"] or "", STEPS.index(row["step"]), row["actor"]))
-    listed = evidence(tasks, targets or {})
+    listed = evidence(targets or {})
     gaps = [{"scope": "targets", "task": task, "reason": reason} for task, reason in missing.items()]
     return {"tasks": overall, "rows": rows, "evidence": listed,
-            "gaps": gaps + version_gaps(tasks, targets or {}, heads) + evidence_gaps(listed)}
+            "gaps": gaps + version_gaps(targets or {}, heads) + evidence_gaps(listed)}
 
 
 def item(task, step, status, actor, *, reason=None, count=1, ref=None):
@@ -136,8 +138,8 @@ def pr_items(task, url, target):
         yield item(task, "ci", "passed", "none", count=checks["passed"], ref=ref)
 
 
-def finding_item(key, reason, tasks, targets):
-    kind, task, subject = owner(key, tasks)
+def finding_item(key, reason, targets):
+    kind, task, subject = owner(key)
     if kind == "scope":
         return item(task, "all", "unobservable", "orchestrator", reason=reason, ref={"task": task})
     name, _, detail = reason.partition(":")
@@ -173,7 +175,7 @@ def overall_status(task, tasks, targets):
     if targets is None:
         return "unknown"
     turns = [target.get("turn") for key, target in targets.items()
-             if owner(key, tasks)[:2] in {("launch", task), ("review", task)}]
+             if owner(key)[:2] in {("launch", task), ("review", task)}]
     if "inProgress" in turns:
         return "working"
     if turns and None not in turns:
@@ -181,10 +183,10 @@ def overall_status(task, tasks, targets):
     return "unknown"
 
 
-def version_gaps(tasks, targets, heads):
+def version_gaps(targets, heads):
     gaps = []
     for key, target in sorted(targets.items()):
-        kind, task, _ = owner(key, tasks)
+        kind, task, _ = owner(key)
         if kind != "review" or "version" not in target or "review" not in target:
             continue
         request = target["request"]
@@ -200,15 +202,15 @@ def version_gaps(tasks, targets, heads):
     return gaps
 
 
-def evidence(tasks, targets):
+def evidence(targets):
     reviews = {}
     for key, target in sorted(targets.items()):
-        kind, task, _ = owner(key, tasks)
+        kind, task, _ = owner(key)
         if kind == "review" and "version" in target:
             reviews.setdefault(task, []).append((key, target))
     entries = []
     for key, target in sorted(targets.items()):
-        kind, task, url = owner(key, tasks)
+        kind, task, url = owner(key)
         if kind != "pr":
             continue
         facts = target.get("pr")

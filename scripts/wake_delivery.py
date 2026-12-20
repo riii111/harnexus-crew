@@ -6,7 +6,7 @@ import json
 from scripts.wake_decision import owner
 
 
-def prepare(state, *, parent, generation, findings, uncertain_findings=(), tasks=()):
+def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     if state is None:
         state = {"parent": parent, "generation": generation, "sequence": 0,
                  "reported": [], "pending": []}
@@ -27,7 +27,7 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=(), tasks
             held.update(batch & unread)
     state["pending"] = retained
     if held:
-        reserve(state, sorted(held), tasks, "not_sent")
+        reserve(state, sorted(held), "not_sent")
     reported = {tuple(item) for item in state["reported"]}
     reported = {item for item in reported if item in active or item in uncertain}
     state["reported"] = sorted(map(list, reported))
@@ -40,23 +40,23 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=(), tasks
                 return state, pending["event"]
         return state, None
 
-    return state, reserve(state, new, tasks, "sending")
+    return state, reserve(state, new, "sending")
 
 
-def reserve(state, findings, tasks, outcome):
+def reserve(state, findings, outcome):
     state["sequence"] += 1
     parent, generation = state["parent"], state["generation"]
     identity = json.dumps([parent, generation, state["sequence"]], separators=(",", ":"))
     event_id = "crew-wake-" + hashlib.sha256(identity.encode()).hexdigest()
-    lines = [f"- {finding_text(target, reason, tasks)}" for target, reason in findings]
+    lines = [f"- {finding_text(target, reason)}" for target, reason in findings]
     event = {"threadId": parent, "generation": generation, "eventId": event_id,
              "prompt": "\n".join(lines) + "\n\n元の世代と対象を再確認してください。"}
     state["pending"].append({"outcome": outcome, "event": event, "findings": findings})
     return event
 
 
-def finding_text(target, reason, tasks=()):
-    source, task, reference = owner(target, tasks)
+def finding_text(target, reason):
+    source, task, reference = owner(target)
     if source == "scope":
         return f"監視対象を取得できません（{reason}）: {task}"
     if source in {"launch", "review"}:

@@ -305,6 +305,44 @@ class TurnOverviewTest(unittest.TestCase):
             f"必須CIが失敗しました（対象版: head）: team:42（PR: {PR}）",
         })
 
+    def test_carried_identity_survives_missing_manifest_and_unreadable_crew(self):
+        for prior_gap in (False, True):
+            with self.subTest(prior_gap=prior_gap):
+                rig = Rig()
+                fixture = rig.fixture
+                fixture.tasks["team"] = fixture.tasks.pop("task")
+                fixture.sessions[0]["taskId"] = "team"
+                fixture.tasks["team:42"] = dict(fixture.tasks["team"], worker="other")
+                fixture.sessions.extend([dict(fixture.sessions[0], taskId="team:42", threadId="other"),
+                                         dict(REVIEW, taskId="team:42", workerThreadId="other")])
+                fixture.progress_status.update(other="failed", reviewer="failed")
+                fixture.watches = [dict(WATCH, worker="other")]
+                fixture.failed_checks = 1
+                rig.run(1)
+                del fixture.tasks["team:42"]
+
+                if prior_gap:
+                    rig.run(2)
+
+                read = rig.call
+
+                def offline(args, payload):
+                    if args[:2] == ["harnexus-crew", "state"]:
+                        raise ObservationError("offline")
+
+                    return read(args, payload)
+
+                rig.call = offline
+                for result in (rig.list(3), rig.run(3)):
+                    failures = [(row["task"], part["refs"]) for row in result["rows"]
+                                for part in row["breakdown"] if part["carried"] and part["status"] == "failed"]
+
+                    self.assertEqual(failures, [
+                        ("team:42", [{"session": "launch:team:42:other"}]),
+                        ("team:42", [{"session": "review:team:42:reviewer"}]),
+                        ("team:42", [{"pr": PR, "head": "head"}]),
+                    ])
+
     def test_carried_findings_keep_their_references_until_recovery(self):
         cases = [
             ("review_threads", "unresolved", {"threads": ["a", "b"]}, 2),

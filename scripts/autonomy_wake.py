@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from scripts.wake_board import board
-from scripts.wake_decision import evaluate, missing_scopes, owner
+from scripts.wake_decision import evaluate, owner
 from scripts.wake_delivery import prepare, reconcile, settle
 from scripts.wake_history import observe
 from scripts.wake_observe import ObservationError, collect, require_parent, run_command
@@ -43,9 +43,8 @@ def cycle(manifest, state, run, save, now, clock=None):
         uncertain_targets.update({item[0]: None for item in known
                                   if item[0].startswith("receipt:") or item[0] == "history"})
     uncertain = unconfirmed(known, uncertain_targets)
-    task_ids = manifest["tasks"].keys() | missing_scopes(findings).keys()
     delivery, event = prepare(state.get("delivery"), parent=parent, generation=generation,
-                              findings=findings, uncertain_findings=uncertain, tasks=task_ids)
+                              findings=findings, uncertain_findings=uncertain)
     state.update({"decision": decision, "history": history, "delivery": delivery})
     save(state)
     if event is not None:
@@ -88,14 +87,13 @@ def survey(manifest, state, run, now, clock, known):
         decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
                                       now=now, targets=targets)
         if missing:
-            tasks = manifest["tasks"].keys() | missing.keys()
             findings.extend((f"scope:{task}", reason) for task, reason in missing.items())
             for key, _ in known:
-                if owner(key, tasks)[1] in missing and not key.startswith("scope:"):
+                if owner(key)[1] in missing and not key.startswith("scope:"):
                     uncertain_targets[key] = None
             # A missing scope provides no progress sample, so retain only the previous clock.
             for key, timer in (state.get("decision") or {}).get("targets", {}).items():
-                if owner(key, tasks)[1] in missing:
+                if owner(key)[1] in missing:
                     decision["targets"][key] = timer
         for key, target in targets.items():
             categories = set()
