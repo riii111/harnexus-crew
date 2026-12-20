@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from scripts.wake_board import board
-from scripts.wake_decision import evaluate, owner
+from scripts.wake_decision import evaluate, missing_scopes, owner
 from scripts.wake_delivery import prepare, reconcile, settle
 from scripts.wake_history import observe
 from scripts.wake_observe import ObservationError, collect, require_parent, run_command
@@ -43,8 +43,9 @@ def cycle(manifest, state, run, save, now, clock=None):
         uncertain_targets.update({item[0]: None for item in known
                                   if item[0].startswith("receipt:") or item[0] == "history"})
     uncertain = unconfirmed(known, uncertain_targets)
+    task_ids = manifest["tasks"].keys() | missing_scopes(findings).keys()
     delivery, event = prepare(state.get("delivery"), parent=parent, generation=generation,
-                              findings=findings, uncertain_findings=uncertain, tasks=manifest["tasks"])
+                              findings=findings, uncertain_findings=uncertain, tasks=task_ids)
     state.update({"decision": decision, "history": history, "delivery": delivery})
     save(state)
     if event is not None:

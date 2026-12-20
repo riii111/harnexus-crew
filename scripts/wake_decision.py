@@ -3,6 +3,10 @@
 import json
 
 
+def missing_scopes(findings):
+    return {key.removeprefix("scope:"): reason for key, reason in findings if key.startswith("scope:")}
+
+
 def owner(key, tasks=()):
     kind, _, rest = key.partition(":")
     if kind == "scope":

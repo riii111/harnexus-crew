@@ -161,10 +161,12 @@ class WakeCycleTest(unittest.TestCase):
     def test_mixed_unsent_event_does_not_block_a_confirmed_ci_failure(self):
         rig = Rig()
         fixture = rig.fixture
-        fixture.sessions.append(dict(fixture.sessions[0], taskId="B", threadId="other"))
-        fixture.tasks["B"] = dict(fixture.tasks["task"], worker="other")
+        fixture.tasks["team"] = fixture.tasks.pop("task")
+        fixture.sessions[0]["taskId"] = "team"
+        fixture.sessions.append(dict(fixture.sessions[0], taskId="team:42", threadId="other"))
+        fixture.tasks["team:42"] = dict(fixture.tasks["team"], worker="other")
         fixture.progress_status["other"] = "failed"
-        fixture.tasks["task"]["prs"] = ["https://github.com/a/b/pull/1"]
+        fixture.tasks["team"]["prs"] = ["https://github.com/a/b/pull/1"]
         fixture.failed_checks = 1
         rig.outcome = "not_sent"
         rig.run(1)
@@ -173,7 +175,7 @@ class WakeCycleTest(unittest.TestCase):
         self.assertIn("必須CI", original["prompt"])
         self.assertIn("turnが失敗", original["prompt"])
         rig.outcome = "done"
-        fixture.tasks["B"]["prsKnown"] = False
+        removed = fixture.tasks.pop("team:42")
         rig.run(2)
         held = rig.run(3)
 
@@ -181,15 +183,15 @@ class WakeCycleTest(unittest.TestCase):
         self.assertNotEqual(rig.events[-1]["eventId"], original["eventId"])
         self.assertIn("必須CI", rig.events[-1]["prompt"])
         self.assertNotIn("turnが失敗", rig.events[-1]["prompt"])
-        self.assertTrue(any(row["task"] == "B" and row["status"] == "failed"
+        self.assertTrue(any(row["task"] == "team:42" and row["status"] == "failed"
                             and row["breakdown"][0]["carried"] for row in held["rows"]))
-        fixture.tasks["B"]["prsKnown"] = True
+        fixture.tasks["team:42"] = removed
         rig.run(4)
         rig.run(5)
 
         self.assertEqual(len(rig.events), 3)
         self.assertEqual(len({event["eventId"] for event in rig.events}), 3)
-        self.assertIn("turnが失敗", rig.events[-1]["prompt"])
+        self.assertIn("turnが失敗しました: team:42（ワーカー: other）", rig.events[-1]["prompt"])
         self.assertNotIn("必須CI", rig.events[-1]["prompt"])
 
     def test_partial_scope_retains_unsent_failure_and_rearms_after_resolution(self):

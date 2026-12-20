@@ -1,6 +1,6 @@
 """Group one observation into rows of task, step and the single party that moves next."""
 
-from scripts.wake_decision import owner
+from scripts.wake_decision import missing_scopes, owner
 from scripts.wake_observe import TOPICS
 
 STEPS = ["handoff", "implementation", "independent_review", "review_return", "review_threads",
@@ -23,7 +23,7 @@ PR_REASONS = {
 
 
 def board(tasks, targets, findings, carried=()):
-    missing = {key.removeprefix("scope:"): reason for key, reason in findings if key.startswith("scope:")}
+    missing = missing_scopes(findings)
     tasks = {**tasks, **dict.fromkeys(missing)}
     items = []
     heads = {}
