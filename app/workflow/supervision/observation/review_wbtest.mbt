@@ -22,6 +22,7 @@ fn review(status : String) -> Json {
         { "id": "done", "refs": [Json::string(URL)] },
         {
           "id": "next",
+          "when": "before_merge",
           "owner": "worker",
           "refs": [
             "note",
@@ -84,14 +85,16 @@ test "manual acceptance binds both commits, reviewer and request even on a repea
     assert_eq(field(judgement, "basis"), Json::null())
   }
 
-  let legacy = review_judgement(
-    { "base": "b", "head": "h" },
-    completed,
-    [manual],
-    false,
+  let legacy : Json = { "base": "b", "head": "h" }
+
+  assert_true(
+    review_judgement(legacy, completed, [], false) is { "basis": Null, .. },
+  )
+  assert_true(
+    review_judgement(legacy, completed, [manual], false)
+    is { "basis": "legacy", .. },
   )
 
-  assert_eq(field(legacy, "basis"), Json::string("legacy"))
   let invalid = review_judgement(
     { "returnDelivery": null },
     completed,
@@ -146,6 +149,8 @@ async test "acknowledgement keeps only outstanding conditions and limits referen
             { "accepted": true, "observed": Array([]), .. },
             {
               "accepted": false,
+              "when": "before_merge",
+              "owner": "worker",
               "observed": Array(
                 [
                   { "head": "h", .. },
