@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 case "$*" in
-  "watch status --json") echo '{"prs":[]}' ;;
+  "watch status --json") echo '{"prs":[{"pending":0.0}]}' ;;
   "observer event fake observer")
     [ "$#" = 3 ] && [ "$3" = "fake observer" ] || exit 2
     [ "$(cat)" = '{"prompt":"a & b"}' ] || exit 2
@@ -9,6 +9,6 @@ case "$*" in
     exit 1 ;;
   "pr overview fake?x=1&y=2")
     [ "$#" = 3 ] && [ -z "$(cat)" ] || exit 2
-    echo '{"data":{}}' ;;
+    echo '{"data":{"required":1.0}}' ;;
   *) echo 'invalid output' ;;
 esac

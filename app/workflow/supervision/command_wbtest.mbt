@@ -17,15 +17,20 @@ async test "Crew queries use the supplied state directory and pr-wake directly" 
     None,
     which=_ => None,
   )
+
   assert_eq(state, {
     "parentThreadId": "p",
     "autonomyGeneration": "g",
     "sessions": [],
   })
+
   let watches = run_command(env, ["harnexus-crew", "watch", "--status"], None, which=_ => {
     None
   })
-  assert_eq(watches, { "prs": [] })
+
+  assert_true(
+    watches is { "prs": [{ "pending": Number(_, repr=Some("0.0")), .. }], .. },
+  )
 }
 
 ///|
@@ -41,6 +46,7 @@ async test "observer delivery preserves JSON on failure and passes argv, stdin a
       Some({ "prompt": "a & b" }),
       which=name => if name == "harnexus" { Some(mock_path()) } else { None },
     )
+
     assert_eq(answer, { "outcome": Json::string(outcome) })
   }
 }
@@ -53,7 +59,10 @@ async test "PR queries keep URL arguments intact and send no input" {
     None,
     which=name => if name == "gh-loupe" { Some(mock_path()) } else { None },
   )
-  assert_eq(result, { "data": {} })
+
+  assert_true(
+    result is { "data": { "required": Number(_, repr=Some("1.0")), .. }, .. },
+  )
 }
 
 ///|
@@ -72,6 +81,7 @@ async test "missing, unstartable and invalid responses fail observation" {
     } catch {
       @failure.TaskFailed(message) => message
     }
+
     assert_eq(message, "harnexus observation failed")
   }
 }

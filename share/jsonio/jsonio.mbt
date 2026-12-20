@@ -7,8 +7,11 @@ pub suberror JsonError {
 /// unpaired surrogate: An escaped surrogate without a partner reads as U+FFFD, so every String encodes to UTF-8.
 /// repeated key      : Keeps the last value.
 /// nesting           : Deeper than 1024 levels is refused.
-pub fn parse(text : String) -> Json raise JsonError {
-  @json.parse(replace_unpaired_escapes(text)) catch {
+pub fn parse(
+  text : String,
+  preserve_number_repr~ : Bool = false,
+) -> Json raise JsonError {
+  @json.parse(replace_unpaired_escapes(text), preserve_number_repr~) catch {
     error => raise JsonError("invalid JSON: \{error}")
   }
 }

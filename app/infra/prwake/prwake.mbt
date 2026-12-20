@@ -52,7 +52,11 @@ async fn call_within(
     )
   }
 
-  let parsed = @jsonio.parse(@text.js_trim(ran.stdout)) catch {
+  // Monitor counts must distinguish integer tokens from fractions such as 0.0.
+  let parsed = @jsonio.parse(
+    @text.js_trim(ran.stdout),
+    preserve_number_repr=true,
+  ) catch {
     _ => Json::null()
   }
 

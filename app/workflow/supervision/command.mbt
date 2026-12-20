@@ -38,7 +38,7 @@ pub async fn run_command(
         _ => @failure.fail(failure)
       }
       guard result.ended is Exit else { @failure.fail(failure) }
-      @jsonio.parse(result.stdout) catch {
+      @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
         _ => @failure.fail(failure)
       }
     }
