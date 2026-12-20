@@ -7,6 +7,30 @@ from harness.wake import GENERATION, PR, Monitor, scenario
 
 
 class MonitorContract(unittest.TestCase):
+    def test_recovery_and_recurrence_while_pr_scope_is_unknown(self):
+        with_rig(scenario(), self.recovery_with_unknown_prs)
+
+    def recovery_with_unknown_prs(self, rig):
+        monitor = Monitor(rig)
+        manifest = json.loads(monitor.manifest.read_text())
+        manifest["tasks"] = {}
+        monitor.manifest.write_text(json.dumps(manifest))
+        monitor.run("init")
+        monitor.env.update(TEST_TURN="failed", TEST_FAILED="1", TEST_OUTCOME="done")
+        monitor.run("run")
+        self.assertEqual(len(monitor.events.read_text().splitlines()), 1)
+
+        monitor.env.update(TEST_TURN="inProgress", TEST_FAILED="0")
+        monitor.run("run")
+        listed = monitor.run("list", "--all")
+        self.assertFalse(any(row["status"] == "failed" for row in listed["rows"]))
+        self.assertTrue(any(row["status"] == "working" for row in listed["rows"]))
+        self.assertTrue(any(row["status"] == "passed" for row in listed["rows"]))
+
+        monitor.env.update(TEST_TURN="failed", TEST_FAILED="1")
+        monitor.run("run")
+        self.assertEqual(len(monitor.events.read_text().splitlines()), 2)
+
     def test_discovered_worker_acceptance_and_identity(self):
         with_rig(scenario(), self.acceptance)
 
@@ -31,11 +55,13 @@ class MonitorContract(unittest.TestCase):
         denied = monitor.invoke("accept", "TR1", "--worker", "wrong")
         self.assertNotEqual(denied.returncode, 0)
         self.assertEqual(monitor.state.read_bytes(), before)
+
         with monitor.state.with_name(monitor.state.name + ".lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             denied = monitor.invoke("accept", "TR1", "--worker", "w1")
             self.assertNotEqual(denied.returncode, 0)
             self.assertEqual(monitor.state.read_bytes(), before)
+
         manifest["generation"] = "another-generation"
         monitor.manifest.write_text(json.dumps(manifest))
         denied = monitor.invoke("accept", "TR1", "--worker", "w1")

@@ -166,6 +166,7 @@ fn parse_monitor_input(
     }
     _ => raise UsageError("expected init, list, run or accept")
   }
+
   if !(action is Accept(_, _)) && options.text("worker") is Some(_) {
     raise UsageError("--worker requires accept")
   }

@@ -154,6 +154,7 @@ pub async fn collect(
 
   for task, group in groups {
     let launches = group.filter(s => s is { "kind": "launch", .. })
+
     if !specs.contains(task) &&
       launches
       is [
@@ -172,9 +173,11 @@ pub async fn collect(
         "prsKnown": false,
       }
     }
+
     if accepted.get(task) is Some(receipt) &&
       specs.get(task) is Some(Object(spec)) {
       let copy = spec.copy()
+
       if receipt is { "worker": String(worker), .. } &&
         field(Json::object(spec), "worker") == Json::string(worker) &&
         launches
@@ -191,6 +194,7 @@ pub async fn collect(
       } else {
         copy["acceptanceConflict"] = Json::boolean(true)
       }
+
       specs[task] = Json::object(copy)
     }
   }
@@ -219,6 +223,7 @@ pub async fn collect(
 
   for task, group in groups {
     let spec = field(Json::object(specs), task)
+
     if !targets.contains("scope:\{task}") &&
       field(spec, "prsKnown") != Json::boolean(true) &&
       field(spec, "acknowledged") is False &&

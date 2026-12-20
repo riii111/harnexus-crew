@@ -62,6 +62,7 @@ fn scope_error(group : Array[Json], spec : Json) -> String? {
     if field(s, "recordConflict") is True {
       return Some("record_conflict")
     }
+
     guard s is { "kind": String(kind), "pending": _, "autonomyBound": _, .. } &&
       (kind == "launch" || kind == "review") else {
       return Some("invalid_session")

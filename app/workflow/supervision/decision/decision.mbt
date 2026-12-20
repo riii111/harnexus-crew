@@ -198,7 +198,8 @@ pub fn survey(
       let key = item.0
       if !key.has_prefix("scope:") &&
         @task_state.subject(key).task_id() is Some(task) &&
-        missing.contains(task) {
+        missing.contains(task) &&
+        !samples.contains(key) {
         uncertain_targets[key] = None
       }
     }

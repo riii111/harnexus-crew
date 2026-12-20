@@ -216,6 +216,7 @@ async test "partial scope gaps preserve the other worker and CI failure without 
 ///|
 async test "unregistered confirmed worker remains observable when PRs are unknown" {
   let result = observe(fixture([launch("team", "w")]), {})
+
   assert_eq(field(result, "scope:team"), { "issues": ["prs_unconfirmed"] })
   assert_true(field(result, "launch:team:w") is { "turn": "completed", .. })
 }
@@ -229,6 +230,7 @@ async test "ambiguous and unconfirmed launches are not discovered" {
     "pending": "sending",
     "autonomyBound": true,
   }
+
   for sessions in [[launch("team", "w"), launch("team", "w")], [pending]] {
     let result = observe(fixture(sessions), {})
     assert_true(field(result, "launch:team:w") is Null)
@@ -247,6 +249,7 @@ async test "acceptance is bound to the current worker" {
     acceptances={ "team": { "worker": "other" } },
     clock=() => 1000.0,
   )
+
   assert_eq(field(field(result, "targets"), "scope:team"), {
     "issues": ["acceptance_mismatch"],
   })

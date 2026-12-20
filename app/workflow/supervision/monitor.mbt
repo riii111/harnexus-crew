@@ -48,13 +48,16 @@ pub async fn monitor(
     Accept(task, worker) =>
       @store.with_monitor_state(input.state, state => {
         let monitor = Monitor::new(manifest, state, run, clock)
+
         let caller = match @environment.app_of(env) {
           T3 => env.get_nonempty("T3CODE_THREAD_ID")
           Codex => env.get_nonempty("CODEX_THREAD_ID")
         }
+
         if caller != Some(monitor.parent) {
           @failure.fail("accept requires the parent thread")
         }
+
         let repositories = monitor.repositories()
         let launch = confirmed_launch(monitor, task, worker)
         let declared = @jsonio.field(monitor.tasks, task)
@@ -62,22 +65,27 @@ pub async fn monitor(
           @jsonio.field(declared, "worker") != Json::string(worker) {
           @failure.fail("manifest worker mismatch")
         }
+
         guard state is Object(previous) else {
           @failure.fail("invalid monitor state")
         }
+
         let records = match @jsonio.field(state, "acceptances") {
           Null => Map([])
           Object(items) => items.copy()
           _ => @failure.fail("invalid acceptances")
         }
+
         let receipt : Json = { "worker": Json::string(worker) }
         if records.get(task) is Some(existing) && existing != receipt {
           @failure.fail("acceptance worker mismatch")
         }
+
         if monitor.repositories() != repositories ||
           confirmed_launch(monitor, task, worker) != launch {
           @failure.fail("authorization or launch changed")
         }
+
         if records.get(task) is None {
           records[task] = receipt
           let next = previous.copy()
@@ -86,6 +94,7 @@ pub async fn monitor(
             e => @failure.fail(e.user_message())
           }
         }
+
         {
           "task": Json::string(task),
           "worker": Json::string(worker),
@@ -123,10 +132,12 @@ async fn confirmed_launch(
     generation == monitor.generation else {
     @failure.fail("crew state identity mismatch")
   }
+
   let launches = sessions.filter(s => {
     @jsonio.field(s, "taskId") == Json::string(task) &&
     @jsonio.field(s, "kind") == Json::string("launch")
   })
+
   guard launches
     is [
       { "threadId": String(actual), "pending": Null, "autonomyBound": True, .. } as launch,
