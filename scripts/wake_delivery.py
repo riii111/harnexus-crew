@@ -3,6 +3,8 @@
 import hashlib
 import json
 
+from scripts.wake_decision import owner
+
 
 def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     if state is None:
@@ -13,8 +15,19 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     state = json.loads(json.dumps(state))
     active = {tuple(item) for item in findings}
     uncertain = {tuple(item) for item in uncertain_findings}
-    state["pending"] = [pending for pending in state["pending"] if pending["outcome"] != "not_sent"
-                        or {tuple(item) for item in pending["findings"]} <= active | uncertain]
+    unread = uncertain - active
+    retained = []
+    held = set()
+    for pending in state["pending"]:
+        batch = set(map(tuple, pending["findings"]))
+        if pending["outcome"] != "not_sent" or batch <= active or batch <= unread:
+            retained.append(pending)
+        else:
+            # A changed batch needs a fresh ID, so reserve the unread part separately from current findings.
+            held.update(batch & unread)
+    state["pending"] = retained
+    if held:
+        reserve(state, sorted(held), "not_sent")
     reported = {tuple(item) for item in state["reported"]}
     reported = {item for item in reported if item in active or item in uncertain}
     state["reported"] = sorted(map(list, reported))
@@ -22,28 +35,35 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=()):
     new = sorted(active - reported - reserved)
     if not new:
         for pending in state["pending"]:
-            if pending["outcome"] == "not_sent":
+            if pending["outcome"] == "not_sent" and set(map(tuple, pending["findings"])) <= active:
                 pending["outcome"] = "sending"
                 return state, pending["event"]
         return state, None
 
+    return state, reserve(state, new, "sending")
+
+
+def reserve(state, findings, outcome):
     state["sequence"] += 1
+    parent, generation = state["parent"], state["generation"]
     identity = json.dumps([parent, generation, state["sequence"]], separators=(",", ":"))
     event_id = "crew-wake-" + hashlib.sha256(identity.encode()).hexdigest()
-    lines = [f"- {finding_text(target, reason)}" for target, reason in new]
+    lines = [f"- {finding_text(target, reason)}" for target, reason in findings]
     event = {"threadId": parent, "generation": generation, "eventId": event_id,
              "prompt": "\n".join(lines) + "\n\n元の世代と対象を再確認してください。"}
-    state["pending"].append({"outcome": "sending", "event": event, "findings": new})
-    return state, event
+    state["pending"].append({"outcome": outcome, "event": event, "findings": findings})
+    return event
 
 
 def finding_text(target, reason):
-    parts = target.split(":", 2)
-    if len(parts) == 3 and parts[0] in {"launch", "review"}:
-        role = "ワーカー" if parts[0] == "launch" else "レビュアー"
-        subject = f"{parts[1]}（{role}: {parts[2]}）"
-    elif len(parts) == 3 and parts[0] == "pr":
-        subject = f"{parts[1]}（PR: {parts[2]}）"
+    source, task, reference = owner(target)
+    if source == "scope":
+        return f"監視対象を取得できません（{reason}）: {task}"
+    if source in {"launch", "review"}:
+        role = "ワーカー" if source == "launch" else "レビュアー"
+        subject = f"{task}（{role}: {reference}）"
+    elif source == "pr":
+        subject = f"{task}（PR: {reference}）"
     else:
         subject = target
 
@@ -69,8 +89,8 @@ def finding_text(target, reason):
         "review_unresolved": "未解決のレビュー指摘があります",
     }
     message = descriptions.get(kind, reason)
-    if len(parts) == 3 and parts[0] == "pr":
-        url = parts[2]
+    if source == "pr":
+        url = reference
         if detail == url:
             detail = ""
         elif detail.startswith(url + ":"):

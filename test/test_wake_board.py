@@ -7,8 +7,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.wake_board import board
+from scripts.wake_delivery import finding_text
 from scripts.autonomy_wake import cycle, overview
-from scripts.wake_observe import TOPICS
+from scripts.wake_observe import ObservationError, TOPICS
 from harness.wake import Fixture
 
 PR = "https://github.com/a/b/pull/1"
@@ -65,6 +66,41 @@ class TurnOverviewTest(unittest.TestCase):
                 rig.fixture.failed_checks = failed
 
                 self.assertEqual(sorted(summary(rig.list())[1:], key=str), sorted(rows, key=str))
+
+    def test_review_version_follows_the_requested_pr(self):
+        other = PR[:-1] + "2"
+        for url, unavailable, expected in [(PR, None, False), (PR, other, False), (PR, PR, None),
+                                           (None, None, True), (None, other, None)]:
+            with self.subTest(url=url, unavailable=unavailable):
+                rig = Rig()
+                rig.fixture.watches = [WATCH, dict(WATCH, pr=other)]
+                condition = dict(id="check", when="before_merge", owner="worker", trigger="now", done="verified")
+                rig.fixture.sessions.append(dict(REVIEW, head="old", prUrl=url, impact=dict(conditions=[condition])))
+                read = rig.call
+
+                def observe(args, payload):
+                    if args[:3] == ["gh-loupe", "pr", "overview"] and args[3] == unavailable:
+                        raise ObservationError("unavailable")
+
+                    result = read(args, payload)
+
+                    if args[:4] == ["gh-loupe", "pr", "overview", other]:
+                        result["data"]["pullRequest"]["headRefOid"] = "old"
+
+                    return result
+
+                rig.call = observe
+                listed = rig.list()
+                self.assertIs(of_step(listed, "merge_condition")["current"], expected)
+                gaps = [gap for gap in listed["gaps"] if gap["scope"] == "independent_review"]
+
+                if url:
+                    self.assertIs(listed["evidence"][0]["independentReviews"][0]["matchesHead"], expected)
+                    self.assertEqual(listed["evidence"][1]["independentReviews"], [])
+                    self.assertEqual([(gap["pr"], gap["reason"]) for gap in gaps],
+                                     [(PR, "version_unknown" if expected is None else "version_changed")])
+                else:
+                    self.assertEqual(gaps, [])
 
     def test_review_of_another_head_is_not_taken_as_a_review_of_the_present_head(self):
         rig = Rig()
@@ -213,6 +249,99 @@ class TurnOverviewTest(unittest.TestCase):
 
         self.assertEqual(listed["gaps"], [])
         self.assertEqual(summary(listed), [("implementation", "stalled", 1, "orchestrator"), ("implementation", "working", 1, "worker")])
+
+    def test_missing_scope_is_local_and_does_not_select_a_worker(self):
+        for reason in ("prs_unconfirmed", "task_unregistered", "worker_mismatch", "task_ambiguous", "session_missing"):
+            with self.subTest(reason=reason):
+                rig = Rig()
+                fixture = rig.fixture
+                fixture.watches = [WATCH, dict(WATCH, worker="other", pr=PR[:-1] + "2")]
+                fixture.failed_checks = 1
+                other = dict(fixture.sessions[0], threadId="other", taskId="B")
+
+                if reason != "session_missing":
+                    fixture.sessions.append(other)
+
+                if reason != "task_unregistered":
+                    fixture.tasks["B"] = dict(fixture.tasks["task"], worker="other", prsKnown=reason != "prs_unconfirmed")
+
+                if reason == "worker_mismatch":
+                    fixture.sessions.append(dict(REVIEW, taskId="B"))
+
+                if reason == "task_ambiguous":
+                    fixture.sessions.append(dict(other, threadId="another"))
+
+                listed = rig.list()
+                self.assertEqual(listed["tasks"], {"task": "working", "B": "unknown"})
+                self.assertIn({"scope": "targets", "task": "B", "reason": reason}, listed["gaps"])
+                self.assertEqual([entry["pr"] for entry in listed["evidence"]], [PR])
+                self.assertEqual([row["status"] for row in listed["rows"] if row["task"] == "B"], ["unobservable"])
+                result = rig.run(1)
+                self.assertEqual(result["coverage"], "incomplete")
+                self.assertIn((f"pr:task:{PR}", f"ci_failed:{PR}:head"), result["findings"])
+                self.assertIn(("scope:B", reason), result["findings"])
+                self.assertEqual({entry["childThreadId"] for entry in fixture.progress_inputs}, {"worker"})
+
+    def test_colon_task_and_prefix_keep_distinct_sessions_and_prs(self):
+        rig = Rig()
+        fixture = rig.fixture
+        fixture.tasks["team"] = fixture.tasks.pop("task")
+        fixture.sessions[0]["taskId"] = "team"
+        fixture.tasks["team:42"] = dict(fixture.tasks["team"], worker="other")
+        fixture.sessions.extend([dict(fixture.sessions[0], taskId="team:42", threadId="other"),
+                                 dict(REVIEW, taskId="team:42", workerThreadId="other")])
+        fixture.progress_status.update(worker="failed", other="failed", reviewer="failed")
+        fixture.watches = [dict(WATCH, worker="other")]
+        fixture.failed_checks = 1
+        listed = rig.list()
+
+        self.assertEqual([(row["task"], row["step"]) for row in listed["rows"]],
+                         [("team", "implementation"), ("team:42", "implementation"),
+                          ("team:42", "independent_review"), ("team:42", "ci")])
+        self.assertEqual({finding_text(*item) for item in rig.run(1)["findings"]}, {
+            "turnが失敗しました: team（ワーカー: worker）",
+            "turnが失敗しました: team:42（ワーカー: other）",
+            "turnが失敗しました: team:42（レビュアー: reviewer）",
+            f"必須CIが失敗しました（対象版: head）: team:42（PR: {PR}）",
+        })
+
+    def test_carried_identity_survives_missing_manifest_and_unreadable_crew(self):
+        for prior_gap in (False, True):
+            with self.subTest(prior_gap=prior_gap):
+                rig = Rig()
+                fixture = rig.fixture
+                fixture.tasks["team"] = fixture.tasks.pop("task")
+                fixture.sessions[0]["taskId"] = "team"
+                fixture.tasks["team:42"] = dict(fixture.tasks["team"], worker="other")
+                fixture.sessions.extend([dict(fixture.sessions[0], taskId="team:42", threadId="other"),
+                                         dict(REVIEW, taskId="team:42", workerThreadId="other")])
+                fixture.progress_status.update(other="failed", reviewer="failed")
+                fixture.watches = [dict(WATCH, worker="other")]
+                fixture.failed_checks = 1
+                rig.run(1)
+                del fixture.tasks["team:42"]
+
+                if prior_gap:
+                    rig.run(2)
+
+                read = rig.call
+
+                def offline(args, payload):
+                    if args[:2] == ["harnexus-crew", "state"]:
+                        raise ObservationError("offline")
+
+                    return read(args, payload)
+
+                rig.call = offline
+                for result in (rig.list(3), rig.run(3)):
+                    failures = [(row["task"], part["refs"]) for row in result["rows"]
+                                for part in row["breakdown"] if part["carried"] and part["status"] == "failed"]
+
+                    self.assertEqual(failures, [
+                        ("team:42", [{"session": "launch:team:42:other"}]),
+                        ("team:42", [{"session": "review:team:42:reviewer"}]),
+                        ("team:42", [{"pr": PR, "head": "head"}]),
+                    ])
 
     def test_carried_findings_keep_their_references_until_recovery(self):
         cases = [

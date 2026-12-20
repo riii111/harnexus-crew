@@ -1,5 +1,6 @@
 """Group one observation into rows of task, step and the single party that moves next."""
 
+from scripts.wake_decision import owner
 from scripts.wake_observe import TOPICS
 
 STEPS = ["handoff", "implementation", "independent_review", "review_return", "review_threads",
@@ -22,20 +23,27 @@ PR_REASONS = {
 
 
 def board(tasks, targets, findings, carried=()):
+    missing = {key.removeprefix("scope:"): reason for key, reason in findings if key.startswith("scope:")}
+    tasks = {**tasks, **dict.fromkeys(missing)}
     items = []
+    heads = {}
+    for key, target in (targets or {}).items():
+        kind, task, url = owner(key)
+        if kind == "pr":
+            heads.setdefault(task, {})[url] = (target.get("pr") or {}).get("head")
     for task, specification in tasks.items():
         if isinstance(specification, dict) and specification.get("acknowledged") is True:
             items.append(item(task, "completion", "accepted", "none", ref={"task": task}))
     for key, target in (targets or {}).items():
-        kind, task, subject = owner(key, tasks)
+        kind, task, subject = owner(key)
         if kind == "pr":
             items.extend(pr_items(task, subject, target))
         else:
             items.extend(session_items(kind, task, key, target))
-            items.extend(condition_items(task, key, target, current_heads(task, tasks, targets)))
+            items.extend(condition_items(task, key, target, heads.get(task, {})))
     for carry, source in ((False, findings), (True, carried)):
         for key, reason in source:
-            items.append(dict(finding_item(key, reason, tasks, targets or {}), carried=carry))
+            items.append(dict(finding_item(key, reason, targets or {}), carried=carry))
 
     overall = {task: overall_status(task, tasks, targets) for task in tasks}
     groups = {}
@@ -43,6 +51,8 @@ def board(tasks, targets, findings, carried=()):
         groups.setdefault((entry["task"], entry["step"], entry["actor"]), []).append(entry)
     rows = []
     for (task, step, actor), entries in groups.items():
+        if task is not None:
+            overall.setdefault(task, "unknown")
         breakdown = {}
         for entry in entries:
             part = breakdown.setdefault((entry["status"], entry["reason"], entry["carried"]), {})
@@ -56,9 +66,10 @@ def board(tasks, targets, findings, carried=()):
                      "status": statuses[0] if len(statuses) == 1 else "mixed",
                      "count": total(parts), "actor": actor, "breakdown": parts})
     rows.sort(key=lambda row: (row["task"] is None, row["task"] or "", STEPS.index(row["step"]), row["actor"]))
-    listed = evidence(tasks, targets or {})
+    listed = evidence(targets or {})
+    gaps = [{"scope": "targets", "task": task, "reason": reason} for task, reason in missing.items()]
     return {"tasks": overall, "rows": rows, "evidence": listed,
-            "gaps": version_gaps(tasks, targets or {}) + evidence_gaps(listed)}
+            "gaps": gaps + version_gaps(targets or {}, heads) + evidence_gaps(listed)}
 
 
 def item(task, step, status, actor, *, reason=None, count=1, ref=None):
@@ -70,17 +81,6 @@ def total(parts):
     counts = [part["count"] for part in parts]
     # An unread count is not zero, so one unknown part makes the sum unknown.
     return None if any(count is None for count in counts) else sum(counts)
-
-
-def owner(key, tasks):
-    kind, _, rest = key.partition(":")
-    if kind not in {"launch", "review", "pr"}:
-        return None, None, key
-    # A task ID may contain a colon, so the longest task ID that prefixes the key is taken.
-    for task in sorted(tasks, key=len, reverse=True):
-        if rest.startswith(task + ":"):
-            return kind, task, rest[len(task) + 1:]
-    return kind, None, rest
 
 
 def session_items(kind, task, key, target):
@@ -104,11 +104,14 @@ def session_items(kind, task, key, target):
 
 def condition_items(task, key, target, heads):
     request = target.get("request")
-    for condition in request["conditions"] if request else []:
+    if not request:
+        return
+    heads = current_heads(heads, request)
+    for condition in request["conditions"]:
         reviewed = target["version"]["head"]
         ref = {"session": key, "condition": condition["id"], "trigger": condition["trigger"], "done": condition["done"],
                "refs": condition["refs"], "observed": condition["observed"], "recordedFor": reviewed,
-               "current": None if heads is None else reviewed in heads}
+               "current": None if not reviewed or heads is None else reviewed in heads}
         step = CONDITION_STEP.get(condition["when"], "follow_up")
         if condition["accepted"]:
             yield item(task, step, "accepted", "none", ref=ref)
@@ -117,9 +120,10 @@ def condition_items(task, key, target, heads):
             yield item(task, step, "open", owner_name, ref=ref)
 
 
-def current_heads(task, tasks, targets):
-    heads = [(target.get("pr") or {}).get("head") for key, target in targets.items() if owner(key, tasks)[:2] == ("pr", task)]
-    return None if not heads or None in heads else heads
+def current_heads(by_url, request):
+    url = request["pr"]
+    heads = list(by_url.values()) if url is None else [by_url.get(url)]
+    return heads if heads and all(heads) else None
 
 
 def pr_items(task, url, target):
@@ -134,8 +138,10 @@ def pr_items(task, url, target):
         yield item(task, "ci", "passed", "none", count=checks["passed"], ref=ref)
 
 
-def finding_item(key, reason, tasks, targets):
-    kind, task, subject = owner(key, tasks)
+def finding_item(key, reason, targets):
+    kind, task, subject = owner(key)
+    if kind == "scope":
+        return item(task, "all", "unobservable", "orchestrator", reason=reason, ref={"task": task})
     name, _, detail = reason.partition(":")
     if kind == "pr":
         value = detail[len(subject) + 1:] if detail.startswith(subject + ":") else None
@@ -169,7 +175,7 @@ def overall_status(task, tasks, targets):
     if targets is None:
         return "unknown"
     turns = [target.get("turn") for key, target in targets.items()
-             if owner(key, tasks)[:2] in {("launch", task), ("review", task)}]
+             if owner(key)[:2] in {("launch", task), ("review", task)}]
     if "inProgress" in turns:
         return "working"
     if turns and None not in turns:
@@ -177,34 +183,34 @@ def overall_status(task, tasks, targets):
     return "unknown"
 
 
-def version_gaps(tasks, targets):
-    heads = {}
-    for key, target in targets.items():
-        kind, task, _ = owner(key, tasks)
-        if kind == "pr":
-            heads.setdefault(task, []).append((target.get("pr") or {}).get("head"))
+def version_gaps(targets, heads):
     gaps = []
     for key, target in sorted(targets.items()):
-        kind, task, _ = owner(key, tasks)
-        current = heads.get(task)
-        if kind != "review" or "version" not in target or not current or None in current:
+        kind, task, _ = owner(key)
+        if kind != "review" or "version" not in target or "review" not in target:
             continue
+        request = target["request"]
+        current = current_heads(heads.get(task, {}), request)
         reviewed = target["version"]["head"]
-        if reviewed not in current:
-            gaps.append({"scope": "independent_review", "reason": "version_changed", "task": task,
-                         "reviewed": reviewed, "current": sorted(current)})
+        where = {"scope": "independent_review", "task": task, "reviewed": reviewed}
+        if request["pr"] is not None:
+            where["pr"] = request["pr"]
+        if not reviewed or (request["pr"] is not None and not current):
+            gaps.append(dict(where, reason="version_unknown"))
+        elif current and reviewed not in current:
+            gaps.append(dict(where, reason="version_changed", current=sorted(current)))
     return gaps
 
 
-def evidence(tasks, targets):
+def evidence(targets):
     reviews = {}
     for key, target in sorted(targets.items()):
-        kind, task, _ = owner(key, tasks)
+        kind, task, _ = owner(key)
         if kind == "review" and "version" in target:
             reviews.setdefault(task, []).append((key, target))
     entries = []
     for key, target in sorted(targets.items()):
-        kind, task, url = owner(key, tasks)
+        kind, task, url = owner(key)
         if kind != "pr":
             continue
         facts = target.get("pr")
@@ -230,7 +236,7 @@ def independent_review(session, target, head):
     request = target["request"]
     return {"session": session, "round": request["round"], "base": target["version"]["base"],
             "head": target["version"]["head"],
-            "matchesHead": None if head is None else target["version"]["head"] == head,
+            "matchesHead": None if not head or not target["version"]["head"] else target["version"]["head"] == head,
             "return": target["review"]["return"], "returnConfirmed": target["review"]["basis"] is not None,
             # The reviewer's verdict stays in its thread, so a confirmed return never stands for a pass.
             "verdict": "not_recorded",

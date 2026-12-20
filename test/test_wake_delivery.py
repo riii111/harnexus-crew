@@ -63,10 +63,13 @@ class WakeDeliveryTest(unittest.TestCase):
     def test_uncertain_unsent_finding_is_kept_for_safe_retry(self):
         reserved, first = plan(None, [("worker", "stalled")])
         retryable = settle(reserved, first["eventId"], "not_sent")
-        _, retry = prepare(retryable, parent="p", generation="g", findings=[],
+        held, retry = prepare(retryable, parent="p", generation="g", findings=[],
                            uncertain_findings=[("worker", "stalled")])
 
-        self.assertEqual(retry, first)
+        self.assertIsNone(retry)
+        _, resumed = plan(held, [("worker", "stalled")])
+
+        self.assertEqual(resumed, first)
 
     def test_interrupted_send_is_not_retried(self):
         reserved, event = plan(None, [("worker", "stalled")])

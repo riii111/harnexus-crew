@@ -17,8 +17,6 @@ class ObservationError(Exception):
 def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=time.time):
     registration = require_parent(run, observer, parent, generation)
     repositories = registration.get("repositories")
-    if not isinstance(repositories, list) or not all(isinstance(repo, str) for repo in repositories):
-        raise ObservationError("authorized repositories unavailable")
     state = run(["harnexus-crew", "state", "--parent", parent, "--generation", generation], None)
     if not isinstance(state, dict):
         raise ObservationError("crew state unavailable")
@@ -33,38 +31,47 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
     if not isinstance(watches, list):
         raise ObservationError("PR watch state unavailable")
 
-    targets = {}
-    seen_tasks = set()
+    grouped = {task: [] for task in tasks}
     for session in sessions:
-        if not isinstance(session, dict):
-            raise ObservationError("invalid crew session")
-        if "pending" not in session or "autonomyBound" not in session:
-            raise ObservationError("crew session status unavailable")
-        kind, task, child = session.get("kind"), session.get("taskId"), session.get("threadId")
-        if not all(isinstance(value, str) and value for value in (kind, task)):
+        task = session.get("taskId") if isinstance(session, dict) else None
+        if not isinstance(task, str) or not task:
             raise ObservationError("invalid crew session identity")
+        grouped.setdefault(task, []).append(session)
+
+    targets = {}
+    for task, group in grouped.items():
         specification = tasks.get(task)
-        if not isinstance(specification, dict) or specification.get("prsKnown") is not True:
-            raise ObservationError("task scope or PR list is not confirmed")
-        if not isinstance(specification.get("acknowledged"), bool) or not isinstance(specification.get("prs"), list):
-            raise ObservationError("invalid task scope")
+        reason = scope_error(group, specification)
+        if reason:
+            targets[f"scope:{task}"] = {"issues": [reason]}
+            continue
+        worker = specification["worker"]
+        if not specification["acknowledged"]:
+            matching = {}
+            for watch in watches:
+                if not isinstance(watch, dict):
+                    raise ObservationError("invalid PR watch entry")
+                if watch.get("worker") == worker:
+                    if not isinstance(watch.get("pr"), str):
+                        raise ObservationError("invalid watched PR")
+                    matching[watch["pr"]] = watch
+            urls = set(specification["prs"]) | set(matching)
+            for url in sorted(urls):
+                match = PR_URL.fullmatch(url) if isinstance(url, str) else None
+                if match is None or f"{match[1]}/{match[2]}".casefold() not in {repo.casefold() for repo in repositories}:
+                    raise ObservationError("PR is outside the authorized repositories")
+                watch = matching.get(url, {"pr": url, "status": "watching", "reason": "not registered"})
+                target = pr_observation(run, watch, clock())
+                target["observedAt"] = clock()
+                targets[f"pr:{task}:{url}"] = target
+
+    for session in sessions:
+        if f"scope:{session['taskId']}" in targets:
+            continue
+        specification = tasks[session["taskId"]]
         accepted = specification.get("acceptedReviews", [])
-        if not isinstance(accepted, list) or any(
-            not isinstance(item, dict) or not isinstance(item.get("base"), str) or not isinstance(item.get("head"), str)
-            or not all(isinstance(item.get(key, ""), str) for key in ("reviewer", "returnEventId"))
-            for item in accepted
-        ):
-            raise ObservationError("invalid accepted reviews")
         settled = specification.get("acceptedConditions", [])
-        if not isinstance(settled, list) or not all(isinstance(item, str) for item in settled):
-            raise ObservationError("invalid accepted conditions")
-        worker = specification.get("worker")
-        if not isinstance(worker, str) or not worker:
-            raise ObservationError("invalid task worker")
-        owner = child if kind == "launch" else session.get("workerThreadId")
-        if owner != worker:
-            raise ObservationError("task worker differs from crew state")
-        seen_tasks.add(task)
+        kind, task, child = session["kind"], session["taskId"], session.get("threadId")
         key = f"{kind}:{task}:{child or 'missing'}"
         if specification["acknowledged"]:
             request = review_request(session, settled, lambda url: pr_reference(run, url, repositories, clock())) if kind == "review" else None
@@ -73,8 +80,6 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
                 targets[key] = {"progress": "acknowledged", "complete": True, "issues": [], "turn": None, "request": request,
                                 "version": {"base": session.get("base"), "head": session.get("head")}}
             continue
-        if key in targets:
-            raise ObservationError("duplicate crew session identity")
         observe_reference = lambda url: pr_reference(run, url, repositories, clock())
         issues = []
         if session.get("pending") is not None:
@@ -110,27 +115,54 @@ def collect(run, *, observer, parent, generation, tasks, automatic=False, clock=
         target["issues"].extend(issues)
         targets[key] = target
 
-    if set(tasks) != seen_tasks:
-        raise ObservationError("task list differs from crew state")
-    for task, specification in tasks.items():
-        if specification["acknowledged"]:
-            continue
-        matching = {}
-        for watch in watches:
-            if not isinstance(watch, dict):
-                raise ObservationError("invalid PR watch entry")
-            if watch.get("worker") == specification["worker"]:
-                matching[watch.get("pr")] = watch
-        for url in set(specification["prs"]) | set(matching):
-            match = PR_URL.fullmatch(url) if isinstance(url, str) else None
-            if match is None or f"{match[1]}/{match[2]}".casefold() not in {repo.casefold() for repo in repositories}:
-                raise ObservationError("PR is outside the authorized repositories")
-            watch = matching.get(url, {"pr": url, "status": "watching", "reason": "not registered"})
-            targets[f"pr:{task}:{url}"] = pr_observation(run, watch, clock())
-            targets[f"pr:{task}:{url}"]["observedAt"] = clock()
-
-    require_parent(run, observer, parent, generation)
+    if require_parent(run, observer, parent, generation).get("repositories") != repositories:
+        raise ObservationError("authorized repositories changed")
     return targets
+
+
+def scope_error(group, specification):
+    launches = [session for session in group if session.get("kind") == "launch"]
+    if len(launches) > 1:
+        return "task_ambiguous"
+    if not group:
+        return "session_missing"
+    if not isinstance(specification, dict):
+        return "task_unregistered"
+    if not launches:
+        return "launch_missing"
+    if not isinstance(specification.get("acknowledged"), bool) or not isinstance(specification.get("prs"), list):
+        return "invalid_scope"
+    if not all(isinstance(url, str) for url in specification["prs"]):
+        return "invalid_scope"
+    accepted = specification.get("acceptedReviews", [])
+    if not isinstance(accepted, list) or any(
+        not isinstance(item, dict) or not isinstance(item.get("base"), str) or not isinstance(item.get("head"), str)
+        or not all(isinstance(item.get(key, ""), str) for key in ("reviewer", "returnEventId"))
+        for item in accepted
+    ):
+        return "invalid_reviews"
+    settled = specification.get("acceptedConditions", [])
+    if not isinstance(settled, list) or not all(isinstance(item, str) for item in settled):
+        return "invalid_conditions"
+    worker = specification.get("worker")
+    if not isinstance(worker, str) or not worker:
+        return "worker_missing"
+    seen = set()
+    for session in group:
+        kind, child = session.get("kind"), session.get("threadId")
+        if kind not in ("launch", "review") or "pending" not in session or "autonomyBound" not in session:
+            return "invalid_session"
+        if (child if kind == "launch" else session.get("workerThreadId")) != worker:
+            return "worker_mismatch"
+        if child is not None and not isinstance(child, str):
+            return "invalid_session"
+        identity = kind, child or "missing"
+        if identity in seen:
+            return "task_ambiguous"
+        seen.add(identity)
+    if specification.get("prsKnown") is not True:
+        return "prs_unconfirmed"
+    return None
 
 
 TOPICS = ("protection", "rollout", "spillover", "prerequisite")
@@ -227,6 +259,9 @@ def require_parent(run, observer, parent, generation):
         raise ObservationError("observer parents unavailable")
     for item in parents:
         if isinstance(item, dict) and item.get("threadId") == parent and item.get("generation") == generation:
+            repositories = item.get("repositories")
+            if not isinstance(repositories, list) or not all(isinstance(repo, str) and repo for repo in repositories):
+                raise ObservationError("authorized repositories unavailable")
             return item
     raise ObservationError("parent or generation is not authorized")
 

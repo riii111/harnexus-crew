@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from scripts.wake_board import board
-from scripts.wake_decision import evaluate
+from scripts.wake_decision import evaluate, owner
 from scripts.wake_delivery import prepare, reconcile, settle
 from scripts.wake_history import observe
 from scripts.wake_observe import ObservationError, collect, require_parent, run_command
@@ -24,7 +24,7 @@ def cycle(manifest, state, run, save, now, clock=None):
     prior_delivery = state.get("delivery") or {}
     known = list(prior_delivery.get("reported", []))
     known.extend(item for pending in prior_delivery.get("pending", []) for item in pending["findings"])
-    require_parent(run, observer, parent, generation)
+    registration = require_parent(run, observer, parent, generation)
     targets, decision, findings, uncertain_targets = survey(manifest, state, run, now, clock, known)
     reviews = {key: target["review"] for key, target in (targets or {}).items() if "review" in target}
     try:
@@ -49,7 +49,8 @@ def cycle(manifest, state, run, save, now, clock=None):
     save(state)
     if event is not None:
         try:
-            require_parent(run, observer, parent, generation)
+            if require_parent(run, observer, parent, generation)["repositories"] != registration["repositories"]:
+                raise ObservationError("authorized repositories changed")
         except ObservationError:
             state["delivery"] = settle(delivery, event["eventId"], "not_sent")
             save(state)
@@ -63,7 +64,8 @@ def cycle(manifest, state, run, save, now, clock=None):
         save(state)
     pending = state["delivery"]["pending"]
     incomplete = bool(any(value is None or value for value in uncertain_targets.values()) or history is None or history["gap"] or history["unknown"] or pending or any(
-        reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"} or reason.startswith("ci_unknown:") for _, reason in findings
+        key.startswith("scope:") or reason in {"collection_unavailable", "unavailable", "binding_unconfirmed"}
+        or reason.startswith("ci_unknown:") for key, reason in findings
     ))
     return {"findings": findings, "delivery": [item["outcome"] for item in pending], "reviews": reviews,
             "rows": visible(board(manifest["tasks"], targets, findings, carried(uncertain, findings))["rows"]),
@@ -81,8 +83,18 @@ def survey(manifest, state, run, now, clock, known):
     try:
         targets = collect(run, observer=observer, parent=parent, generation=generation,
                           tasks=manifest["tasks"], automatic=automatic, clock=clock or (lambda: now))
+        missing = {key[6:]: targets.pop(key)["issues"][0] for key in sorted(targets) if key.startswith("scope:")}
         decision, findings = evaluate(state.get("decision"), parent=parent, generation=generation,
                                       now=now, targets=targets)
+        if missing:
+            findings.extend((f"scope:{task}", reason) for task, reason in missing.items())
+            for key, _ in known:
+                if owner(key)[1] in missing and not key.startswith("scope:"):
+                    uncertain_targets[key] = None
+            # A missing scope provides no progress sample, so retain only the previous clock.
+            for key, timer in (state.get("decision") or {}).get("targets", {}).items():
+                if owner(key)[1] in missing:
+                    decision["targets"][key] = timer
         for key, target in targets.items():
             categories = set()
             if target["progress"] is None:
