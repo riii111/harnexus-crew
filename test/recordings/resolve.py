@@ -14,8 +14,7 @@ ROWS = [
         ),
         argv=g.NOT_SENT,
         files={
-            **g.LAUNCH_FILES,
-            "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "refused", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "threadId": "w2", "reason": "again"}',
+            **g.SECOND_REFUSAL,
             "state/harnexus-crew/launch/6279de90d3447943/history.json": '[{"threadId": "w1"}]',
         },
     ),
@@ -31,8 +30,7 @@ ROWS = [
         ),
         argv=g.NOT_SENT,
         files={
-            **g.LAUNCH_FILES,
-            "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "refused", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "threadId": "w2", "reason": "again"}',
+            **g.SECOND_REFUSAL,
             "state/harnexus-crew/launch/6279de90d3447943/history.json": "x",
         },
     ),
@@ -101,9 +99,7 @@ ROWS = [
         "resolve-sent-bad-thread-id",
         r.failed(
             "--thread-id must be a confirmed chat ID without whitespace",
-            files={
-                "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "unknown", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}}'
-            },
+            files={"state/harnexus-crew/launch/6279de90d3447943/pending.json": r.UNKNOWN_LAUNCH},
         ),
         argv=["resolve", "--request", "launch.json", "--sent", "--thread-id", "a b"],
         files=g.PENDING_LAUNCH,
@@ -112,7 +108,7 @@ ROWS = [
         "resolve-sent-empty-thread-id-is-none",
         r.result(
             0,
-            stdout='{"tool":"create_thread","threadId":"w1","model":null,"effort":null,"expected":{"model":"claude-sonnet-5-5","effort":"high"},"state":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json"}\n',
+            stdout=r.RESOLVED_LAUNCH,
             keys=r.LAUNCH_KEYS,
             files=r.MANUAL_LAUNCH,
         ),
@@ -129,7 +125,7 @@ ROWS = [
         "resolve-sent-takes-the-recorded-thread",
         r.result(
             0,
-            stdout='{"tool":"create_thread","threadId":"w1","model":null,"effort":null,"expected":{"model":"claude-sonnet-5-5","effort":"high"},"state":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json"}\n',
+            stdout=r.RESOLVED_LAUNCH,
             keys=r.LAUNCH_KEYS,
             files=r.MANUAL_LAUNCH,
         ),
@@ -160,9 +156,7 @@ ROWS = [
         r.failed(
             "thread ID is unknown; check the App, then resolve --sent --thread-id",
             keys=r.LAUNCH_KEYS,
-            files={
-                "state/harnexus-crew/launch/{{key:0}}/pending.json": '{"status": "unknown", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}}'
-            },
+            files={"state/harnexus-crew/launch/{{key:0}}/pending.json": r.UNKNOWN_LAUNCH},
         ),
         argv=g.SENT,
         files=g.PENDING_LAUNCH,

@@ -81,10 +81,15 @@ LAUNCHED = {
     **LAUNCH_FILES,
     "state/harnexus-crew/launch/6279de90d3447943/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}',
 }
+SHOWN_REVIEW = '{"key":"7419687f80b7267449159b3d2b775812","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"2026-11-01T00:00:00.000Z"}'
 OLD_CHAT = {"home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":"chat-r1"}'}
 REFUSED = {
     **LAUNCH_FILES,
     "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "refused", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "threadId": "w1", "reason": "quota"}',
+}
+SECOND_REFUSAL = {
+    **LAUNCH_FILES,
+    "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "refused", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "threadId": "w2", "reason": "again"}',
 }
 BOUND_CHAT = {
     "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-r1","session":"session_01AbC"}}'
@@ -100,11 +105,8 @@ PENDING_LAUNCH = {
     "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "unknown", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}}',
 }
 T3_REVIEW = review_files(checkout="{{home}}/.t3/worktrees/ab12/repo")
-CODEX_OK = {
-    "codex": {
-        "stdout": '{"type":"thread.started","thread_id":"01a18d52-e03a-74c1-a50e-4e697b47172b"}\n{"type":"turn.started"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"判定: LGTM"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n'
-    }
-}
+CODEX_APPROVAL = '{"type":"thread.started","thread_id":"01a18d52-e03a-74c1-a50e-4e697b47172b"}\n{"type":"turn.started"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"判定: LGTM"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n'
+CODEX_OK = {"codex": {"stdout": CODEX_APPROVAL}}
 WATCH_OK = {"pr-wake": {"stdout": '{"watched":"https://github.com/o/r/pull/3"}\n'}}
 WATCH_DETAILS = {
     "pr-wake": {
@@ -164,11 +166,23 @@ READY = [
     {"send": '{"v":1,"type":"request","id":"settle","op":"history","threadId":"none"}'},
     {"wait": 2},
 ]
+LINK_EVENT = send(
+    '{"v":1,"type":"event","event":"session_records","eventId":"e1","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"linked","linkedAt":null,"records":[]}'
+)
+RETRY_EVENT_3 = send(
+    '{"v":1,"type":"event","event":"session_records","eventId":"e3","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
+)
+RETRY_EVENT_4 = send(
+    '{"v":1,"type":"event","event":"session_records","eventId":"e4","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
+)
+REVIEW_PROJECTS = {
+    "content": [
+        {"type": "text", "text": '{"projects":[{"projectId":"review-home","path":"{{home}}/review-home"}]}'}
+    ]
+}
 LINKED = [
     *READY,
-    {
-        "send": '{"v":1,"type":"event","event":"session_records","eventId":"e1","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"linked","linkedAt":null,"records":[]}'
-    },
+    LINK_EVENT,
     {"wait": 3},
 ]
 REVIEW_PENDING = [

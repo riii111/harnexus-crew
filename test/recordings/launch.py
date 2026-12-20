@@ -40,7 +40,7 @@ ROWS = [
         "launch-blocked-by-refused-reason",
         r.launch_pending(
             "the bridge refused the first turn of thread w1: quota; fix the cause, then resolve --not-sent",
-            '{"status": "refused", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "threadId": "w1", "reason": "quota"}',
+            r.REFUSED_WORKER,
             requests=[],
         ),
         files=g.REFUSED,
@@ -136,14 +136,11 @@ ROWS = [
             0,
             stdout='{"existing":"w1","state":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json"}\n',
             keys=r.LAUNCH_KEYS,
-            files={
-                "state/harnexus-crew/launch/{{key:0}}/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}'
-            },
+            files={"state/harnexus-crew/launch/{{key:0}}/state.json": r.WORKER_STATE},
         ),
         files={
-            **g.CONFIG,
+            **g.LAUNCHED,
             "work/launch.json": '{"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project", "displayName": "New name"}',
-            "state/harnexus-crew/launch/6279de90d3447943/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}',
         },
     ),
     g.launch(
@@ -151,14 +148,11 @@ ROWS = [
         r.failed(
             "TR1 already has worker w1 launched with a different request",
             keys=r.LAUNCH_KEYS,
-            files={
-                "state/harnexus-crew/launch/{{key:0}}/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}'
-            },
+            files={"state/harnexus-crew/launch/{{key:0}}/state.json": r.WORKER_STATE},
         ),
         files={
-            **g.CONFIG,
+            **g.LAUNCHED,
             "work/launch.json": '{"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "merge", "projectId": "project"}',
-            "state/harnexus-crew/launch/6279de90d3447943/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}',
         },
     ),
     g.launch(
@@ -167,9 +161,7 @@ ROWS = [
             0,
             stdout='{"existing":"w1","state":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json"}\n',
             keys=r.LAUNCH_KEYS,
-            files={
-                "state/harnexus-crew/launch/{{key:0}}/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}'
-            },
+            files={"state/harnexus-crew/launch/{{key:0}}/state.json": r.WORKER_STATE},
         ),
         files=g.LAUNCHED,
     ),
@@ -331,9 +323,7 @@ ROWS = [
     ),
     g.launch(
         "launch-t3-refuses-thinking",
-        r.failed(
-            'create_thread was not sent: {"outcome":"unsupported","error":"T3 Code\'s t3 CLI cannot set a thinking level; leave out --thinking, and set it in T3 Code instead"}'
-        ),
+        r.failed(r.T3_THINKING_ERROR),
         argv=["launch", "--request", "launch.json", "--thinking", "high"],
         env={"T3CODE_THREAD_ID": "t3-caller"},
     ),

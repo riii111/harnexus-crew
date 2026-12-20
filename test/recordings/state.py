@@ -98,7 +98,7 @@ ROWS = [
             stdout='{"kind":"launch","taskId":"TR1","workerThreadId":"w1","requested":{"model":"claude-sonnet-5-5","effort":"high"},"actual":{"model":"claude-sonnet-5-5","effort":"high"},"pending":null,"pendingThreadId":null,"statePath":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json","prompt":"P","refusedThreadIds":["r1",null,null]}\n',
             keys=r.LAUNCH_KEYS,
             files={
-                "state/harnexus-crew/launch/{{key:0}}/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}',
+                "state/harnexus-crew/launch/{{key:0}}/state.json": r.WORKER_STATE,
                 "state/harnexus-crew/launch/{{key:0}}/history.json": '[{"threadId": "r1"}, 3, {"x": 1}]',
             },
         ),
@@ -144,7 +144,7 @@ ROWS = [
             stdout='{"kind":"launch","taskId":"TR1","workerThreadId":"w1","requested":{"model":"claude-sonnet-5-5","effort":"high"},"actual":{"model":"claude-sonnet-5-5","effort":"high"},"pending":"refused","pendingThreadId":"w2","statePath":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json","prompt":"P","refusedThreadIds":[]}\n',
             keys=r.LAUNCH_KEYS,
             files={
-                "state/harnexus-crew/launch/{{key:0}}/state.json": '{"threadId": "w1", "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "sent": {"tool": "create_thread", "prompt": "P", "expected": {"model": "claude-sonnet-5-5", "effort": "high"}, "actual": {"model": "claude-sonnet-5-5", "effort": "high"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "answer": {"outcome": "done", "threadId": "w1"}}}',
+                "state/harnexus-crew/launch/{{key:0}}/state.json": r.WORKER_STATE,
                 "state/harnexus-crew/launch/{{key:0}}/pending.json": '{"status": "refused", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "threadId": "w2", "reason": "quota"}',
             },
         ),

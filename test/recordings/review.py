@@ -204,9 +204,7 @@ ROWS = [
     ),
     g.case(
         "review-t3-refuses-thinking",
-        r.failed(
-            'create_thread was not sent: {"outcome":"unsupported","error":"T3 Code\'s t3 CLI cannot set a thinking level; leave out --thinking, and set it in T3 Code instead"}'
-        ),
+        r.failed(r.T3_THINKING_ERROR),
         argv=["review", "--request", "review.json", "--thinking", "high"],
         env=g.T3_WORKER,
         seed=g.SKILLS,

@@ -60,7 +60,7 @@ ROWS = [
         snapshot=["state"],
         files={
             "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-r1","session":"session_01AbC"},"R2":"chat-r2"}',
-            "home/.local/state/harnexus/cloud-reviews/7419687f80b7267449159b3d2b775812.json": '{"key":"7419687f80b7267449159b3d2b775812","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"2026-11-01T00:00:00.000Z"}',
+            "home/.local/state/harnexus/cloud-reviews/7419687f80b7267449159b3d2b775812.json": g.SHOWN_REVIEW,
         },
     ),
     g.adapter(
@@ -123,9 +123,7 @@ ROWS = [
         steps=[
             g.send('{"v":1,"type":"hello","bridgeId":"b1","mode":"write","versions":[2,3]}'),
             g.send('{"v":1,"type":"ready","bridgeId":"b1","bindings":[],"conflicts":[]}'),
-            g.send(
-                '{"v":1,"type":"event","event":"session_records","eventId":"e1","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"linked","linkedAt":null,"records":[]}'
-            ),
+            g.LINK_EVENT,
             g.turn("t1", "x", "R1", "input", "hi"),
             {"wait": 1},
         ],
@@ -165,7 +163,7 @@ ROWS = [
             keys=r.POST_KEYS,
             files={
                 **r.NO_PENDING,
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-aaa1111-R1",\n "excluded": [],\n "taken": [\n  "{{key:0}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.FIRST_R1_POSITION,
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-new","session":"session_01AbC"}}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-new","shownAt":"<TIME>"}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
@@ -175,9 +173,7 @@ ROWS = [
             *g.WITH_CHAT,
             g.response(1, "rejected", reason="unbound"),
             {"wait": 6},
-            g.send(
-                '{"v":1,"type":"response","id":"harnexus-crew-2","bridgeId":"b1","outcome":"done","result":{"content":[{"type":"text","text":"{\\"projects\\":[{\\"projectId\\":\\"review-home\\",\\"path\\":\\"{{home}}/review-home\\"}]}"}]}}'
-            ),
+            g.response(2, "done", result=g.REVIEW_PROJECTS),
             {"wait": 7},
             g.response(3, "done", threadId="chat-new"),
             g.turn("t1", "chat-new", "R1", "opened", ""),
@@ -202,15 +198,13 @@ ROWS = [
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.reserved": '{"reservedAt":"<TIME>"}',
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R9":{"threadId":"chat-r9","session":"session_01AbC"}}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R9","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r9","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R9,
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.json": '{"key":"{{key:1}}","reviewer":"R9","verdict":"LGTM","taskId":"harnexus-1","head":"bbb2222","answer":"判定: LGTM bbb2222","sent":true,"threadId":"chat-r9","shownAt":"<TIME>"}',
             },
         ),
         steps=[
             *g.REVIEW_PENDING,
-            g.send(
-                '{"v":1,"type":"response","id":"harnexus-crew-1","bridgeId":"b1","outcome":"done","result":{"content":[{"type":"text","text":"{\\"projects\\":[{\\"projectId\\":\\"review-home\\",\\"path\\":\\"{{home}}/review-home\\"}]}"}]}}'
-            ),
+            g.response(1, "done", result=g.REVIEW_PROJECTS),
             {"wait": 6},
             g.response(2, "unknown", threadId="chat-r9"),
             g.turn("t1", "chat-r9", "R9", "opened", ""),
@@ -230,17 +224,15 @@ ROWS = [
             keys=r.OTHER_POST_KEYS,
             files={
                 **r.NO_PENDING,
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-aaa1111-R9",\n "excluded": [],\n "taken": [\n  "{{key:0}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.FIRST_R9_POSITION,
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R9":{"threadId":"chat-r9","session":"session_01AbC"}}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R9","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r9","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R9,
             },
         ),
         steps=[
             *g.REVIEW_PENDING,
-            g.send(
-                '{"v":1,"type":"response","id":"harnexus-crew-1","bridgeId":"b1","outcome":"done","result":{"content":[{"type":"text","text":"{\\"projects\\":[{\\"projectId\\":\\"review-home\\",\\"path\\":\\"{{home}}/review-home\\"}]}"}]}}'
-            ),
+            g.response(1, "done", result=g.REVIEW_PROJECTS),
             {"wait": 6},
             g.response(2, "done", threadId="chat-r9", existing=True),
             {"wait": 7},
@@ -278,7 +270,7 @@ ROWS = [
             stdout='{"v":1,"type":"hello","adapterId":"taskctl","bindings":[]}\n{"v":1,"type":"response","id":"settle","outcome":"done","entries":[]}\n{"v":1,"type":"observed","eventId":"e1"}\n{"v":1,"type":"observed","eventId":"e2"}\n{"v":1,"type":"request","id":"harnexus-crew-1","op":"list_projects","callerThreadId":"parent-chat"}\n{"v":1,"type":"observed","eventId":"e3"}\n{"v":1,"type":"request","id":"harnexus-crew-2","op":"list_projects","callerThreadId":"parent-chat"}\n',
             keys=r.OTHER_POST_KEYS,
             files={
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-aaa1111-R9",\n "excluded": [],\n "taken": [\n  "{{key:0}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.FIRST_R9_POSITION,
                 "state/harnexus-crew/cloud-observe/pending.json": '[\n {\n  "parentThreadId": "parent-chat",\n  "sessionId": "session_01AbC",\n  "review": {\n   "key": "{{key:0}}",\n   "reviewer": "R9",\n   "verdict": "LGTM",\n   "taskId": "harnexus-1",\n   "head": "aaa1111",\n   "answer": "判定: LGTM aaa1111"\n  }\n }\n]',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R9","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111"}',
             },
@@ -309,7 +301,7 @@ ROWS = [
                 "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-bbb2222-R2",\n "excluded": [],\n "taken": [\n  "{{key:0}}",\n  "{{key:1}}"\n ]\n}',
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-r1","session":"session_01AbC"},"R2":{"threadId":"chat-r2","session":"session_01AbC"}}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.reserved": '{"reservedAt":"<TIME>"}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R1,
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.json": '{"key":"{{key:1}}","reviewer":"R2","verdict":"LGTM","taskId":"harnexus-1","head":"bbb2222","answer":"判定: LGTM bbb2222","sent":true,"threadId":"chat-r2","shownAt":"<TIME>"}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
             },
@@ -322,9 +314,7 @@ ROWS = [
             {"wait": 5},
             g.response(1, "done", threadId="chat-r1"),
             {"wait": 6},
-            g.send(
-                '{"v":1,"type":"response","id":"harnexus-crew-2","bridgeId":"b1","outcome":"done","result":{"content":[{"type":"text","text":"{\\"projects\\":[{\\"projectId\\":\\"review-home\\",\\"path\\":\\"{{home}}/review-home\\"}]}"}]}}'
-            ),
+            g.response(2, "done", result=g.REVIEW_PROJECTS),
             {"wait": 7},
             g.response(3, "done", threadId="chat-r2"),
             g.turn("t1", "chat-r2", "R2", "opened", ""),
@@ -340,9 +330,9 @@ ROWS = [
             keys=r.TWO_POST_KEYS,
             files={
                 **r.NO_PENDING,
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-bbb2222-R1",\n "excluded": [],\n "taken": [\n  "{{key:0}}",\n  "{{key:1}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.SECOND_R1_POSITION,
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-r1","session":"session_01AbC"}}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R1,
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.json": '{"key":"{{key:1}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"bbb2222","answer":"判定: LGTM bbb2222","sent":true,"threadId":"chat-r1","shownAt":"<TIME>"}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.reserved": '{"reservedAt":"<TIME>"}',
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
@@ -367,23 +357,19 @@ ROWS = [
             keys=r.POST_KEYS,
             files={
                 **r.NO_PENDING,
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-aaa1111-R1",\n "excluded": [],\n "taken": [\n  "{{key:0}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.FIRST_R1_POSITION,
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-r1","session":"session_01AbC"}}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R1,
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
             },
         ),
         steps=[
             *g.WITH_CHAT,
             g.response(1, "rejected", reason="binding_conflict"),
-            g.send(
-                '{"v":1,"type":"event","event":"session_records","eventId":"e3","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
-            ),
+            g.RETRY_EVENT_3,
             {"wait": 7},
             g.response(2, "invalid"),
-            g.send(
-                '{"v":1,"type":"event","event":"session_records","eventId":"e4","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
-            ),
+            g.RETRY_EVENT_4,
             {"wait": 9},
             g.response(3, "done"),
         ],
@@ -397,23 +383,19 @@ ROWS = [
             keys=r.POST_KEYS,
             files={
                 **r.NO_PENDING,
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-aaa1111-R1",\n "excluded": [],\n "taken": [\n  "{{key:0}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.FIRST_R1_POSITION,
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":{"threadId":"chat-r1","session":"session_01AbC"}}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R1,
                 "home/.local/state/harnexus/cloud-reviews/{{key:0}}.reserved": '{"reservedAt":"<TIME>"}',
             },
         ),
         steps=[
             *g.WITH_CHAT,
             g.response(1, "not_sent", reason="busy"),
-            g.send(
-                '{"v":1,"type":"event","event":"session_records","eventId":"e3","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
-            ),
+            g.RETRY_EVENT_3,
             {"wait": 7},
             g.response(2, "unknown", reason="busy"),
-            g.send(
-                '{"v":1,"type":"event","event":"session_records","eventId":"e4","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
-            ),
+            g.RETRY_EVENT_4,
             {"wait": 8},
         ],
         files=g.OLD_CHAT,
@@ -426,18 +408,16 @@ ROWS = [
             keys=r.TWO_POST_KEYS,
             files={
                 **r.NO_PENDING,
-                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": '{\n "sessionId": "session_01AbC",\n "parentThreadId": "parent-chat",\n "baseline": {\n  "uuid": null,\n  "estimated": false,\n  "at": "<TIME>"\n },\n "cursor": "u-t-bbb2222-R1",\n "excluded": [],\n "taken": [\n  "{{key:0}}",\n  "{{key:1}}"\n ]\n}',
+                "state/harnexus-crew/cloud-observe/sessions/session_01AbC.json": r.SECOND_R1_POSITION,
                 "home/.local/state/harnexus/cloud-reviews/chats.json": '{"R1":"chat-r1"}',
-                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": '{"key":"{{key:0}}","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"<TIME>"}',
+                "home/.local/state/harnexus/cloud-reviews/{{key:0}}.json": r.SHOWN_R1,
                 "home/.local/state/harnexus/cloud-reviews/{{key:1}}.reserved": "{}",
             },
         ),
         steps=[
             *g.GREETING,
             g.send('{"v":1,"type":"ready","bridgeId":"b1","bindings":[],"pending":[],"conflicts":[]}'),
-            g.send(
-                '{"v":1,"type":"event","event":"session_records","eventId":"e1","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"linked","linkedAt":null,"records":[]}'
-            ),
+            g.LINK_EVENT,
             {"wait": 2},
             g.send(
                 '{"v":1,"type":"event","event":"session_records","eventId":"e2","sessionId":"session_01AbC","parentThreadId":"parent-chat","link":"parent-chat","shownBefore":null,"phase":"continued","records":[{"type":"assistant","uuid":"a-t-aaa1111-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-aaa1111-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-aaa1111-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-aaa1111-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"aaa1111\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM aaa1111\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}},{"type":"assistant","uuid":"a-t-bbb2222-R1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-bbb2222-R1","name":"Bash","input":{}}]}},{"type":"user","uuid":"u-t-bbb2222-R1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-bbb2222-R1","content":"{\\n \\"status\\": \\"completed\\",\\n \\"verdict\\": \\"LGTM\\",\\n \\"taskId\\": \\"harnexus-1\\",\\n \\"base\\": \\"b1\\",\\n \\"head\\": \\"bbb2222\\",\\n \\"reviewer\\": \\"R1\\",\\n \\"answer\\": \\"判定: LGTM bbb2222\\",\\n \\"state\\": \\"/tmp/state.json\\"\\n}","is_error":false}]}}]}'
@@ -446,7 +426,7 @@ ROWS = [
         ],
         files={
             **g.OLD_CHAT,
-            "home/.local/state/harnexus/cloud-reviews/7419687f80b7267449159b3d2b775812.json": '{"key":"7419687f80b7267449159b3d2b775812","reviewer":"R1","verdict":"LGTM","taskId":"harnexus-1","head":"aaa1111","answer":"判定: LGTM aaa1111","sent":true,"threadId":"chat-r1","shownAt":"2026-11-01T00:00:00.000Z"}',
+            "home/.local/state/harnexus/cloud-reviews/7419687f80b7267449159b3d2b775812.json": g.SHOWN_REVIEW,
             "home/.local/state/harnexus/cloud-reviews/69a672596356f0cb4c8243a03754317f.reserved": "{}",
         },
     ),

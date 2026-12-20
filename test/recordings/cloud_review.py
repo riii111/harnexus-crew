@@ -64,23 +64,21 @@ ROWS = [
                 r.command(
                     "custom-codex",
                     r.CODEX_ARGS,
-                    "[$ai-code-review](<ROOT>/skills/ai-code-review/SKILL.md)\nタスクID: example\n参照文書のパス・URL:\n- https://example.com/task\nworkerの担当AI: Claude\nworkerのチャットID: worker-session\nworkerの作業ディレクトリ: <ROOT>/home/repo\nレビュー対象のコミット範囲: af314261c610837f3606d61aa2dff1981debda94...a6bc63c9fd9d736a274586bb4a3989bc27297649\nPRのURL: null\n\n[レビュー時の確認事項](<ROOT>/skills/task-review-cycle/SKILL.md#レビュー時の確認事項)と[返却方法](<ROOT>/skills/task-review-cycle/references/reply-Cloud.md)に従ってください。\n",
+                    r.CLOUD_REVIEW_PROMPT,
                 )
             ]
         ),
         env={**g.REMOTE, "HARNEXUS_CODEX_BIN": "{{root}}/bin/custom-codex"},
         commands={
             "codex": {"exit": 1},
-            "custom-codex": {
-                "stdout": '{"type":"thread.started","thread_id":"01a18d52-e03a-74c1-a50e-4e697b47172b"}\n{"type":"turn.started"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"判定: LGTM"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n'
-            },
+            "custom-codex": {"stdout": g.CODEX_APPROVAL},
         },
     ),
     g.cloud_review(
         "cloud-review-codex-cloud-starts",
         r.cloud_reviewed(
             r.RUN_REMOTE_CODEX,
-            state='{\n "reviewer": "01a18d52-e03a-74c1-a50e-4e697b47172b",\n "candidate": {\n  "taskId": "example",\n  "workerAI": "Codex",\n  "checkout": "<ROOT>/home/repo",\n  "baseBranch": "base",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "prUrl": null,\n  "workerChatId": "codex-worker",\n  "head": "a6bc63c9fd9d736a274586bb4a3989bc27297649",\n  "base": "af314261c610837f3606d61aa2dff1981debda94"\n },\n "verdict": "LGTM",\n "heads": [\n  "a6bc63c9fd9d736a274586bb4a3989bc27297649"\n ],\n "updatedAt": "<TIME>"\n}',
+            state=r.CODEX_REVIEW_STATE,
         ),
         env={
             "CLAUDE_CODE_REMOTE": "",
@@ -118,7 +116,7 @@ ROWS = [
         r.failed("codex did not review (exit 3): boom", commands=r.RUN_CODEX),
         commands=g.stub(
             "codex",
-            stdout='{"type":"thread.started","thread_id":"01a18d52-e03a-74c1-a50e-4e697b47172b"}\n{"type":"turn.started"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"判定: LGTM"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n',
+            stdout=g.CODEX_APPROVAL,
             stderr="boom\n",
             exit=3,
         ),
@@ -127,7 +125,7 @@ ROWS = [
         "cloud-review-explicit-cloud-codex-starts",
         r.cloud_reviewed(
             r.RUN_REMOTE_CODEX,
-            state='{\n "reviewer": "01a18d52-e03a-74c1-a50e-4e697b47172b",\n "candidate": {\n  "taskId": "example",\n  "workerAI": "Codex",\n  "checkout": "<ROOT>/home/repo",\n  "baseBranch": "base",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "prUrl": null,\n  "workerChatId": "codex-worker",\n  "head": "a6bc63c9fd9d736a274586bb4a3989bc27297649",\n  "base": "af314261c610837f3606d61aa2dff1981debda94"\n },\n "verdict": "LGTM",\n "heads": [\n  "a6bc63c9fd9d736a274586bb4a3989bc27297649"\n ],\n "updatedAt": "<TIME>"\n}',
+            state=r.CODEX_REVIEW_STATE,
         ),
         env={
             **g.REMOTE,
@@ -193,7 +191,7 @@ ROWS = [
                         'model_reasoning_effort="high"',
                         "-",
                     ],
-                    "[$ai-code-review](<ROOT>/skills/ai-code-review/SKILL.md)\nタスクID: example\n参照文書のパス・URL:\n- https://example.com/task\nworkerの担当AI: Claude\nworkerのチャットID: worker-session\nworkerの作業ディレクトリ: <ROOT>/home/repo\nレビュー対象のコミット範囲: af314261c610837f3606d61aa2dff1981debda94...a6bc63c9fd9d736a274586bb4a3989bc27297649\nPRのURL: null\n\n[レビュー時の確認事項](<ROOT>/skills/task-review-cycle/SKILL.md#レビュー時の確認事項)と[返却方法](<ROOT>/skills/task-review-cycle/references/reply-Cloud.md)に従ってください。\n",
+                    r.CLOUD_REVIEW_PROMPT,
                 )
             ],
             stdout='{"status":"completed","verdict":"修正必要","taskId":"example","base":"af314261c610837f3606d61aa2dff1981debda94","head":"a6bc63c9fd9d736a274586bb4a3989bc27297649","reviewer":"01a18d52-e03a-74c1-a50e-4e697b47172b","answer":"判定: 修正必要\\n","state":"<ROOT>/state/harnexus-crew/cloud-review/{{key:0}}/state.json"}\n',
