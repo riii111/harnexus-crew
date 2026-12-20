@@ -74,10 +74,31 @@ pub fn prepare(
   let uncertain = @hashset.from_array(uncertain_findings)
   let keep = fn(item) { active.contains(item) || uncertain.contains(item) }
   let reported = unique(state.reported.filter(keep))
-  let pending = state.pending.filter(fn(p) {
-    p.outcome != "not_sent" || p.findings.all(keep)
-  })
-  let next = { ..state, reported, pending, }
+  let pending = []
+  let held = []
+  let unread = fn(item) { uncertain.contains(item) && !active.contains(item) }
+
+  for p in state.pending {
+    if p.outcome != "not_sent" ||
+      p.findings.all(fn(item) { active.contains(item) }) ||
+      p.findings.all(unread) {
+      pending.push(p)
+    } else {
+      // The old ID names the whole batch, so a partial retry needs separate reservations.
+      for item in p.findings {
+        if unread(item) {
+          held.push(item)
+        }
+      }
+    }
+  }
+
+  let mut next = { ..state, reported, pending, }
+
+  if !held.is_empty() {
+    next = reserve(next, unique(held), tasks, "not_sent").0
+  }
+
   let reserved = @hashset.from_array(reported)
 
   for p in pending {
@@ -112,6 +133,18 @@ pub fn prepare(
     return (@json.ToJson::to_json(next), None)
   }
 
+  let (sending, event) = reserve(next, fresh, tasks, "sending")
+  (@json.ToJson::to_json(sending), Some(event))
+}
+
+///|
+fn reserve(
+  state : Delivery,
+  fresh : Array[Finding],
+  tasks : Array[String],
+  outcome : String,
+) -> (Delivery, Json) raise {
+  let { parent, generation, .. } = state
   let sequence = state.sequence + 1
   guard sequence > 0 else { fail("invalid delivery sequence") }
   let identity = "[\{quoted(parent)},\{quoted(generation)},\{sequence}]"
@@ -123,8 +156,8 @@ pub fn prepare(
     "prompt": lines.join("\n") +
     "\n\n元の世代と対象を再確認してください。",
   }
-  pending.push({ outcome: "sending", event, findings: fresh, })
-  (@json.ToJson::to_json({ ..next, sequence, }), Some(event))
+  state.pending.push({ outcome, event, findings: fresh, })
+  ({ ..state, sequence, }, event)
 }
 
 ///|

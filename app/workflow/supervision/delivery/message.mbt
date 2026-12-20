@@ -13,6 +13,10 @@ fn finding_text(
   tasks : Array[String],
 ) -> String {
   let (kind, rest) = partition(target)
+  if kind == "scope" {
+    return "監視対象を取得できません（\{reason}）: \{rest}"
+  }
+
   let (category, detail) = partition(reason)
   let message = match category {
     "stalled" => "進捗が60分以上確認できません"

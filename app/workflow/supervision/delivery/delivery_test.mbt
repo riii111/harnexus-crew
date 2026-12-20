@@ -92,7 +92,7 @@ test "reported findings survive missing observations and recur only after cleari
 }
 
 ///|
-test "a legacy reservation waits for all findings and retries its exact event once" {
+test "an unread batch retains its original ID and payload until it can retry" {
   let event : Json = {
     "threadId": "p",
     "generation": "g",
@@ -113,7 +113,7 @@ test "a legacy reservation waits for all findings and retries its exact event on
     ],
   }
   let b = ("b", "failed")
-  let (held, none) = plan(old, [b], uncertain=[stall])
+  let (held, none) = plan(old, [], uncertain=[stall, b])
 
   assert_eq(none, None)
   assert_eq(held, old)
@@ -130,6 +130,52 @@ test "a legacy reservation waits for all findings and retries its exact event on
 
   assert_eq(
     prompt, "- turnが失敗しました: b\n\n元の世代と対象を再確認してください。",
+  )
+}
+
+///|
+test "an unread task cannot block a confirmed failure in the same unsent batch" {
+  let url = "https://github.com/a/b/pull/1"
+  let ci = ("pr:team:" + url, "ci_failed:" + url + ":abc")
+  let scope = ("scope:team:42", "unregistered")
+  let (state, _) = plan(Json::null(), [ci, stall])
+  let unsent = @delivery.settle(state, first, "not_sent")
+  let (split, next) = plan(unsent, [ci, scope], uncertain=[stall])
+  guard next is Some({ "eventId": String(id), "prompt": String(prompt), .. }) else {
+    fail("missing CI failure")
+  }
+
+  assert_not_eq(id, first)
+  assert_true(
+    prompt.contains(
+      "必須CIが失敗しました（対象版: abc）: team（PR: " +
+      url +
+      "）",
+    ),
+  )
+  assert_true(
+    prompt.contains(
+      "監視対象を取得できません（unregistered）: team:42",
+    ),
+  )
+  assert_false(prompt.contains("60分"))
+  let done = @delivery.settle(split, id, "done")
+  guard done
+    is {
+      "sequence": Number(3, ..),
+      "pending": [{ "event": saved, "outcome": "not_sent", .. }],
+      ..
+    } else {
+    fail("missing held event")
+  }
+
+  assert_eq(plan(done, [ci, scope], uncertain=[stall]).1, None)
+  let (_, retry) = plan(done, [ci, stall])
+
+  assert_eq(retry, Some(saved))
+  assert_true(
+    saved is { "prompt": String(line), .. } &&
+    line.contains("team:42（ワーカー: w:1）"),
   )
 }
 
