@@ -1,14 +1,5 @@
 ///|
-async test "S1 a round trip returns the answer without its newline" {
-  with_server("s1", answer, path => {
-    let reply = exchange_line(path, "{\"x\":1}", 1000)
-
-    assert_eq(reply, echoed_reply)
-  })
-}
-
-///|
-async test "a round trip leaves no descriptor open" {
+async test "S1 a round trip strips the newline and leaves no descriptor open" {
   with_server("s1-fds", answer, path => {
     let before = @testkit.open_fds()
 
@@ -20,16 +11,7 @@ async test "a round trip leaves no descriptor open" {
 }
 
 ///|
-async test "S2 a missing socket is reported as not sent with ENOENT" {
-  @testkit.serial(() => {
-    let result = describe_exchange(socket_path("missing"), "{\"x\":1}", 1000)
-
-    assert_eq(result, "not_sent ENOENT")
-  })
-}
-
-///|
-async test "a missing socket leaves no descriptor open" {
+async test "S2 a missing socket reports not_sent ENOENT and leaves no descriptor open" {
   @testkit.serial(() => {
     let before = @testkit.open_fds()
 

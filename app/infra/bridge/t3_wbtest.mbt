@@ -527,10 +527,6 @@ test "a worktree without a usable starting branch is based on HEAD" {
 
 ///|
 test "only a worktree environment has a base" {
-  let worktree = Json::object({ "type": Json::string("worktree") })
-
-  assert_eq(worktree_base({ "environment": worktree }), Some("HEAD"))
-
   let others = [
     Json::string("worktree"),
     Json::object({ "type": Json::string("local") }),

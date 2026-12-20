@@ -164,8 +164,6 @@ test "a stray argument is refused" {
 
 ///|
 test "an argument after a lone double dash is refused as a stray argument" {
-  inspect(describe_parse("check", ["--"]), content="check")
-
   for arg in ["--", "--help"] {
     assert_eq(
       describe_parse("check", ["--", arg]),

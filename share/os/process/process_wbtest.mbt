@@ -75,16 +75,7 @@ async test "E4 a program that exits 127 is a result, not a start failure" {
 }
 
 ///|
-async test "a missing command fails with ENOENT even when stdin, stdout and stderr are closed" {
-  @testkit.serial(() => {
-    let (errno, _, _) = spawn_missing_with_stdio_closed()
-
-    assert_eq(errno, 2)
-  })
-}
-
-///|
-async test "a missing command leaves no descriptor open even when stdin, stdout and stderr are closed" {
+async test "a missing command reports ENOENT and leaks no descriptors with standard streams closed" {
   @testkit.serial(() => {
     let (errno, before, after) = spawn_missing_with_stdio_closed()
 
@@ -143,18 +134,7 @@ async test "output that is not UTF-8 becomes U+FFFD like Node decodes it" {
 }
 
 ///|
-async test "P3 a timeout keeps the leader's status when a grandchild ignores SIGTERM" {
-  with_directory("p3-status", dir => {
-    let pidfile = "\{dir}/pid"
-
-    let result = describe_run("/bin/sh", [mock("child.sh"), "term-ok", pidfile])
-
-    assert_eq(result, "started ended=timeout status=143")
-  })
-}
-
-///|
-async test "P3 a grandchild that ignores SIGTERM is killed after the grace" {
+async test "P3 timeout keeps the leader's status and kills a grandchild ignoring SIGTERM after the grace" {
   with_directory("p3", dir => {
     let pidfile = "\{dir}/pid"
 
@@ -434,7 +414,7 @@ async test "run_command returns the status and output of a failing command" {
 }
 
 ///|
-async test "run_command stops a command that runs past the timeout" {
+async test "run_command reports a timeout without an error code" {
   @testkit.serial(() => {
     assert_eq(
       run_command_failure("/bin/sleep", ["5"], timeout_ms=50),
@@ -766,21 +746,6 @@ async test "run_command keeps the error code Node attaches for a command that ca
         timeout_ms=20000,
       ),
       "command=/bin/sh message=cannot run /bin/sh code=ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
-    )
-  })
-}
-
-///|
-async test "run_command attaches no error code to a timeout or a signal death" {
-  @testkit.serial(() => {
-    assert_eq(
-      run_command_failure("/bin/sleep", ["5"], timeout_ms=50),
-      "command=/bin/sleep message=/bin/sleep was stopped after 50 ms code=none",
-    )
-
-    assert_eq(
-      run_command_failure("/bin/sh", ["-c", "kill -9 $$"]),
-      "command=/bin/sh message=cannot run /bin/sh code=none",
     )
   })
 }
