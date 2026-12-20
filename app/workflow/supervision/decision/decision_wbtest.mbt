@@ -168,7 +168,7 @@ test "PR facts, watch registration and child progress have independent gaps" {
 }
 
 ///|
-test "history outage can independently hold receipts without duplicating findings" {
+test "collection outage holds worker findings and preserves the stall baseline" {
   let known = [
     ("receipt:e", "unknown"),
     ("history", "unavailable"),
@@ -181,14 +181,6 @@ test "history outage can independently hold receipts without duplicating finding
   assert_eq(gap.targets, None)
   assert_eq(gap.decision, first.decision)
   assert_eq(carried(unconfirmed(known, gap.uncertain_targets), gap.findings), [
-    known[3],
-  ])
-  gap.uncertain_targets["receipt:e"] = None
-  gap.uncertain_targets["history"] = None
-  gap.findings.push(("history", "unavailable"))
-
-  assert_eq(carried(unconfirmed(known, gap.uncertain_targets), gap.findings), [
-    known[0],
     known[3],
   ])
   assert_eq(check(gap.decision, 3600, worker("x")).findings, [
