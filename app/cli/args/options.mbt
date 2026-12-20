@@ -25,6 +25,7 @@ priv enum OptionValue {
 
 ///|
 priv struct ParsedOptions {
+  action : String?
   values : Map[String, OptionValue]
 }
 
@@ -53,8 +54,10 @@ fn ParsedOptions::list(self : ParsedOptions, name : String) -> Array[String] {
 fn parse_options(
   args : ArrayView[String],
   specs : Array[OptionSpec],
+  allow_action~ : Bool = false,
 ) -> ParsedOptions raise UsageError {
   let values : Map[String, OptionValue] = Map([])
+  let mut action = None
   let mut at = 0
 
   while at < args.length() {
@@ -62,7 +65,11 @@ fn parse_options(
     at += 1
 
     if arg == "--" {
-      // No command takes a positional argument, so anything after a lone `--` is a stray one.
+      if allow_action && action is None && at < args.length() {
+        action = Some(args[at])
+        at += 1
+      }
+
       if at < args.length() {
         raise unexpected_argument(args[at])
       }
@@ -78,12 +85,14 @@ fn parse_options(
       values["help"] = On
     } else if arg.has_prefix("-") && arg.length() > 1 {
       raise UsageError("Unknown option '\{arg}'")
+    } else if allow_action && action is None {
+      action = Some(arg)
     } else {
       raise unexpected_argument(arg)
     }
   }
 
-  { values, }
+  { values, action, }
 }
 
 ///|

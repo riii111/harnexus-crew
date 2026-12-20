@@ -8,6 +8,7 @@ import {
   "riii111/harnexus-crew/app/workflow/prompt",
   "riii111/harnexus-crew/app/workflow/session",
   "riii111/harnexus-crew/app/workflow/status",
+  "riii111/harnexus-crew/app/workflow/supervision",
   "riii111/harnexus-crew/app/workflow/watch",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/run",

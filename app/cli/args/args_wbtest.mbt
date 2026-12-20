@@ -310,7 +310,7 @@ test "state and environment take no option" {
 test "the command names are listed in order" {
   inspect(
     command_names().join(","),
-    content="launch,review,state,resolve,name,watch,environment,check,cloud",
+    content="launch,review,state,resolve,name,watch,monitor,environment,check,cloud",
   )
 }
 
@@ -356,6 +356,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
         "watch dry_run=\{a.dry_run} prs=\{a.prs.join(",")} release=\{show_option(a.release)} status=\{a.status} sender=\{a.sender} link=\{show_option(a.link)}"
       Run(Cloud(a)) =>
         "cloud link=\{show_option(a.link)} prompt_file=\{show_option(a.prompt_file)} project=\{show_option(a.project)}"
+      Run(Monitor(_)) => "monitor"
       Run(Environment) => "environment"
       Run(Check) => "check"
     }
@@ -367,4 +368,30 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
 ///|
 fn show_option(value : String?) -> String {
   value.unwrap_or("(none)")
+}
+
+///|
+test "monitor filters include hidden rows when explicitly requested" {
+  for
+    args in [
+      ["--state=s", "list", "--manifest", "m", "--actor", "none"],
+      ["list", "--manifest=m", "--all", "--actor=none", "--state", "s"],
+    ] {
+    assert_true(
+      parse_command("monitor", args[:])
+      is Run(
+        Monitor(
+          { action: List(Some("none"), true), manifest: "m", state: "s", }
+        )
+      ),
+    )
+  }
+
+  for args in [["list", "--actor=other"], ["--all"], ["bad"], ["list", "run"]] {
+    assert_true(
+      describe_parse("monitor", args + ["--manifest=m", "--state=s"]).has_prefix(
+        "usage:",
+      ),
+    )
+  }
 }

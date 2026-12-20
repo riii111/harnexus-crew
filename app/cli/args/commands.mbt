@@ -6,6 +6,7 @@ pub enum Command {
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
   Watch(@workflow.WatchInput)
+  Monitor(@workflow.MonitorInput)
   Environment
   Check
   Cloud(@workflow.CloudInput)
@@ -22,8 +23,8 @@ pub enum Parsed {
 /// The commands in the order the usage lists them.
 pub fn command_names() -> Array[String] {
   [
-    "launch", "review", "state", "resolve", "name", "watch", "environment", "check",
-    "cloud",
+    "launch", "review", "state", "resolve", "name", "watch", "monitor", "environment",
+    "check", "cloud",
   ]
 }
 
@@ -35,7 +36,7 @@ pub fn parse_command(
 ) -> Parsed raise UsageError {
   let specs = specs_of(command)
   specs.push({ name: "help", kind: Flag, })
-  let options = parse_options(rest, specs)
+  let options = parse_options(rest, specs, allow_action=command == "monitor")
 
   if options.flag("help") {
     return Help
@@ -82,6 +83,7 @@ fn specs_of(command : String) -> Array[OptionSpec] {
     "resolve" =>
       [text("request"), flag("sent"), flag("not-sent"), text("thread-id")]
     "name" => [text("pr")]
+    "monitor" => [text("manifest"), text("state"), text("actor"), flag("all")]
     "watch" =>
       [
         flag("dry-run"),
@@ -140,10 +142,44 @@ fn build_command(
     }
     "resolve" => Resolve(parse_resolve_input(options))
     "name" => Name({ pr: require_text(options, "pr"), })
+    "monitor" => Monitor(parse_monitor_input(options))
     "watch" => Watch(parse_watch_input(options))
     "cloud" => Cloud(parse_cloud_input(options))
     "environment" => Environment
     _ => Check
+  }
+}
+
+///|
+fn parse_monitor_input(
+  options : ParsedOptions,
+) -> @workflow.MonitorInput raise UsageError {
+  let actor = options.text("actor")
+  match actor {
+    None
+    | Some(
+      "orchestrator"
+      | "worker"
+      | "reviewer"
+      | "ci"
+      | "owner"
+      | "unknown"
+      | "none"
+    ) => ()
+    _ => raise UsageError("invalid monitor actor")
+  }
+
+  let action : @workflow.MonitorAction = match options.action {
+    Some("init") => Init
+    Some("list") => List(actor, options.flag("all") || actor == Some("none"))
+    Some("run") => Run
+    _ => raise UsageError("expected init, list or run")
+  }
+
+  {
+    action,
+    manifest: require_text(options, "manifest"),
+    state: require_text(options, "state"),
   }
 }
 
