@@ -58,6 +58,28 @@ class MonitorContract(unittest.TestCase):
         self.assertIn([f"receipt:w1:event:{payload['eventId']}", "delivery_unknown"], other["findings"])
         self.assertEqual(len(monitor.events.read_text().splitlines()), 2)
 
+    def test_collection_diagnostics_change_without_exposing_stderr_or_notifying_twice(self):
+        with_rig(scenario(), self.diagnostics)
+
+    def diagnostics(self, rig):
+        monitor = Monitor(rig)
+        monitor.run("init")
+        monitor.env.update(TEST_WATCH_ERROR="1", TEST_OUTCOME="done")
+        listed = monitor.run("list")
+        gap, = [item for item in listed["gaps"] if item["reason"] == "collection_unavailable"]
+        self.assertEqual(gap["detail"], "PR watch state unavailable")
+        self.assertEqual(monitor.run("run")["collectionError"], gap["detail"])
+        event, = monitor.events.read_text().splitlines()
+
+        del monitor.env["TEST_WATCH_ERROR"]
+        manifest = json.loads(monitor.manifest.read_text())
+        manifest["tasks"]["TR1"]["prs"] = ["https://github.com/outside/repo/pull/1"]
+        monitor.manifest.write_text(json.dumps(manifest))
+        changed = monitor.run("run")
+
+        self.assertEqual(changed["collectionError"], "PR is outside the authorized repositories")
+        self.assertEqual(monitor.events.read_text().splitlines(), [event])
+
     def test_unsent_failure_survives_scope_gap_until_recovery(self):
         with_rig(scenario(), self.retry)
 

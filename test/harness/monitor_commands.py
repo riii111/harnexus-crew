@@ -38,6 +38,9 @@ def respond(command, args):
             return json.loads(os.environ.get("TEST_HISTORY", "[]"))
 
     if command == "pr-wake" and args == ["watch", "status", "--json"]:
+        if os.environ.get("TEST_WATCH_ERROR"):
+            raise SystemExit("private watch diagnostic")
+
         return {"prs": [{"worker": "w1", "pr": url, "status": "watching", "pending": 0, "followUp": 0,
                          "handingOver": False, "checkedAt": datetime.now(timezone.utc).isoformat()}]}
 
