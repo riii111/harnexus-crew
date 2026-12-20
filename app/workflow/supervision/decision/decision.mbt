@@ -263,19 +263,20 @@ fn evaluate(
       }
     }
     String(progress) => {
-      let since = match old {
+      let (since, stored) = match old {
         Some({ "progress": String(before), "since": Number(start, ..), .. }) =>
           if same_progress(before, progress, review=key.has_prefix("review:")) {
-            start
+            // A legacy reader compares bytes, so keep its spelling across a rollback.
+            (start, before)
           } else {
-            now
+            (now, progress)
           }
-        None => now
+        None => (now, progress)
         _ => @failure.fail("invalid previous timer")
       }
 
       timers[key] = {
-        "progress": Json::string(progress),
+        "progress": Json::string(stored),
         "since": Json::number(since),
       }
       let complete = @jsonio.field(sample, "complete")

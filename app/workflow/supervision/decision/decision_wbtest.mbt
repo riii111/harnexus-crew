@@ -79,10 +79,13 @@ test "review clocks compare nested samples but do not parse the token" {
     ),
   )
   let before = check(null, 0, legacy)
+  let resumed = check(before.decision, 3600, current)
 
-  assert_eq(check(before.decision, 3600, current).findings, [
-    ("review:team:r", "stalled"),
-  ])
+  assert_eq(resumed.findings, [("review:team:r", "stalled")])
+  assert_eq(
+    @jsonio.field(resumed.decision, "targets"),
+    @jsonio.field(before.decision, "targets"),
+  )
   assert_eq(check(before.decision, 3600, changed).findings, [])
 }
 
