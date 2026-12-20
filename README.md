@@ -48,8 +48,9 @@ The default list shows steps that still need attention or have a pending result.
 | Required CI checks | `passed` | None |
 | Pre-merge condition | `open` | Assigned participant |
 | Pre-merge condition | `accepted` | None |
-| Completion after PR merge or closure | `report_unconfirmed` | Orchestrator |
-| Completion after PR merge or closure | `accepted` | None |
+| Completion | `report_unconfirmed` | Orchestrator |
+| Completion | `confirmation_needed` | Orchestrator |
+| Completion | `accepted` | None |
 | Post-merge follow-up | `open` | Assigned participant |
 | Post-merge follow-up | `accepted` | None |
 | PR monitoring | `unobservable` | Orchestrator |

@@ -20,7 +20,7 @@ def respond(command, args):
         if args == ["observer", "progress", "watcher"]:
             child = json.load(sys.stdin)["childThreadId"]
             return {"outcome": "done", "childThreadId": child, "observedAt": int(time.time() * 1000),
-                    "turnId": "turn", "status": "inProgress", "progressToken": "active"}
+                    "turnId": "turn", "status": os.environ.get("TEST_TURN", "inProgress"), "progressToken": "active"}
 
         if args == ["observer", "event", "watcher"]:
             event = json.load(sys.stdin)

@@ -131,7 +131,7 @@ async test "list reports the missing stall baseline and shows idle rows only wit
     is {
       "gaps": [{ "scope": "stall", "reason": "first_observation", .. }],
       "coverage": "incomplete",
-      "rows": [],
+      "rows": [{ "step": "completion", "status": "confirmation_needed", .. }],
       ..
     },
   )

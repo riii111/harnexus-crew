@@ -23,15 +23,24 @@ Observerを許可しても定期実行は始まらない。
 
 ## 対象の指定
 
-親は対象・PRの網羅性・完了報告の受理をJSONで明示する。
+同じ親・世代に属する一意の確定起動記録は、`list` と `run` が自動で対象に加える。
+明示設定はPR一覧やレビュー条件の管理に使う。
 `tasks` のキーはCrewに記録されたtask ID、`worker` はその実スレッドIDである。
 PRの一覧が確定していないタスクだけ `prsKnown` を `false` にする。
-対象の登録漏れ、同じ親・世代でのタスクIDの重複、workerの不一致、PR一覧の未確定があると、該当タスクの観測を保留する。
+同じ親・世代でのタスクIDの重複やworkerの不一致があると、該当タスクの観測を保留する。
+PR一覧の未確定は `prs_unconfirmed` として示し、workerの進捗は引き続き観測する。
 全体の `coverage` は `incomplete` となり、他のタスクの進捗やCI失敗の通知は継続する。
 親・世代への許可を確認できない場合は `run` 全体を停止する。
 PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にする。
 新たなPRは `prs` に追加する。pr-wakeに正しいworkerで登録されたPRも自動的に確認する。
-親が最終報告を受理したタスクだけ `acknowledged` を `true` にする。
+親は成果と到達点を確認してから、親スレッドで次を実行する。
+
+```sh
+harnexus-crew monitor accept TASK_ID --worker WORKER_THREAD_ID --manifest /absolute/manifest.json --state /absolute/state.json
+```
+
+受理は親・世代・タスク・一意の確定起動とworkerを照合し、状態ファイルへ記録する。
+同じ受理の再実行は安全であり、従来の `acknowledged: true` も有効である。
 Workerがレビュー依頼に書いた[条件](#影響の調査結果と条件)のうち、親が完了を受理したものだけ、そのIDを `acceptedConditions` に追加する。
 子のturn終了だけではタスク完了にならない。
 レビュー結果の返却を確かめたreviewerは停滞とせず、別の依頼への再レビューは引き続き監視する。
@@ -364,7 +373,7 @@ PRの終了でも `acknowledged` でも消えない。
 
 | `overall`  | 条件                                                             |
 | ---------- | ---------------------------------------------------------------- |
-| `finished` | 親が完了報告を受理し、`acknowledged` を `true` にした            |
+| `finished` | 親が完了報告を受理した                                           |
 | `working`  | workerかreviewerの最新ターンが実行中                             |
 | `waiting`  | workerとreviewerの最新ターンをすべて取得でき、実行中のものがない |
 | `unknown`  | 上のいずれも確かめられない                                       |
@@ -386,7 +395,8 @@ PRの終了でも `acknowledged` でも消えない。
 | `ci`                 | `failed`             | 対象版の必須検査が失敗した。`count` はその数              |
 | `ci`                 | `required_unknown`   | 必須検査がなく、成否を判定できない                        |
 | `ci`                 | `passed`             | 対象版の必須検査に失敗も保留もない                        |
-| `completion`         | `report_unconfirmed` | PRが終了し、親が完了報告を受理していない                  |
+| `completion`         | `report_unconfirmed` | PRが終了し、親の受理が未記録。報告の有無は別途確認する    |
+| `completion`         | `confirmation_needed` | workerの最新ターンが完了。最終報告かは別途確認する       |
 | `completion`         | `accepted`           | 親が完了報告を受理した                                    |
 
 担当の進捗や監視に関する例外は次のように判定する。

@@ -8,7 +8,7 @@ USAGE = {
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",
     "watch": "  harnexus-crew watch (--status | --link PR)",
-    "monitor": "  harnexus-crew monitor (init | list | run) --manifest FILE --state FILE [--actor ACTOR] [--all]",
+    "monitor": "  harnexus-crew monitor (init | list | run | accept TASK_ID --worker THREAD_ID) --manifest FILE --state FILE [--actor ACTOR] [--all]",
     "environment": "  harnexus-crew environment",
     "check": "  harnexus-crew check",
 }

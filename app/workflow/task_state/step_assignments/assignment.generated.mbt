@@ -25,6 +25,7 @@ pub(all) enum Assignment {
   MergeConditionOpen(ConditionOwner)
   MergeConditionAccepted
   CompletionReportUnconfirmed
+  CompletionConfirmationNeeded
   CompletionAccepted
   FollowUpOpen(ConditionOwner)
   FollowUpAccepted
@@ -80,6 +81,8 @@ pub fn Assignment::row(self : Assignment) -> Row {
     MergeConditionAccepted => row(7, "merge_condition", "accepted", "none")
     CompletionReportUnconfirmed =>
       row(8, "completion", "report_unconfirmed", "orchestrator")
+    CompletionConfirmationNeeded =>
+      row(8, "completion", "confirmation_needed", "orchestrator")
     CompletionAccepted => row(8, "completion", "accepted", "none")
     FollowUpOpen(owner) => row(9, "follow_up", "open", owner.wire())
     FollowUpAccepted => row(9, "follow_up", "accepted", "none")

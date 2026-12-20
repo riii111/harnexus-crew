@@ -17,7 +17,7 @@ let step_names : Map[String, String] = {
   "conflict": "Merge conflict",
   "ci": "Required CI checks",
   "merge_condition": "Pre-merge condition",
-  "completion": "Completion after PR merge or closure",
+  "completion": "Completion",
   "follow_up": "Post-merge follow-up",
   "pr": "PR monitoring",
   "all": "Overall monitoring",

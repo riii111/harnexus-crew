@@ -18,6 +18,7 @@ priv enum OptionValue {
 ///|
 priv struct ParsedOptions {
   action : String?
+  argument : String?
   values : Map[String, OptionValue]
 }
 
@@ -42,6 +43,7 @@ fn parse_options(
 ) -> ParsedOptions raise UsageError {
   let values : Map[String, OptionValue] = Map([])
   let mut action = None
+  let mut argument = None
   let mut at = 0
 
   while at < args.length() {
@@ -74,12 +76,14 @@ fn parse_options(
       raise UsageError("Unknown option '\{arg}'")
     } else if allow_action && action is None {
       action = Some(arg)
+    } else if allow_action && action == Some("accept") && argument is None {
+      argument = Some(arg)
     } else {
       raise unexpected_argument(arg)
     }
   }
 
-  { values, action, }
+  { values, action, argument, }
 }
 
 ///|

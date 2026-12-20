@@ -79,7 +79,14 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
     "resolve" =>
       { "request": Text, "sent": Flag, "not-sent": Flag, "thread-id": Text }
     "name" => { "pr": Text }
-    "monitor" => { "manifest": Text, "state": Text, "actor": Text, "all": Flag }
+    "monitor" =>
+      {
+        "manifest": Text,
+        "state": Text,
+        "actor": Text,
+        "all": Flag,
+        "worker": Text,
+      }
     "watch" => { "status": Flag, "link": Text }
     _ => Map([])
   }
@@ -151,7 +158,17 @@ fn parse_monitor_input(
     Some("init") => Init
     Some("list") => List(actor, options.flag("all") || actor == Some("none"))
     Some("run") => Run
-    _ => raise UsageError("expected init, list or run")
+    Some("accept") => {
+      guard options.argument is Some(task) && task != "" else {
+        raise UsageError("accept requires TASK_ID")
+      }
+      Accept(task, require_text(options, "worker"))
+    }
+    _ => raise UsageError("expected init, list, run or accept")
+  }
+
+  if !(action is Accept(_, _)) && options.text("worker") is Some(_) {
+    raise UsageError("--worker requires accept")
   }
 
   {
