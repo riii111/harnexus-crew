@@ -4,6 +4,7 @@ from . import recorded as r
 USAGE = {
     "launch": "  harnexus-crew launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID] [--retry-refused]",
     "review": "  harnexus-crew review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused]",
+    "review-record": "  harnexus-crew review-record --request REQUEST --event ID --finding ID --head SHA --decision accepted|rejected|deferred|unknown --resolution resolved|unresolved|unknown\n    Use the finding ID and head from the original review. Keep that head for later updates.\n    Use a new event ID for each change; retry with the same ID and fields. Use unknown for missing values.",
     "state": "  harnexus-crew state [--request REQUEST [--compact] | --parent THREAD --generation ID]",
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",
@@ -18,7 +19,7 @@ FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/i
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, state, resolve, name, watch, monitor, environment, check, cloud\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, state, resolve, name, watch, monitor, environment, check, cloud\n",
 )
 
 ROWS = [
@@ -31,6 +32,6 @@ ROWS = [
         argv=["launch"],
     ),
 ]
-for command in ["check", "cloud", "environment", "launch", "name", "resolve", "review", "state", "watch"]:
+for command in ["check", "cloud", "environment", "launch", "name", "resolve", "review", "review-record", "state", "watch"]:
     text = "usage:\n" + USAGE[command] + "\n" + FOOTER
     ROWS.append(g.help("help-" + command, r.result(0, stdout=text), argv=[command, "--help"]))

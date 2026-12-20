@@ -96,7 +96,8 @@ async fn launch_locked(
   }
 
   let fields = request.build_worker_fields(ctx.probe)
-  let prompt = (ctx.prompt)(Worker, fields)
+  let prompt = (ctx.prompt)(Worker, fields) +
+    "\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\n"
 
   let sent : Map[String, Json] = {
     "prompt": Json::string(prompt),

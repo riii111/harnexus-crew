@@ -14,6 +14,7 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @delegation.review(args, env, which~, cloud=args => {
         @cloud.review(args, env)
       })
+    ReviewRecord(args) => @delegation.record_review_finding(args, env, which~)
     Resolve(args) => @delegation.resolve(args, env, which~)
     Name(args) => @delegation.name(args, env, which~)
     Monitor(args) => @supervision.monitor(args, env, which~)

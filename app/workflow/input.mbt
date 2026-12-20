@@ -74,3 +74,13 @@ pub(all) struct MonitorInput {
   manifest : String
   state : String
 }
+
+///|
+pub(all) struct ReviewRecordInput {
+  request : String
+  event : String
+  finding : String
+  head : String
+  decision : String
+  resolution : String
+}

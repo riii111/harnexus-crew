@@ -66,6 +66,15 @@ pub(all) struct ReviewInput {
   retry_refused : Bool
 }
 
+pub(all) struct ReviewRecordInput {
+  request : String
+  event : String
+  finding : String
+  head : String
+  decision : String
+  resolution : String
+}
+
 pub(all) enum StateInput {
   All
   Request(String, compact~ : Bool)

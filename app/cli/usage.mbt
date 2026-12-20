@@ -34,6 +34,8 @@ fn usage_line(command : String) -> String {
       "launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID] [--retry-refused]"
     "review" =>
       "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused]"
+    "review-record" =>
+      "review-record --request REQUEST --event ID --finding ID --head SHA --decision accepted|rejected|deferred|unknown --resolution resolved|unresolved|unknown\n    Use the finding ID and head from the original review. Keep that head for later updates.\n    Use a new event ID for each change; retry with the same ID and fields. Use unknown for missing values."
     "state" =>
       "state [--request REQUEST [--compact] | --parent THREAD --generation ID]"
     "resolve" =>

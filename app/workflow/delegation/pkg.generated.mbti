@@ -19,6 +19,8 @@ pub async fn launch(@workflow.LaunchInput, @environment.Env, which~ : (String) -
 
 pub async fn name(@workflow.NameInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
+pub async fn record_review_finding(@workflow.ReviewRecordInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
+
 pub fn recorded_creation_binding(@json.Json) -> @json.Json
 
 pub async fn resolve(@workflow.ResolveInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed

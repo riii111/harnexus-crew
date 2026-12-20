@@ -1,0 +1,200 @@
+///|
+priv enum FindingDecision {
+  Accepted
+  Rejected
+  Deferred
+  DecisionUnknown
+}
+
+///|
+priv enum FindingResolution {
+  Resolved
+  Unresolved
+  ResolutionUnknown
+}
+
+///|
+fn decision_of(value : String) -> FindingDecision raise @failure.TaskFailed {
+  match value {
+    "accepted" => Accepted
+    "rejected" => Rejected
+    "deferred" => Deferred
+    "unknown" => DecisionUnknown
+    _ =>
+      @failure.fail("decision must be accepted, rejected, deferred or unknown")
+  }
+}
+
+///|
+fn resolution_of(value : String) -> FindingResolution raise @failure.TaskFailed {
+  match value {
+    "resolved" => Resolved
+    "unresolved" => Unresolved
+    "unknown" => ResolutionUnknown
+    _ => @failure.fail("resolution must be resolved, unresolved or unknown")
+  }
+}
+
+///|
+fn FindingDecision::name(self : FindingDecision) -> String {
+  match self {
+    Accepted => "accepted"
+    Rejected => "rejected"
+    Deferred => "deferred"
+    DecisionUnknown => "unknown"
+  }
+}
+
+///|
+fn FindingResolution::name(self : FindingResolution) -> String {
+  match self {
+    Resolved => "resolved"
+    Unresolved => "unresolved"
+    ResolutionUnknown => "unknown"
+  }
+}
+
+///|
+fn valid_record_id(value : String) -> Bool {
+  let units = value.code_units()
+  units.length() > 0 &&
+  units.length() <= 128 &&
+  units
+  .iter()
+  .all(c => {
+    (c >= 'a' && c <= 'z') ||
+    (c >= 'A' && c <= 'Z') ||
+    (c >= '0' && c <= '9') ||
+    c == '-' ||
+    c == '_' ||
+    c == '.'
+  })
+}
+
+///|
+fn valid_review_head(value : String) -> Bool {
+  let units = value.code_units()
+  units.length() == 40 &&
+  units.iter().all(c => (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'))
+}
+
+///|
+pub async fn record_review_finding(
+  args : @workflow.ReviewRecordInput,
+  env : @environment.Env,
+  which~ : (String) -> String?,
+) -> Json raise @failure.TaskFailed {
+  record_review_finding_in(Context::of_env(env, which~), args)
+}
+
+///|
+async fn record_review_finding_in(
+  ctx : Context,
+  args : @workflow.ReviewRecordInput,
+) -> Json raise @failure.TaskFailed {
+  let env = ctx.env
+  @workflow.refuse_in_cloud(env, "review-record")
+  let decision = decision_of(args.decision)
+  let resolution = resolution_of(args.resolution)
+  if !valid_record_id(args.event) || !valid_record_id(args.finding) {
+    @failure.fail(
+      "event and finding must be 1 to 128 ASCII letters, digits, '.', '_' or '-'",
+    )
+  }
+  if !valid_review_head(args.head) {
+    @failure.fail("head must be a full lowercase 40-digit SHA")
+  }
+  let request = read_review_request(ctx, args.request)
+  let caller = @request.read_caller_id(env)
+  let project = request.project_id.unwrap_or("")
+  let launch = @store.read_records(
+    @store.state_directory(
+      env.state_root(),
+      "launch",
+      "\{project}\n\{request.task_id}",
+    ),
+  )
+  if @jsonio.field(launch.state.unwrap_or(Json::null()), "threadId") !=
+    Json::string(caller) {
+    @failure.fail("review-record requires the worker registered by launch")
+  }
+  let directory = review_directory(env, request, caller)
+  @store.with_lock(directory, "autonomy", () => {
+    let records = @store.read_records(directory)
+    if records.pending is Some(_) {
+      @failure.fail(
+        "review request is pending; resolve it before recording a finding",
+      )
+    }
+    let state = records.state.unwrap_or(Json::null())
+    let candidate = @jsonio.field(state, "candidate")
+    guard @jsonio.field(state, "reviewer") is String(reviewer) &&
+      @jsonio.field(candidate, "taskId") == Json::string(request.task_id) &&
+      @jsonio.field(candidate, "workerChatId") == Json::string(caller) &&
+      @jsonio.field(candidate, "base") is String(current_base) &&
+      @jsonio.field(candidate, "head") is String(current_head) else {
+      @failure.fail("no confirmed review for this worker and task")
+    }
+    let path = "\{directory}/findings.json"
+    let expected : Map[String, Json] = {
+      "event": Json::string(args.event),
+      "finding": Json::string(args.finding),
+      "head": Json::string(args.head),
+      "decision": Json::string(decision.name()),
+      "resolution": Json::string(resolution.name()),
+      "taskId": Json::string(request.task_id),
+      "worker": Json::string(caller),
+      "reviewer": Json::string(reviewer),
+    }
+    let events = match @store.read_json_or_null(path) {
+      Null => []
+      Array(items) => items.copy()
+      _ => @failure.fail("findings record is not an array")
+    }
+    let mut prior : String? = None
+    for item in events {
+      guard item is Object(old) &&
+        old.get("event") is Some(String(event)) &&
+        old.get("finding") is Some(String(finding)) &&
+        old.get("head") is Some(String(head)) &&
+        old.get("base") is Some(String(base)) &&
+        old.get("at") is Some(String(_)) &&
+        old.get("decision") is Some(String(_)) &&
+        old.get("resolution") is Some(String(_)) &&
+        old.get("taskId") is Some(String(_)) &&
+        old.get("worker") is Some(String(_)) &&
+        old.get("reviewer") is Some(String(named_reviewer)) else {
+        @failure.fail("findings record contains an invalid event")
+      }
+      if event == args.event {
+        for key, value in expected {
+          if old.get(key) != Some(value) {
+            @failure.fail("event already exists with different fields")
+          }
+        }
+        // A previous write may have reached the file but failed its directory sync, so a retry must make the retained list durable too.
+        @store.save_json(path, Json::array(events), exclusive=false)
+        return Json::object({
+          "recorded": Json::boolean(false),
+          "path": Json::string(path),
+        })
+      }
+      if finding == args.finding &&
+        head == args.head &&
+        named_reviewer == reviewer {
+        prior = Some(base)
+      }
+    }
+    let base = match prior {
+      Some(base) => base
+      None if args.head == current_head => current_base
+      None =>
+        @failure.fail("head is not the current review or a recorded finding")
+    }
+    expected["base"] = Json::string(base)
+    expected["at"] = Json::string(@store.now_iso())
+    events.push(Json::object(expected))
+    @store.save_json(path, Json::array(events), exclusive=false)
+    Json::object({ "recorded": Json::boolean(true), "path": Json::string(path) })
+  })
+}
