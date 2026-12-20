@@ -67,6 +67,7 @@ async fn Monitor::repositories(
 ///|
 priv struct Report {
   survey : @decision.Survey
+  collection_error : String?
   history : Json
   delivery : Json
   uncertain : Array[Finding]
@@ -100,7 +101,7 @@ async fn Monitor::sample(
   self : Monitor,
   manifest : Json,
   listing : Bool,
-) -> Json? raise @failure.TaskFailed {
+) -> Result[Json, String] raise @failure.TaskFailed {
   if listing {
     ignore(self.repositories())
   }
@@ -113,7 +114,7 @@ async fn Monitor::sample(
     _ => false
   }
 
-  Some(
+  Ok(
     @observation.collect(
       self.run,
       observer=self.observer,
@@ -124,9 +125,9 @@ async fn Monitor::sample(
       clock=self.clock,
     ),
   ) catch {
-    _ => {
+    @failure.TaskFailed(message) => {
       ignore(self.repositories())
-      None
+      Err(message)
     }
   }
 }
@@ -187,9 +188,16 @@ async fn Monitor::report(
 ) -> Report raise @failure.TaskFailed {
   let prior = @jsonio.field(state, "delivery")
   let known = known_findings(prior)
-  let targets = self.sample(manifest, listing) catch {
-    error => if listing { None } else { raise error }
+  let sample = self.sample(manifest, listing) catch {
+    error => if listing { Err(error.message()) } else { raise error }
   }
+
+  // Keep the diagnostic out of saved findings so a change of cause cannot repeat a notification.
+  let (targets, collection_error) = match sample {
+    Ok(value) => (Some(value), None)
+    Err(message) => (None, Some(message))
+  }
+
   let survey = @decision.survey(manifest, state, targets, now, known)
   let (history, delivery, extra) = self.history(manifest, state, listing) catch {
     _ => {
@@ -212,6 +220,7 @@ async fn Monitor::report(
   )
   {
     survey,
+    collection_error,
     history,
     delivery,
     uncertain,
@@ -251,8 +260,12 @@ async fn overview(
   let gaps : Array[Json] = []
   let previous = @jsonio.field(state, "decision")
 
-  if report.survey.targets is None {
-    gaps.push({ "scope": "targets", "reason": "collection_unavailable" })
+  if report.collection_error is Some(detail) {
+    gaps.push({
+      "scope": "targets",
+      "reason": "collection_unavailable",
+      "detail": Json::string(detail),
+    })
   } else if previous is Null {
     gaps.push({ "scope": "stall", "reason": "first_observation" })
   }

@@ -8,7 +8,9 @@ pub async fn run_command(
 ) -> Json raise @failure.TaskFailed {
   match argv {
     ["harnexus-crew", "state", "--parent", parent, "--generation", generation] =>
-      @status.autonomy_state_command(env, parent, generation, which~)
+      @status.autonomy_state_command(env, parent, generation, which~) catch {
+        _ => @failure.fail("crew state unavailable")
+      }
     ["harnexus-crew", "watch", "--status"] => {
       let args : @workflow.WatchInput = {
         dry_run: false,
@@ -18,7 +20,10 @@ pub async fn run_command(
         sender: false,
         link: None,
       }
-      @watch.watch(args, env, which~)
+      // The CLI diagnostic must not echo external stderr.
+      @watch.watch(args, env, which~) catch {
+        _ => @failure.fail("PR watch state unavailable")
+      }
     }
     ["harnexus" | "gh-loupe" as command, ..] => {
       let failure = "\{command} observation failed"

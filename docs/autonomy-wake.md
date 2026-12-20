@@ -204,6 +204,8 @@ harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/
 
 `gaps` は、取得または判定できなかった範囲を `scope` と `reason` で示す。
 タスク単位の欠落には `task` が付く。
+対象全体を取得できない場合、`list` は `collection_unavailable` の `detail` に、`run` は `collectionError` に原因を示す。
+取得不能が続く間に原因だけが変わっても、通知は繰り返さない。
 
 | `scope`              | `reason`                  | 取得または判定できない範囲                                                   |
 | -------------------- | ------------------------- | ---------------------------------------------------------------------------- |
