@@ -23,13 +23,19 @@ def respond(command, args):
                     "turnId": "turn", "status": "inProgress", "progressToken": "active"}
 
         if args == ["observer", "event", "watcher"]:
-            with Path(os.environ["TEST_EVENTS"]).open("a") as log:
-                print(json.dumps(json.load(sys.stdin)), file=log)
+            event = json.load(sys.stdin)
+            pending = json.loads(Path(os.environ["TEST_STATE"]).read_text())["delivery"]["pending"]
 
-            return {"outcome": "unknown"}
+            if not any(item["outcome"] == "sending" and item["event"] == event for item in pending):
+                raise SystemExit("missing reservation")
+
+            with Path(os.environ["TEST_EVENTS"]).open("a") as log:
+                print(json.dumps(event), file=log)
+
+            return {"outcome": os.environ.get("TEST_OUTCOME", "unknown")}
 
         if args[:2] == ["autonomy", "history"]:
-            return []
+            return json.loads(os.environ.get("TEST_HISTORY", "[]"))
 
     if command == "pr-wake" and args == ["watch", "status", "--json"]:
         return {"prs": [{"worker": "w1", "pr": url, "status": "watching", "pending": 0, "followUp": 0,

@@ -123,13 +123,15 @@ In that thread, invoke `$autonomy-start` with a goal, permissions and a stopping
 Use `$autonomy-stop` to end the delegation.
 
 For a live task list, follow the [monitoring guide](docs/autonomy-wake.md) to configure the observer and initialize the state file.
-The monitor runs from this checkout and needs Python 3, `harnexus observer progress`, `harnexus-crew` and [gh-loupe](https://github.com/riii111/gh-loupe).
+The installed Crew binary runs the monitor without Python or a checkout.
+It uses `harnexus observer progress`, pr-wake and [gh-loupe](https://github.com/riii111/gh-loupe).
+If you already schedule the Python command, [migrate the existing state](docs/autonomy-wake.md#旧版からの移行) before starting the new job.
 
 To see just the steps that need the orchestrator's attention, run this read-only query.
 Omit `--actor orchestrator` to include other participants and steps with no known assignee.
 
 ```sh
-python3 -m scripts.autonomy_wake list \
+harnexus-crew monitor list \
   --manifest /absolute/manifest.json --state /absolute/state.json \
   --actor orchestrator
 ```

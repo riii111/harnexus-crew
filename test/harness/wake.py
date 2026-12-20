@@ -1,69 +1,76 @@
-from scripts.wake_observe import ObservationError
+"""Isolated monitor with real Crew sessions and simulated external services."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from .cases import REPO
+
+GENERATION = "dc15c29c-c304-463b-bdc2-387bb2b667d4"
+PR = "https://github.com/o/r/pull/3"
 
 
-class Fixture:
-    def __init__(self):
-        self.parent_reads = 0
-        self.now = 1
-        self.progress_inputs = []
-        self.progress_status = {}
-        self.remove_after_read = False
-        self.progress_fails = False
-        self.pr_fails = False
-        self.head_changes = False
-        self.pr_reads = 0
-        self.failed_checks = 0
-        self.all_pending = None
-        self.merge_state = "CLEAN"
-        self.required_passed = 0
-        self.required = 1
-        self.pr_state = "OPEN"
-        self.threads = []
-        self.reviews = []
-        self.sessions = [{"kind": "launch", "taskId": "task", "threadId": "worker", "pending": None, "autonomyBound": True}]
-        self.watches = []
-        self.tasks = {"task": {"worker": "worker", "prsKnown": True, "prs": [], "acknowledged": False}}
+def scenario():
+    launch = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
+    review = json.loads((REPO / "test/cases/review-creates-reviewer.json").read_text())
+    launch.update(name="monitor-contract", argv=[], git=review["git"])
+    launch["files"].update(review["files"])
+    launch["env"]["FAKE_AUTONOMOUS_WORKER"] = "w1"
+    launch["bridge"] = [
+        {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "bound": True, "threadId": "w1"}},
+        review["bridge"][0],
+        {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "bound": True, "threadId": "r1"}},
+    ]
+    return launch
 
-    def __call__(self, argv, payload):
-        if argv[:3] == ["harnexus", "observer", "parents"]:
-            self.parent_reads += 1
-            parents = [] if self.remove_after_read and self.parent_reads >= 2 else [{"threadId": "parent", "generation": "g1", "repositories": ["a/b"]}]
-            return {"outcome": "done", "parents": parents}
 
-        if argv[:2] == ["harnexus-crew", "state"]:
-            return {"parentThreadId": "parent", "autonomyGeneration": "g1", "sessions": self.sessions}
+class Monitor:
+    def __init__(self, rig):
+        env = rig.sandbox.env
 
-        if argv[:2] == ["harnexus-crew", "watch"]:
-            return {"prs": self.watches}
+        for action, caller in [("launch", "caller"), ("review", "w1")]:
+            env["CODEX_THREAD_ID"] = caller
+            result = rig.run([action, "--request", f"{action}.json", "--autonomy-generation", GENERATION])
+            if result["code"] != 0:
+                raise AssertionError(result)
 
-        if argv[:3] == ["harnexus", "observer", "progress"]:
-            self.progress_inputs.append(payload)
+        root = Path(rig.sandbox.root)
+        commands = root / "bin"
+        (commands / "harnexus-crew").symlink_to(Path(rig.cli[0]).resolve())
 
-            if self.progress_fails:
-                raise ObservationError("unavailable")
+        for name in ("harnexus", "pr-wake", "gh-loupe"):
+            path = commands / name
+            path.write_bytes((REPO / "test/harness/monitor_commands.py").read_bytes())
+            path.chmod(0o700)
 
-            child = payload["childThreadId"]
-            status = self.progress_status.get(child, "inProgress")
-            return {"outcome": "done", "observedAt": int(self.now * 1000), "childThreadId": child, "turnId": "turn", "status": status, "progressToken": "token" if status == "inProgress" else None}
+        manifest = root / "task manifest.json"
+        state = root / "monitor.json"
+        events = root / "events"
+        manifest.write_text(json.dumps({
+            "parent": "caller", "generation": GENERATION, "observer": "watcher",
+            "historyReconciled": "reviewed", "resolvedEvents": [],
+            "tasks": {"TR1": {"worker": "w1", "prsKnown": True, "prs": [PR], "acknowledged": False}},
+        }))
+        env.pop("CODEX_THREAD_ID")
+        env.update(TEST_PR=PR, TEST_GENERATION=GENERATION, TEST_EVENTS=str(events), TEST_STATE=str(state))
+        self.env = env
+        self.manifest = manifest
+        self.state = state
+        self.events = events
+        self.cli = [*rig.cli, "monitor"]
 
-        if argv[:3] == ["gh-loupe", "pr", "overview"]:
-            if self.pr_fails:
-                raise ObservationError("unavailable")
+    def invoke(self, *args, legacy=False):
+        command = [sys.executable, "-m", "scripts.autonomy_wake"] if legacy else self.cli
+        return subprocess.run([*command, *args, "--manifest", str(self.manifest), "--state", str(self.state)],
+                              cwd=REPO if legacy else self.state.parent, env=self.env,
+                              capture_output=True, text=True, timeout=30)
 
-            self.pr_reads += 1
-            head = "new-head" if self.head_changes and self.pr_reads == 2 else "head"
-            pending = self.required - self.failed_checks - self.required_passed
-            all_pending = pending if self.all_pending is None else self.all_pending
-            all_checks = {"total": self.required_passed + self.failed_checks + all_pending, "passed": self.required_passed, "pending": all_pending, "failed": self.failed_checks}
-            return {"schemaVersion": 1, "data": {"pullRequest": {"url": argv[3], "headRefOid": head, "state": self.pr_state, "mergeStateStatus": self.merge_state}, "checks": {"required": self.required, "passed": self.required_passed, "pending": pending, "failed": self.failed_checks, "all": all_checks}, "reviewThreads": {"unresolved": len(self.threads)}}}
+    def run(self, action, *args, legacy=False):
+        result = self.invoke(action, *args, legacy=legacy)
 
-        if argv[:3] == ["gh-loupe", "pr", "reviews"]:
-            if self.reviews is None:
-                raise ObservationError("unavailable")
+        if result.returncode:
+            raise AssertionError(result.stderr)
 
-            return {"schemaVersion": 1, "data": {"reviews": self.reviews}}
-
-        if argv[:3] == ["gh-loupe", "pr", "review-threads"]:
-            return {"schemaVersion": 1, "data": {"reviewThreads": [{"id": thread} for thread in self.threads]}}
-
-        raise AssertionError(argv)
+        if action != "init":
+            return json.loads(result.stdout)
