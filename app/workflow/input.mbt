@@ -22,11 +22,10 @@ pub(all) struct ReviewInput {
 }
 
 ///|
-pub(all) struct StateInput {
-  request : String?
-  parent : String?
-  generation : String?
-  compact : Bool
+pub(all) enum StateInput {
+  All
+  Request(String, compact~ : Bool)
+  Autonomy(parent~ : String, generation~ : String)
 }
 
 ///|

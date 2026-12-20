@@ -67,11 +67,7 @@ async fn review_in(
     open_review_session(ctx.env, ctx.ports, request, caller).check_idle()
   }
 
-  let directory = @store.state_directory(
-    ctx.env.state_root(),
-    "review",
-    request.session_key(caller),
-  )
+  let directory = review_directory(ctx.env, request, caller)
 
   @store.with_lock(directory, "autonomy", () => {
     review_locked(ctx, args, request, caller)
@@ -85,30 +81,118 @@ async fn review_locked(
   request : @request.ReviewRequest,
   caller : String,
 ) -> Json raise @failure.TaskFailed {
-  let worker = match request.worker_chat_id {
-    None => caller
-    Some(id) if id == caller => caller
-    Some(_) =>
-      @failure.fail(
-        "workerChatId in the request must equal \{ctx.host.thread_variable}",
+  let autonomy = verify_review_caller(
+    ctx,
+    request,
+    caller,
+    args.autonomy_generation,
+  )
+  let request = request.with_worker_chat_id(caller)
+  let session = open_review_session(ctx.env, ctx.ports, request, caller)
+  session.check_idle()
+  check_review_generation(session, request.task_id, autonomy)
+
+  let (candidate, data) = resolve_review_candidate(
+    ctx, request, session, args, autonomy,
+  )
+  let fields = candidate.build_reviewer_fields(
+    (ctx.host.reply_to)(request.worker_ai.name()),
+    ctx.probe,
+  )
+
+  let returning = match autonomy {
+    Some(launch) => {
+      let round = next_return_round(session)
+      let event = @workflow.review_return_event_id(
+        parent=launch.parent,
+        generation=launch.generation,
+        task=request.task_id,
+        worker=caller,
+        round~,
+        base=candidate.base,
+        head=candidate.head,
       )
+      Some((launch, round, event))
+    }
+    None => None
+  }
+
+  let prompt = match returning {
+    Some((launch, _, event)) =>
+      reviewer_guidance(caller, launch.parent, launch.generation, event) +
+      (ctx.prompt)(AutonomousReviewer, fields)
+    None => (ctx.prompt)(Reviewer, fields)
+  }
+
+  let (tool, sent) = prepare_review_message(
+    ctx, session, args, caller, prompt, data,
+  )
+  let records = [
+    ("candidate", data),
+    ("workspace", @jsonio.field(data, "checkout")),
+  ]
+
+  let session = match returning {
+    Some((launch, round, event)) => {
+      let key = request.session_key(caller)
+      let initial = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
+      let id = retry_event_id(
+        session,
+        initial,
+        launch.generation,
+        launch.parent,
+        data,
+        args.retry_refused,
+      )
+      records.append(autonomy_metadata(launch.parent, launch.generation, id))
+
+      records.push(("autonomyReturnEventId", Json::string(event)))
+      records.push(("autonomyReturnRound", Json::number(round.to_double())))
+
+      {
+        ..session,
+        ports: gate_ports(
+          ctx.ports,
+          launch.generation,
+          id,
+          parent=launch.parent,
+        ),
+      }
+    }
+    None => session
+  }
+
+  session.send(caller, tool, sent, records)
+}
+
+///|
+async fn verify_review_caller(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  caller : String,
+  generation : String?,
+) -> AutonomousLaunch? raise @failure.TaskFailed {
+  if request.worker_chat_id is Some(id) && id != caller {
+    @failure.fail(
+      "workerChatId in the request must equal \{ctx.host.thread_variable}",
+    )
   }
 
   let delegated = (ctx.origin)(caller)
-  if delegated && args.autonomy_generation is None {
+  if delegated && generation is None {
     @failure.fail(
       "an autonomous worker must supply its original autonomy generation",
     )
   }
 
-  if !delegated && args.autonomy_generation is Some(_) {
+  if !delegated && generation is Some(_) {
     @failure.fail("autonomous review requires a delegated caller")
   }
 
-  let autonomy = match args.autonomy_generation {
+  match generation {
     Some(generation) =>
       match autonomous_launch(ctx, request) {
-        Some(launch) if launch.worker == worker &&
+        Some(launch) if launch.worker == caller &&
           launch.generation == generation => Some(launch)
         _ =>
           @failure.fail(
@@ -117,16 +201,17 @@ async fn review_locked(
       }
     None => None
   }
+}
 
-  let request = request.with_worker_chat_id(worker)
-  let session = open_review_session(ctx.env, ctx.ports, request, worker)
-  session.check_idle()
-
+///|
+fn check_review_generation(
+  session : Session,
+  task_id : String,
+  autonomy : AutonomousLaunch?,
+) -> Unit raise @failure.TaskFailed {
   if autonomy is None {
-    refuse_manual_after_autonomous_history(session, task_id=request.task_id)
+    refuse_manual_after_autonomous_history(session, task_id~)
   }
-
-  let state = state_json(session.state)
 
   if session.state is Some(kept) {
     let generation = kept.get("autonomyGeneration")
@@ -144,7 +229,17 @@ async fn review_locked(
       )
     }
   }
+}
 
+///|
+async fn resolve_review_candidate(
+  ctx : Context,
+  request : @request.ReviewRequest,
+  session : Session,
+  args : @workflow.ReviewInput,
+  autonomy : AutonomousLaunch?,
+) -> (@request.ReviewCandidate, Json) raise @failure.TaskFailed {
+  let state = state_json(session.state)
   let recorded = @jsonio.field(state, "candidate")
   if truthy(recorded) && !(recorded is Object(_)) {
     @failure.fail("\{session.state_path} holds an invalid candidate")
@@ -194,35 +289,18 @@ async fn review_locked(
     }
   }
 
-  let fields = candidate.build_reviewer_fields(
-    (ctx.host.reply_to)(request.worker_ai.name()),
-    ctx.probe,
-  )
+  (candidate, data)
+}
 
-  let returning = match autonomy {
-    Some(launch) => {
-      let round = next_return_round(session)
-      let event = @workflow.review_return_event_id(
-        parent=launch.parent,
-        generation=launch.generation,
-        task=request.task_id,
-        worker~,
-        round~,
-        base=candidate.base,
-        head=candidate.head,
-      )
-      Some((round, event))
-    }
-    None => None
-  }
-
-  let prompt = match (autonomy, returning) {
-    (Some(launch), Some((_, event))) =>
-      reviewer_guidance(worker, launch.parent, launch.generation, event) +
-      (ctx.prompt)(AutonomousReviewer, fields)
-    _ => (ctx.prompt)(Reviewer, fields)
-  }
-
+///|
+async fn prepare_review_message(
+  ctx : Context,
+  session : Session,
+  args : @workflow.ReviewInput,
+  caller : String,
+  prompt : String,
+  data : Json,
+) -> (String, Map[String, Json]) raise @failure.TaskFailed {
   let sent : Map[String, Json] = { "prompt": Json::string(prompt) }
 
   let tool = if session.state is Some(kept) {
@@ -251,44 +329,7 @@ async fn review_locked(
     "create_thread"
   }
 
-  let records = [
-    ("candidate", data),
-    ("workspace", @jsonio.field(data, "checkout")),
-  ]
-
-  let session = match autonomy {
-    Some(launch) => {
-      let key = request.session_key(worker)
-      let initial = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
-      let id = retry_event_id(
-        session,
-        initial,
-        launch.generation,
-        launch.parent,
-        data,
-        args.retry_refused,
-      )
-      records.append(autonomy_metadata(launch.parent, launch.generation, id))
-
-      if returning is Some((round, event)) {
-        records.push(("autonomyReturnEventId", Json::string(event)))
-        records.push(("autonomyReturnRound", Json::number(round.to_double())))
-      }
-
-      {
-        ..session,
-        ports: gate_ports(
-          ctx.ports,
-          launch.generation,
-          id,
-          parent=launch.parent,
-        ),
-      }
-    }
-    None => session
-  }
-
-  session.send(caller, tool, sent, records)
+  (tool, sent)
 }
 
 ///|
@@ -343,17 +384,26 @@ async fn read_review_request(
 }
 
 ///|
+fn review_directory(
+  env : @environment.Env,
+  request : @request.ReviewRequest,
+  worker : String,
+) -> String {
+  @store.state_directory(
+    env.state_root(),
+    "review",
+    request.session_key(worker),
+  )
+}
+
+///|
 fn open_review_session(
   env : @environment.Env,
   ports : Ports,
   request : @request.ReviewRequest,
   worker : String,
 ) -> Session raise @failure.TaskFailed {
-  let directory = @store.state_directory(
-    env.state_root(),
-    "review",
-    request.session_key(worker),
-  )
+  let directory = review_directory(env, request, worker)
   Session::open(
     directory,
     ports,
