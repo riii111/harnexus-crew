@@ -23,6 +23,11 @@ PR_REASONS = {
 
 def board(tasks, targets, findings, carried=()):
     items = []
+    heads = {}
+    for key, target in (targets or {}).items():
+        kind, task, url = owner(key, tasks)
+        if kind == "pr":
+            heads.setdefault(task, {})[url] = (target.get("pr") or {}).get("head")
     for task, specification in tasks.items():
         if isinstance(specification, dict) and specification.get("acknowledged") is True:
             items.append(item(task, "completion", "accepted", "none", ref={"task": task}))
@@ -32,7 +37,7 @@ def board(tasks, targets, findings, carried=()):
             items.extend(pr_items(task, subject, target))
         else:
             items.extend(session_items(kind, task, key, target))
-            items.extend(condition_items(task, key, target, current_heads(task, tasks, targets)))
+            items.extend(condition_items(task, key, target, heads.get(task, {})))
     for carry, source in ((False, findings), (True, carried)):
         for key, reason in source:
             items.append(dict(finding_item(key, reason, tasks, targets or {}), carried=carry))
@@ -58,7 +63,7 @@ def board(tasks, targets, findings, carried=()):
     rows.sort(key=lambda row: (row["task"] is None, row["task"] or "", STEPS.index(row["step"]), row["actor"]))
     listed = evidence(tasks, targets or {})
     return {"tasks": overall, "rows": rows, "evidence": listed,
-            "gaps": version_gaps(tasks, targets or {}) + evidence_gaps(listed)}
+            "gaps": version_gaps(tasks, targets or {}, heads) + evidence_gaps(listed)}
 
 
 def item(task, step, status, actor, *, reason=None, count=1, ref=None):
@@ -104,11 +109,14 @@ def session_items(kind, task, key, target):
 
 def condition_items(task, key, target, heads):
     request = target.get("request")
-    for condition in request["conditions"] if request else []:
+    if not request:
+        return
+    heads = current_heads(heads, request)
+    for condition in request["conditions"]:
         reviewed = target["version"]["head"]
         ref = {"session": key, "condition": condition["id"], "trigger": condition["trigger"], "done": condition["done"],
                "refs": condition["refs"], "observed": condition["observed"], "recordedFor": reviewed,
-               "current": None if heads is None else reviewed in heads}
+               "current": None if not reviewed or heads is None else reviewed in heads}
         step = CONDITION_STEP.get(condition["when"], "follow_up")
         if condition["accepted"]:
             yield item(task, step, "accepted", "none", ref=ref)
@@ -117,9 +125,10 @@ def condition_items(task, key, target, heads):
             yield item(task, step, "open", owner_name, ref=ref)
 
 
-def current_heads(task, tasks, targets):
-    heads = [(target.get("pr") or {}).get("head") for key, target in targets.items() if owner(key, tasks)[:2] == ("pr", task)]
-    return None if not heads or None in heads else heads
+def current_heads(by_url, request):
+    url = request["pr"]
+    heads = list(by_url.values()) if url is None else [by_url.get(url)]
+    return heads if heads and all(heads) else None
 
 
 def pr_items(task, url, target):
@@ -177,22 +186,22 @@ def overall_status(task, tasks, targets):
     return "unknown"
 
 
-def version_gaps(tasks, targets):
-    heads = {}
-    for key, target in targets.items():
-        kind, task, _ = owner(key, tasks)
-        if kind == "pr":
-            heads.setdefault(task, []).append((target.get("pr") or {}).get("head"))
+def version_gaps(tasks, targets, heads):
     gaps = []
     for key, target in sorted(targets.items()):
         kind, task, _ = owner(key, tasks)
-        current = heads.get(task)
-        if kind != "review" or "version" not in target or not current or None in current:
+        if kind != "review" or "version" not in target or "review" not in target:
             continue
+        request = target["request"]
+        current = current_heads(heads.get(task, {}), request)
         reviewed = target["version"]["head"]
-        if reviewed not in current:
-            gaps.append({"scope": "independent_review", "reason": "version_changed", "task": task,
-                         "reviewed": reviewed, "current": sorted(current)})
+        where = {"scope": "independent_review", "task": task, "reviewed": reviewed}
+        if request["pr"] is not None:
+            where["pr"] = request["pr"]
+        if not reviewed or (request["pr"] is not None and not current):
+            gaps.append(dict(where, reason="version_unknown"))
+        elif current and reviewed not in current:
+            gaps.append(dict(where, reason="version_changed", current=sorted(current)))
     return gaps
 
 
@@ -230,7 +239,7 @@ def independent_review(session, target, head):
     request = target["request"]
     return {"session": session, "round": request["round"], "base": target["version"]["base"],
             "head": target["version"]["head"],
-            "matchesHead": None if head is None else target["version"]["head"] == head,
+            "matchesHead": None if not head or not target["version"]["head"] else target["version"]["head"] == head,
             "return": target["review"]["return"], "returnConfirmed": target["review"]["basis"] is not None,
             # The reviewer's verdict stays in its thread, so a confirmed return never stands for a pass.
             "verdict": "not_recorded",

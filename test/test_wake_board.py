@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.wake_board import board
 from scripts.autonomy_wake import cycle, overview
-from scripts.wake_observe import TOPICS
+from scripts.wake_observe import ObservationError, TOPICS
 from harness.wake import Fixture
 
 PR = "https://github.com/a/b/pull/1"
@@ -65,6 +65,41 @@ class TurnOverviewTest(unittest.TestCase):
                 rig.fixture.failed_checks = failed
 
                 self.assertEqual(sorted(summary(rig.list())[1:], key=str), sorted(rows, key=str))
+
+    def test_review_version_follows_the_requested_pr(self):
+        other = PR[:-1] + "2"
+        for url, unavailable, expected in [(PR, None, False), (PR, other, False), (PR, PR, None),
+                                           (None, None, True), (None, other, None)]:
+            with self.subTest(url=url, unavailable=unavailable):
+                rig = Rig()
+                rig.fixture.watches = [WATCH, dict(WATCH, pr=other)]
+                condition = dict(id="check", when="before_merge", owner="worker", trigger="now", done="verified")
+                rig.fixture.sessions.append(dict(REVIEW, head="old", prUrl=url, impact=dict(conditions=[condition])))
+                read = rig.call
+
+                def observe(args, payload):
+                    if args[:3] == ["gh-loupe", "pr", "overview"] and args[3] == unavailable:
+                        raise ObservationError("unavailable")
+
+                    result = read(args, payload)
+
+                    if args[:4] == ["gh-loupe", "pr", "overview", other]:
+                        result["data"]["pullRequest"]["headRefOid"] = "old"
+
+                    return result
+
+                rig.call = observe
+                listed = rig.list()
+                self.assertIs(of_step(listed, "merge_condition")["current"], expected)
+                gaps = [gap for gap in listed["gaps"] if gap["scope"] == "independent_review"]
+
+                if url:
+                    self.assertIs(listed["evidence"][0]["independentReviews"][0]["matchesHead"], expected)
+                    self.assertEqual(listed["evidence"][1]["independentReviews"], [])
+                    self.assertEqual([(gap["pr"], gap["reason"]) for gap in gaps],
+                                     [(PR, "version_unknown" if expected is None else "version_changed")])
+                else:
+                    self.assertEqual(gaps, [])
 
     def test_review_of_another_head_is_not_taken_as_a_review_of_the_present_head(self):
         rig = Rig()
