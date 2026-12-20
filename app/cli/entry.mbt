@@ -57,12 +57,14 @@ async fn execute(
   let env = read_env()
 
   try {
-    if !(command is Environment) {
+    let initializing = command is Monitor({ action: Init, .. })
+    if !(command is Environment) && !initializing {
       @workflow.require_home(env)
     }
 
     let result = run_command(command, env)
-    { code: 0, stdout: result.stringify() + "\n", stderr: "", }
+    let stdout = if initializing { "" } else { result.stringify() + "\n" }
+    { code: 0, stdout, stderr: "", }
   } catch {
     @failure.TaskFailed(message) => failure_run(message)
     other => raise other

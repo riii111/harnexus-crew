@@ -25,6 +25,7 @@ pub enum Command {
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
   Watch(@workflow.WatchInput)
+  Monitor(@workflow.MonitorInput)
   Environment
   Check
   Cloud(@workflow.CloudInput)

@@ -14,6 +14,7 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @session.review(args, env, which~, cloud=args => @cloud.review(args, env))
     Resolve(args) => @session.resolve(args, env, which~)
     Name(args) => @session.name(args, env, which~)
+    Monitor(args) => @supervision.monitor(args, env, which~)
     Watch(args) => @watch.watch(args, env, which~)
     Check => {
       @session.check_model_settings(env)

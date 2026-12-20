@@ -1,4 +1,11 @@
 import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/infra/store",
+  "riii111/harnexus-crew/app/workflow/supervision/observation",
+  "riii111/harnexus-crew/app/workflow/supervision/decision",
+  "riii111/harnexus-crew/app/workflow/supervision/delivery",
+  "riii111/harnexus-crew/app/workflow/task_state",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/workflow",
   "riii111/harnexus-crew/app/workflow/status",
@@ -10,7 +17,6 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "moonbitlang/core/env",
   "riii111/harnexus-crew/share/os/testkit",
 } for "wbtest"
 

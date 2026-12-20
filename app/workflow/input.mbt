@@ -60,3 +60,17 @@ pub(all) struct CloudInput {
   model : String?
   thinking : String?
 }
+
+///|
+pub(all) enum MonitorAction {
+  Init
+  List(String?, Bool)
+  Run
+}
+
+///|
+pub(all) struct MonitorInput {
+  action : MonitorAction
+  manifest : String
+  state : String
+}

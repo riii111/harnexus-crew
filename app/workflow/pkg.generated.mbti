@@ -44,6 +44,18 @@ pub(all) struct LaunchInput {
   retry_refused : Bool
 }
 
+pub(all) enum MonitorAction {
+  Init
+  List(String?, Bool)
+  Run
+}
+
+pub(all) struct MonitorInput {
+  action : MonitorAction
+  manifest : String
+  state : String
+}
+
 pub(all) struct NameInput {
   pr : String
 }
