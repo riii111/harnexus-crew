@@ -70,6 +70,7 @@ test "manual acceptance binds both commits, reviewer and request even on a repea
       Json::null(),
     )
   }
+
   for key in ["base", "head", "reviewer", "returnEventId"] {
     guard manual is Object(fields) else { abort("invalid fixture") }
     let wrong = fields.copy()
@@ -82,12 +83,14 @@ test "manual acceptance binds both commits, reviewer and request even on a repea
     )
     assert_eq(field(judgement, "basis"), Json::null())
   }
+
   let legacy = review_judgement(
     { "base": "b", "head": "h" },
     completed,
     [manual],
     false,
   )
+
   assert_eq(field(legacy, "basis"), Json::string("legacy"))
   let invalid = review_judgement(
     { "returnDelivery": null },
@@ -95,12 +98,14 @@ test "manual acceptance binds both commits, reviewer and request even on a repea
     [manual],
     true,
   )
+
   assert_eq(field(invalid, "reason"), Json::string("state_invalid"))
 }
 
 ///|
 async test "acknowledgement keeps only outstanding conditions and limits reference queries to the grant" {
   let sessions = [launch("team", "w"), review("processed")]
+
   for settled in [false, true] {
     let accepted : Json = if settled { ["done", "next"] } else { ["done"] }
     let result = observe(fixture(sessions, expected="none"), {
@@ -112,6 +117,7 @@ async test "acknowledgement keeps only outstanding conditions and limits referen
         "acceptedConditions": accepted,
       },
     })
+
     if settled {
       assert_eq(result, Json::empty_object())
     } else {

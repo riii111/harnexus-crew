@@ -22,6 +22,7 @@ pub async fn require_parent(
   guard answer is { "outcome": "done", "parents": Array(parents), .. } else {
     @failure.fail("observer parents unavailable")
   }
+
   for item in parents {
     if field(item, "threadId") == Json::string(parent) &&
       field(item, "generation") == Json::string(generation) {
@@ -32,6 +33,7 @@ pub async fn require_parent(
       return item
     }
   }
+
   @failure.fail("parent or generation is not authorized")
 }
 
@@ -47,6 +49,7 @@ async fn observe_prs(
     @failure.fail("invalid scope")
   }
   let by_url : Map[String, Json] = Map([])
+
   for pr in prs {
     if pr is String(url) {
       by_url[url] = {
@@ -56,8 +59,10 @@ async fn observe_prs(
       }
     }
   }
+
   for watch in watches {
     guard watch is Object(_) else { @failure.fail("invalid PR watch entry") }
+
     if field(watch, "worker") == worker {
       guard watch is { "pr": String(url), .. } else {
         @failure.fail("invalid watched PR")
@@ -65,8 +70,10 @@ async fn observe_prs(
       by_url[url] = watch
     }
   }
+
   let urls = by_url.keys().collect()
   urls.sort()
+
   for url in urls {
     let target = @pull_request.pr_observation(
       source.run,
@@ -124,19 +131,25 @@ pub async fn collect(
   }
   guard tasks is Object(specs) else { @failure.fail("invalid tasks") }
   let groups : Map[String, Array[Json]] = Map([])
+
   for task in specs.keys() {
     groups[task] = []
   }
+
   for s in sessions {
     guard s is { "taskId": String(task), .. } && !task.is_empty() else {
       @failure.fail("invalid crew session identity")
     }
+
     if !groups.contains(task) {
       groups[task] = []
     }
+
     groups[task].push(s)
   }
+
   let targets : Map[String, Json] = Map([])
+
   for task, group in groups {
     let spec = field(tasks, task)
     if scope_error(group, spec) is Some(reason) {
@@ -145,16 +158,20 @@ pub async fn collect(
       observe_prs(source, task, spec, watches, targets)
     }
   }
+
   for s in sessions {
     let task = @jsonio.as_text(field(s, "taskId"))
+
     if !targets.contains("scope:\{task}") &&
       observe_session(source, s, specs[task], automatic) is Some(target) {
       targets[session_key(s)] = target
     }
   }
+
   if field(require_parent(run, observer, parent, generation), "repositories") !=
     repos {
     @failure.fail("authorized repositories changed")
   }
+
   Json::object(targets)
 }

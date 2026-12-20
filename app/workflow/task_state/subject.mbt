@@ -23,11 +23,13 @@ pub fn subject(key : String) -> Subject {
     }
     "launch" | "review" => {
       guard rest.rev_find(":") is Some(i) else { return Other }
+
       let step : @rules.Step = if kind == "review" {
         IndependentReview
       } else {
         Implementation
       }
+
       Session(rest[:i].to_owned(), step, rest[i + 1:].to_owned())
     }
     _ => Other

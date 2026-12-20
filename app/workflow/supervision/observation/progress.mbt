@@ -34,6 +34,7 @@ fn target_from_progress(
   if status == "inProgress" && !(token is String(t) && !t.is_empty()) {
     return (Json::string(status), Json::null())
   }
+
   let progress : Json = [Json::string(turn), Json::string(status), token]
   (Json::string(status), Json::string(progress.stringify()))
 }
@@ -69,29 +70,36 @@ async fn observe_session(
   if acknowledged && !review {
     return None
   }
+
   let (turn, token) = if acknowledged {
     (Json::null(), Json::string("acknowledged"))
   } else {
     progress(source, s)
   }
+
   let issues : Array[Json] = []
+
   if !acknowledged {
     if turn is String("failed" | "interrupted") {
       issues.push(turn)
     }
+
     if field(s, "pending") != Json::null() {
       issues.push("crew_pending")
     }
+
     if field(s, "autonomyBound") != @json.to_json(true) {
       issues.push("binding_unconfirmed")
     }
   }
+
   let target : Map[String, Json] = {
     "progress": token,
     "turn": turn,
     "issues": Json::array(issues),
     "complete": @json.to_json(acknowledged),
   }
+
   if review {
     let base = field(s, "base")
     let head = field(s, "head")
@@ -102,6 +110,7 @@ async fn observe_session(
     let request = review_request(source, s, settled)
     target["version"] = { "base": base, "head": head }
     target["request"] = request
+
     if acknowledged {
       guard request is { "conditions": Array(conditions), .. } &&
         conditions.any(c => c is { "accepted": false, .. }) else {
@@ -113,11 +122,13 @@ async fn observe_session(
       target["complete"] = @json.to_json(
         field(judgement, "basis") != Json::null(),
       )
+
       if token is String(_) {
         let versioned : Json = [base, head, token]
         target["progress"] = Json::string(versioned.stringify())
       }
     }
   }
+
   Some(Json::object(target))
 }

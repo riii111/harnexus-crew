@@ -35,6 +35,7 @@ fn fixture(
   expected~ : String = "w",
 ) -> Query {
   let mut reads = 0
+
   (argv, payload) => {
     match (argv, payload) {
       (["harnexus", "observer", "parents", "o"], None) => {
@@ -81,6 +82,7 @@ fn fixture(
         if fail_progress {
           @failure.fail("missing progress")
         }
+
         {
           "outcome": "done",
           "observedAt": 1000000,
@@ -161,6 +163,7 @@ async test "authorization before and after collection and unauthorized watched P
     } catch {
       e => e.message()
     }
+
     assert_eq(message, reason)
   }
 }
@@ -198,9 +201,11 @@ async test "partial scope gaps preserve the other worker and CI failure without 
       ),
     ] {
     let tasks : Map[String, Json] = { "team": spec("w") }
+
     if registration != Json::null() {
       tasks["team:42"] = registration
     }
+
     group.push(launch("team", "w"))
     let result = observe(fixture(group, watches~), Json::object(tasks))
     assert_eq(field(result, "scope:team:42"), {
@@ -228,6 +233,7 @@ async test "pending and missing binding survive failed progress" {
   let result = observe(fixture([session], fail_progress=true), {
     "team": spec("w"),
   })
+
   assert_eq(field(result, "launch:team:w"), {
     "progress": null,
     "complete": false,
@@ -266,6 +272,7 @@ test "progress identity and inclusive time window" {
     "status": "inProgress",
     "observedAt": 1,
   }
+
   assert_eq(
     target_from_progress("w", running, 1),
     (Json::string("inProgress"), Json::null()),
