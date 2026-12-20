@@ -3,6 +3,16 @@ from . import recorded as r
 
 ROWS = [
     g.case(
+        "environment-detects-t3-before-codex",
+        r.result(
+            0,
+            stdout='{"environment":"local","source":"T3CODE_THREAD_ID","app":"t3","note":"T3 Code sets T3CODE_THREAD_ID for its agents and the commands they run"}\n',
+        ),
+        argv=["environment"],
+        env={"T3CODE_THREAD_ID": "caller", "CODEX_THREAD_ID": "fallback"},
+        compare=g.EXACT,
+    ),
+    g.case(
         "environment-socket-accepted",
         r.result(
             0,

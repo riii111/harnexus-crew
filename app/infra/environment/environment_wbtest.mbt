@@ -130,6 +130,11 @@ test "an empty T3 variable leaves the app as Codex" {
 }
 
 ///|
+test "the Codex App keeps worktrees under CODEX_HOME" {
+  inspect(env_of([("CODEX_HOME", "/cx")]).worktrees(), content="/cx/worktrees")
+}
+
+///|
 test "a relative directory setting is ignored and the directory falls back below HOME" {
   let env = env_of([("HOME", "/h/"), ("XDG_CONFIG_HOME", "rel")])
 

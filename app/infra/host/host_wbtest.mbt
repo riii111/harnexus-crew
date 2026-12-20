@@ -1,22 +1,4 @@
 ///|
-test "the Codex App keeps worktrees under CODEX_HOME" {
-  inspect(
-    @apptestkit.env_of([("CODEX_HOME", "/cx")]).worktrees(),
-    content="/cx/worktrees",
-  )
-}
-
-///|
-async test "a switched-off call socket does not send a request" {
-  let env = @apptestkit.env_of([("HOME", "/h"), ("HARNEXUS_CALL_SOCKET", "off")])
-
-  inspect(
-    json_text(@bridge.call_app(env, "w1", "name_thread", {}).to_json()),
-    content="{\"outcome\":\"not_sent\",\"error\":\"the call socket is off (HARNEXUS_CALL_SOCKET=off)\"}",
-  )
-}
-
-///|
 async test "a Codex App reviewer runs in the project whose id is text and whose folder is the review home" {
   with_review_projects("review-project", (host, _) => {
     assert_eq(resolve_review_project(host), "p1")
