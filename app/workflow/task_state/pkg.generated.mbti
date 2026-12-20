@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/workflow/task_state"
+
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/workflow/task_state/rules",
+  "riii111/harnexus-crew/share/failure",
+}
+
+// Values
+pub fn board(@json.Json, @json.Json?, Array[(String, String)], Array[(String, String)]) -> @json.Json raise @failure.TaskFailed
+
+pub fn subject(String) -> Subject
+
+// Errors
+
+// Types and methods
+pub(all) enum Subject {
+  Session(String, @rules.Step, String)
+  Pull(String, String)
+  Scope(String)
+  Other
+}
+pub fn Subject::task_id(Self) -> String?
+
+// Type aliases
+
+// Traits

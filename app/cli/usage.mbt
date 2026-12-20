@@ -41,6 +41,8 @@ fn usage_line(command : String) -> String {
     "name" => "name --pr PR"
     "watch" =>
       "watch [--dry-run [--pr PR]... | --release PR | --status | --sender | --link PR]"
+    "monitor" =>
+      "monitor (init | list | run) --manifest FILE --state FILE [--actor ACTOR] [--all]"
     "environment" => "environment"
     "check" => "check"
     "cloud" =>

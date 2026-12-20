@@ -65,3 +65,11 @@ test "an excerpt cut through a surrogate pair ends in U+FFFD instead of half a c
   assert_eq(excerpt("a".repeat(498) + "😀tail"), "a".repeat(498) + "😀")
   assert_eq(excerpt("a".repeat(499) + "😀tail"), "a".repeat(499) + "\u{FFFD}")
 }
+
+///|
+test "code point order handles prefixes and supplementary characters" {
+  let values = ["🙂", "z", "a", "ab", "\ue000", "a"]
+  values.sort_by(compare_code_points)
+
+  assert_eq(values, ["a", "a", "ab", "z", "\ue000", "🙂"])
+}

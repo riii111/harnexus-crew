@@ -90,3 +90,23 @@ pub fn nonempty(value : String?) -> String? {
     other => other
   }
 }
+
+///|
+/// Orders by Unicode scalar value, including across the UTF-16 surrogate range.
+pub fn compare_code_points(a : String, b : String) -> Int32 {
+  let right = b.iter()
+
+  for ch in a {
+    guard right.next() is Some(other) else { return 1 }
+
+    if ch != other {
+      return ch.compare(other)
+    }
+  }
+
+  if right.next() is None {
+    0
+  } else {
+    -1
+  }
+}

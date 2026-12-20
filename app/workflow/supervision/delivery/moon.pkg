@@ -1,0 +1,9 @@
+import {
+  "riii111/harnexus-crew/app/workflow/task_state",
+  "riii111/harnexus-crew/share/text",
+  "moonbitlang/core/hashset",
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/infra/store",
+}
+
+supported_targets = "+native"

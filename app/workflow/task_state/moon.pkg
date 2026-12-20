@@ -1,0 +1,7 @@
+import {
+  "riii111/harnexus-crew/app/workflow/task_state/rules",
+  "riii111/harnexus-crew/share/jsonio",
+  "riii111/harnexus-crew/share/failure",
+}
+
+supported_targets = "+native"

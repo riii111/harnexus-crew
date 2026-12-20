@@ -59,7 +59,15 @@ pub fn read_json_or_null(path : String) -> Json raise @failure.TaskFailed {
 ///|
 /// Refuses a FIFO or a device, as `read_regular_text` does.
 pub fn read_regular_json(path : String) -> Json raise @failure.TaskFailed {
-  let text = lift_file_failure(() => read_regular_text(path))
+  read_regular_json_file(path, open_read)
+}
+
+///|
+fn read_regular_json_file(
+  path : String,
+  how : Int32,
+) -> Json raise @failure.TaskFailed {
+  let text = lift_file_failure(() => read_regular_file(path, how))
   @jsonio.parse(text) catch {
     _ => @failure.fail("\{path} is not valid JSON")
   }

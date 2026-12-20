@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/infra/host"
+
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/infra/bridge",
+  "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/share/failure",
+}
+
+// Values
+pub fn host_of(@environment.Env, which~ : (String) -> String?) -> Host
+
+pub fn refusal_of(TurnSettings, TurnSettings) -> String
+
+// Errors
+
+// Types and methods
+pub struct Host {
+  thread_variable : String
+  call : async (String, String, Map[String, @json.Json]) -> @bridge.CallAnswer noraise
+  review_project : async (String) -> String raise @failure.TaskFailed
+  worktrees : String
+  supports_thinking : Bool
+  reply_to : (String) -> String
+  renames_threads : Bool
+}
+
+pub(all) struct TurnSettings {
+  model : String?
+  effort : String?
+}
+
+// Type aliases
+
+// Traits

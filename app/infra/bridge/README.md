@@ -1,8 +1,8 @@
 # AppとT3 Codeの通信
 
 Codex AppのブリッジとT3 Codeの `t3` CLIへ、タスクの操作を送る層。
-ホストごとの既定値・返信先・レビューの表示は `app/workflow/host` が持つ。
-セッションの状態遷移は持たず、呼び出しの結果を `CallAnswer` で返すだけにとどめる（状態遷移は `session`）。
+ホストごとの既定値・返信先は `app/infra/host` が持つ。
+セッションの状態遷移は持たず、呼び出しの結果を `CallAnswer` で返すだけにとどめる（状態遷移は `delegation`）。
 
 | 公開する関数・型                                                |
 | --------------------------------------------------------------- |
@@ -31,20 +31,18 @@ Codex AppのブリッジとT3 Codeの `t3` CLIへ、タスクの操作を送る�
 - 締切（開始3分、送信1分、照会30秒）と16MiB超えは、結果不明の `unknown`。
 - `t3` は `HARNEXUS_T3_BIN`、PATH上の `t3`、T3 Codeの `bin/t3` の順で探す。PATH探索は呼び出し側が `which` で渡す。
 
-`workflow/host` の `Host`: AppとT3 Codeの違い（スレッド変数、worktreeの置き場、既定の思考量、返信テンプレート、スレッド名の変更可否、レビュー用プロジェクトの決め方）を一箇所にまとめる。
+`infra/host` の `Host`: AppとT3 Codeの違い（スレッド変数、worktreeの置き場、既定の思考量、返信テンプレート、スレッド名の変更可否、レビュー用プロジェクトの決め方）を一箇所にまとめる。
 
 ## 補足
 
 - `which`（PATH上のコマンド探索）は注入する。実体は `cli` が、`prwake` のpr-wake探索と共用で用意する。
 - `CallAnswer::to_json` は、ブリッジが書いた位置に `outcome` を置く。以前は常に最後へ移り、`list_projects failed: {...}` などの表示が変わっていた。
-- 共有の `store` から `sha256_hex` を公開した。Cloudレビューの `key` は、reviewer・head・質問時刻・答えのSHA-256の先頭32桁。
 
 ## 試験
 
-`moon test` の `app` が、次を実際のプロセスとソケットで確かめる。
+`moon test` の `bridge` が、次を実際のプロセスとソケットで確かめる。
 
 - `call_wbtest.mbt`: 模擬ブリッジ（Unixソケット）で、送る行、答えの保持、無応答、切断、ソケットなし・off・相対パス。
 - `t3_wbtest.mbt`: 模擬CLI `test/native/mocks/fake-cli.sh` で、起動・送信の引数と標準入力、未送信と結果不明の分類、締切後の結果不明、`HARNEXUS_T3_BIN` と `which` の探索、T3固有のモデル・思考量の拒否。
-- `workflow/host/reviews_wbtest.mbt`: 固定した `key` と抽出結果との一致。
 
 ソケットの試験は、ソケットの作成を禁じる環境では動かない。

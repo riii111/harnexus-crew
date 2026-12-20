@@ -1,0 +1,27 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/infra/store",
+  "riii111/harnexus-crew/app/workflow/supervision/observation",
+  "riii111/harnexus-crew/app/workflow/supervision/decision",
+  "riii111/harnexus-crew/app/workflow/supervision/delivery",
+  "riii111/harnexus-crew/app/workflow/task_state",
+  "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/app/workflow",
+  "riii111/harnexus-crew/app/workflow/supervision/status",
+  "riii111/harnexus-crew/app/workflow/supervision/watch",
+  "riii111/harnexus-crew/share/failure",
+  "riii111/harnexus-crew/share/jsonio",
+  "riii111/harnexus-crew/share/os/process",
+}
+
+import {
+  "moonbitlang/core/async",
+  "riii111/harnexus-crew/share/os/testkit",
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": true,
+)
+
+supported_targets = "+native"

@@ -22,11 +22,10 @@ pub(all) struct ReviewInput {
 }
 
 ///|
-pub(all) struct StateInput {
-  request : String?
-  parent : String?
-  generation : String?
-  compact : Bool
+pub(all) enum StateInput {
+  All
+  Request(String, compact~ : Bool)
+  Autonomy(parent~ : String, generation~ : String)
 }
 
 ///|
@@ -60,4 +59,18 @@ pub(all) struct CloudInput {
   title : String?
   model : String?
   thinking : String?
+}
+
+///|
+pub(all) enum MonitorAction {
+  Init
+  List(String?, Bool)
+  Run
+}
+
+///|
+pub(all) struct MonitorInput {
+  action : MonitorAction
+  manifest : String
+  state : String
 }

@@ -1,0 +1,47 @@
+///|
+/// External commands may report delivery outcomes as JSON even on nonzero exit.
+pub async fn run_command(
+  env : @environment.Env,
+  argv : Array[String],
+  payload : Json?,
+  which~ : (String) -> String?,
+) -> Json raise @failure.TaskFailed {
+  match argv {
+    ["harnexus-crew", "state", "--parent", parent, "--generation", generation] =>
+      @status.autonomy_state_command(env, parent, generation, which~)
+    ["harnexus-crew", "watch", "--status"] => {
+      let args : @workflow.WatchInput = {
+        dry_run: false,
+        prs: [],
+        release: None,
+        status: true,
+        sender: false,
+        link: None,
+      }
+      @watch.watch(args, env, which~)
+    }
+    ["harnexus" | "gh-loupe" as command, ..] => {
+      let failure = "\{command} observation failed"
+      guard which(command) is Some(binary) else { @failure.fail(failure) }
+      let result = @process.run_process(
+        binary,
+        argv[1:],
+        match payload {
+          Some(value) => value.stringify()
+          None => ""
+        },
+        cwd=".",
+        env=env.to_map(),
+        timeout_ms=30000,
+        kill_grace_ms=5000,
+      ) catch {
+        _ => @failure.fail(failure)
+      }
+      guard result.ended is Exit else { @failure.fail(failure) }
+      @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
+        _ => @failure.fail(failure)
+      }
+    }
+    _ => @failure.fail("unsupported observation command")
+  }
+}

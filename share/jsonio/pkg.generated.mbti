@@ -10,7 +10,7 @@ pub fn as_text(@json.Json) -> String
 
 pub fn field(@json.Json, String) -> @json.Json
 
-pub fn parse(String) -> @json.Json raise JsonError
+pub fn parse(String, preserve_number_repr? : Bool) -> @json.Json raise JsonError
 
 // Errors
 pub suberror JsonError {

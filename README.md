@@ -23,22 +23,40 @@ Once only CI is running, the task moves to `waiting`.
 
 The default list shows steps that still need attention or have a pending result.
 
+<!-- task-rules -->
 | Step | Status | Whose turn |
 | --- | --- | --- |
-| Handoff | `pending` or `unconfirmed` | Orchestrator |
+| Handoff | `pending` | Orchestrator |
+| Handoff | `unconfirmed` | Orchestrator |
 | Implementation | `working` | Worker |
+| Implementation | `stalled` | Orchestrator |
+| Implementation | `failed` | Orchestrator |
+| Implementation | `interrupted` | Orchestrator |
+| Implementation | `unobservable` | Orchestrator |
 | Independent review | `requested` | Reviewer |
+| Independent review | `stalled` | Orchestrator |
+| Independent review | `failed` | Orchestrator |
+| Independent review | `interrupted` | Orchestrator |
+| Independent review | `unobservable` | Orchestrator |
 | Review result delivery | `unconfirmed` | Orchestrator |
+| Review result delivery | `processed` | None |
 | PR review threads | `unresolved` | Unknown |
 | Merge conflict | `conflicting` | Worker |
 | Required CI checks | `pending` | CI |
 | Required CI checks | `failed` | Worker |
 | Required CI checks | `required_unknown` | Orchestrator |
+| Required CI checks | `passed` | None |
 | Pre-merge condition | `open` | Assigned participant |
+| Pre-merge condition | `accepted` | None |
 | Completion after PR merge or closure | `report_unconfirmed` | Orchestrator |
+| Completion after PR merge or closure | `accepted` | None |
 | Post-merge follow-up | `open` | Assigned participant |
+| Post-merge follow-up | `accepted` | None |
+| PR monitoring | `unobservable` | Orchestrator |
+| Overall monitoring | `unobservable` | Orchestrator |
+<!-- /task-rules -->
 
-The orchestrator also handles stalled, failed or interrupted turns and gaps in monitoring.
+When several statuses share a task, step and actor, the list shows `mixed` and includes the individual statuses in the breakdown.
 
 A task can be `finished` while a recorded follow-up remains open.
 Use `--all` to include [steps that need no further action](docs/autonomy-wake.md#工程別の判定).
@@ -105,13 +123,15 @@ In that thread, invoke `$autonomy-start` with a goal, permissions and a stopping
 Use `$autonomy-stop` to end the delegation.
 
 For a live task list, follow the [monitoring guide](docs/autonomy-wake.md) to configure the observer and initialize the state file.
-The monitor runs from this checkout and needs Python 3, `harnexus observer progress`, `harnexus-crew` and [gh-loupe](https://github.com/riii111/gh-loupe).
+The installed Crew binary runs the monitor without Python or a checkout.
+It uses `harnexus observer progress`, pr-wake and [gh-loupe](https://github.com/riii111/gh-loupe).
+If you already schedule the Python command, [migrate the existing state](docs/autonomy-wake.md#旧版からの移行) before starting the new job.
 
 To see just the steps that need the orchestrator's attention, run this read-only query.
 Omit `--actor orchestrator` to include other participants and steps with no known assignee.
 
 ```sh
-python3 -m scripts.autonomy_wake list \
+harnexus-crew monitor list \
   --manifest /absolute/manifest.json --state /absolute/state.json \
   --actor orchestrator
 ```

@@ -1,0 +1,288 @@
+///|
+type Query = async (Array[String], Json?) -> Json raise @failure.TaskFailed
+
+///|
+type Finding = (String, String)
+
+///|
+priv struct Monitor {
+  parent : String
+  generation : String
+  observer : String
+  tasks : Json
+  run : Query
+  clock : () -> Double
+}
+
+///|
+fn identity(manifest : Json) -> (String, String) raise @failure.TaskFailed {
+  guard manifest
+    is { "parent": String(parent), "generation": String(generation), .. } else {
+    @failure.fail("invalid monitor manifest")
+  }
+  (parent, generation)
+}
+
+///|
+fn Monitor::new(
+  manifest : Json,
+  state : Json,
+  run : Query,
+  clock : () -> Double,
+) -> Monitor raise @failure.TaskFailed {
+  let (parent, generation) = identity(manifest)
+  guard @jsonio.field(state, "parent") == Json::string(parent) &&
+    @jsonio.field(state, "generation") == Json::string(generation) else {
+    @failure.fail("state belongs to another parent or generation")
+  }
+  guard manifest is { "tasks": Object(_) as tasks, .. } else {
+    @failure.fail("invalid tasks")
+  }
+  guard manifest is { "historyReconciled": _, "resolvedEvents": _, .. } else {
+    @failure.fail("missing history settings")
+  }
+
+  let observer = match @jsonio.field(manifest, "observer") {
+    String(name) => name
+    _ => ""
+  }
+
+  { parent, generation, observer, tasks, run, clock, }
+}
+
+///|
+async fn Monitor::repositories(
+  self : Monitor,
+) -> Json raise @failure.TaskFailed {
+  guard self.observer != "" else { @failure.fail("observer is not configured") }
+  let registration = @observation.require_parent(
+    self.run,
+    self.observer,
+    self.parent,
+    self.generation,
+  )
+  @jsonio.field(registration, "repositories")
+}
+
+///|
+priv struct Report {
+  survey : @decision.Survey
+  history : Json
+  delivery : Json
+  uncertain : Array[Finding]
+  board : Json
+  rows : Array[Json]
+}
+
+///|
+fn array_field(value : Json, name : String) -> Array[Json] {
+  match @jsonio.field(value, name) {
+    Array(items) => items
+    _ => []
+  }
+}
+
+///|
+fn known_findings(delivery : Json) -> Array[Finding] raise @failure.TaskFailed {
+  let items = array_field(delivery, "reported").copy()
+
+  for pending in array_field(delivery, "pending") {
+    items.append(array_field(pending, "findings"))
+  }
+
+  @json.from_json(Json::array(items)) catch {
+    _ => @failure.fail("invalid delivery findings")
+  }
+}
+
+///|
+async fn Monitor::sample(
+  self : Monitor,
+  manifest : Json,
+  listing : Bool,
+) -> Json? raise @failure.TaskFailed {
+  if listing {
+    ignore(self.repositories())
+  }
+
+  let automatic = match manifest {
+    { "automaticReviewReturn": True, .. } => true
+    { "automaticReviewReturn": False, .. } => false
+    { "automaticReviewReturn": _, .. } =>
+      @failure.fail("invalid automatic review return setting")
+    _ => false
+  }
+
+  Some(
+    @observation.collect(
+      self.run,
+      observer=self.observer,
+      parent=self.parent,
+      generation=self.generation,
+      tasks=self.tasks,
+      automatic~,
+      clock=self.clock,
+    ),
+  ) catch {
+    _ => {
+      ignore(self.repositories())
+      None
+    }
+  }
+}
+
+///|
+async fn Monitor::history(
+  self : Monitor,
+  manifest : Json,
+  state : Json,
+  listing : Bool,
+) -> (Json, Json, Array[Finding]) {
+  let receipts = (self.run)(
+    ["harnexus", "autonomy", "history", self.parent],
+    None,
+  )
+  guard manifest
+    is {
+      "historyReconciled": String(reconciled),
+      "resolvedEvents": resolved,
+      ..
+    } else {
+    fail("missing history settings")
+  }
+  let (history, findings) = @delivery.observe(
+    @jsonio.field(state, "history"),
+    receipts,
+    generation=self.generation,
+    reconciled~,
+    resolved~,
+  )
+  let prior = @jsonio.field(state, "delivery")
+
+  if listing {
+    return (history, prior, findings)
+  }
+
+  let own = Set([])
+
+  for item in array_field(prior, "pending") {
+    if item is { "event": { "eventId": String(id), .. }, .. } {
+      own.add(
+        ("receipt:observer:\{self.observer}:event:\{id}", "delivery_unknown"),
+      )
+    }
+  }
+
+  let delivery = @delivery.reconcile(prior, receipts, self.observer, resolved)
+  (history, delivery, findings.filter(item => !own.contains(item)))
+}
+
+///|
+async fn Monitor::report(
+  self : Monitor,
+  manifest : Json,
+  state : Json,
+  now : Double,
+  listing~ : Bool,
+) -> Report raise @failure.TaskFailed {
+  let prior = @jsonio.field(state, "delivery")
+  let known = known_findings(prior)
+  let targets = self.sample(manifest, listing) catch {
+    error => if listing { None } else { raise error }
+  }
+  let survey = @decision.survey(manifest, state, targets, now, known)
+  let (history, delivery, extra) = self.history(manifest, state, listing) catch {
+    _ => {
+      for (key, _) in known {
+        if key.has_prefix("receipt:") || key == "history" {
+          survey.uncertain_targets[key] = None
+        }
+      }
+
+      (@jsonio.field(state, "history"), prior, [("history", "unavailable")])
+    }
+  }
+  survey.findings.append(extra)
+  let uncertain = @decision.unconfirmed(known, survey.uncertain_targets)
+  let board = @task_state.board(
+    self.tasks,
+    survey.targets,
+    survey.findings,
+    @decision.carried(uncertain, survey.findings),
+  )
+  {
+    survey,
+    history,
+    delivery,
+    uncertain,
+    board,
+    rows: array_field(board, "rows"),
+  }
+}
+
+///|
+fn Report::visible(
+  self : Report,
+  actor : String?,
+  everything : Bool,
+) -> Array[Json] {
+  self.rows.filter(row => {
+    let who = @jsonio.field(row, "actor")
+    (everything || who != Json::string("none")) &&
+    (match actor {
+      Some(name) => who == Json::string(name)
+      None => true
+    })
+  })
+}
+
+///|
+async fn overview(
+  manifest : Json,
+  state : Json,
+  run : Query,
+  clock : () -> Double,
+  actor : String?,
+  everything : Bool,
+) -> Json raise @failure.TaskFailed {
+  let now = clock()
+  let monitor = Monitor::new(manifest, state, run, clock)
+  let report = monitor.report(manifest, state, now, listing=true)
+  let gaps : Array[Json] = []
+  let previous = @jsonio.field(state, "decision")
+
+  if report.survey.targets is None {
+    gaps.push({ "scope": "targets", "reason": "collection_unavailable" })
+  } else if previous is Null {
+    gaps.push({ "scope": "stall", "reason": "first_observation" })
+  }
+
+  for reason in ["coverage_unknown", "unavailable"] {
+    if report.survey.findings.contains(("history", reason)) {
+      gaps.push({ "scope": "history", "reason": Json::string(reason) })
+    }
+  }
+
+  gaps.append(array_field(report.board, "gaps"))
+  let incomplete = !gaps.is_empty() ||
+    report.rows.any(row => {
+      array_field(row, "breakdown").any(part => {
+        part is { "status": "unobservable", .. }
+      })
+    })
+  {
+    "parent": Json::string(monitor.parent),
+    "generation": Json::string(monitor.generation),
+    "observedAt": Json::number(now),
+    "previousObservedAt": @jsonio.field(previous, "observed_at"),
+    "coverage": if incomplete {
+      "incomplete"
+    } else {
+      "observed"
+    },
+    "gaps": Json::array(gaps),
+    "tasks": @jsonio.field(report.board, "tasks"),
+    "rows": Json::array(report.visible(actor, everything)),
+    "evidence": @jsonio.field(report.board, "evidence"),
+  }
+}

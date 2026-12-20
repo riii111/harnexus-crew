@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/workflow/supervision/decision"
+
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/share/failure",
+}
+
+// Values
+pub fn carried(Array[(String, String)], Array[(String, String)]) -> Array[(String, String)]
+
+pub fn survey(@json.Json, @json.Json, @json.Json?, Double, Array[(String, String)]) -> Survey raise @failure.TaskFailed
+
+pub fn unconfirmed(Array[(String, String)], Map[String, Array[String]?]) -> Array[(String, String)]
+
+// Errors
+
+// Types and methods
+pub(all) struct Survey {
+  targets : @json.Json?
+  decision : @json.Json
+  findings : Array[(String, String)]
+  uncertain_targets : Map[String, Array[String]?]
+}
+
+// Type aliases
+
+// Traits

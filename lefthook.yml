@@ -1,7 +1,7 @@
 pre-commit:
   commands:
     moon-fmt:
-      glob: "{moon.mod,{app,share,cmd,test/probes}/**/*.{mbt,mbti},{app,share,cmd,test/probes}/**/moon.pkg}"
+      glob: "{moon.mod,{app,share,cmd,test}/**/*.{mbt,mbti},{app,share,cmd,test}/**/moon.pkg}"
       run: moon fmt
       stage_fixed: true
     blank-lines:

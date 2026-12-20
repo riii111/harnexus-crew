@@ -162,3 +162,21 @@ extern "C" fn process_alive_raw(pid : Int32) -> Int32 = "harnexus_store_process_
 ///|
 #borrow(bytes, digest)
 extern "C" fn sha256_raw(bytes : Bytes, len : Int32, digest : FixedArray[Byte]) = "harnexus_store_sha256"
+
+///|
+let open_lock : Int32 = 2
+
+///|
+let open_read_nofollow : Int32 = 4
+
+///|
+extern "C" fn try_flock_raw(fd : Int32) -> Int32 = "harnexus_store_try_flock"
+
+///|
+pub fn is_readable(path : String) -> Bool {
+  with_c_path(path, readable_raw) == 1
+}
+
+///|
+#borrow(path)
+extern "C" fn readable_raw(path : Bytes) -> Int32 = "crew_document_readable"

@@ -4,18 +4,19 @@ import {
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/infra/which",
   "riii111/harnexus-crew/app/workflow",
-  "riii111/harnexus-crew/app/workflow/cloud",
-  "riii111/harnexus-crew/app/workflow/prompt",
-  "riii111/harnexus-crew/app/workflow/session",
-  "riii111/harnexus-crew/app/workflow/status",
-  "riii111/harnexus-crew/app/workflow/watch",
+  "riii111/harnexus-crew/app/workflow/delegation/cloud",
+  "riii111/harnexus-crew/app/workflow/delegation/prompt",
+  "riii111/harnexus-crew/app/workflow/delegation",
+  "riii111/harnexus-crew/app/workflow/supervision/status",
+  "riii111/harnexus-crew/app/workflow/supervision",
+  "riii111/harnexus-crew/app/workflow/supervision/watch",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/run",
 }
 
 import {
   "moonbitlang/core/async",
-  "riii111/harnexus-crew/app/testkit",
+  "riii111/harnexus-crew/test/testkit",
 } for "wbtest"
 
 options(

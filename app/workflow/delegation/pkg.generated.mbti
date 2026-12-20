@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/workflow/delegation"
+
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/app/workflow",
+  "riii111/harnexus-crew/share/failure",
+}
+
+// Values
+pub fn check_kept(@json.Json, @json.Json, Array[String]) -> Unit raise @failure.TaskFailed
+
+pub fn check_model_settings(@environment.Env) -> Unit raise @failure.TaskFailed
+
+pub fn creation_answer_binding(Map[String, @json.Json]) -> @json.Json
+
+pub async fn launch(@workflow.LaunchInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
+
+pub async fn name(@workflow.NameInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
+
+pub fn recorded_creation_binding(@json.Json) -> @json.Json
+
+pub async fn resolve(@workflow.ResolveInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
+
+pub async fn review(@workflow.ReviewInput, @environment.Env, which~ : (String) -> String?, cloud~ : async (@workflow.ReviewInput) -> @json.Json raise @failure.TaskFailed) -> @json.Json raise @failure.TaskFailed
+
+pub async fn review_return_delivery(@environment.Env, String, Map[String, @json.Json]?, (Map[String, @json.Json]?, Map[String, @json.Json]?) -> Map[String, @json.Json]?, async (String) -> @json.Json? noraise) -> @json.Json raise @failure.TaskFailed
+
+pub async fn show_request_state(String, @environment.Env, which~ : (String) -> String?, compact? : Bool) -> @json.Json raise @failure.TaskFailed
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

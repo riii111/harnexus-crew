@@ -2,27 +2,16 @@
 package "riii111/harnexus-crew/app/workflow"
 
 import {
-  "moonbitlang/core/json",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/share/failure",
 }
 
 // Values
-pub fn creation_answer_binding(Map[String, @json.Json]) -> @json.Json
-
-pub fn recorded_creation_binding(@json.Json) -> @json.Json
-
-pub fn recorded_return_round(@json.Json) -> Int32
-
 pub fn refuse_in_cloud(@environment.Env, String) -> Unit raise @failure.TaskFailed
 
 pub fn refuse_in_t3(@environment.Env, String, String) -> Unit raise @failure.TaskFailed
 
 pub fn require_home(@environment.Env) -> Unit raise @failure.TaskFailed
-
-pub async fn review_return_delivery(@environment.Env, String, Map[String, @json.Json]?, (Map[String, @json.Json]?, Map[String, @json.Json]?) -> Map[String, @json.Json]?, async (String) -> @json.Json? noraise) -> @json.Json raise @failure.TaskFailed
-
-pub fn review_return_event_id(parent~ : String, generation~ : String, task~ : String, worker~ : String, round~ : Int32, base~ : String, head~ : String) -> String
 
 // Errors
 
@@ -42,6 +31,18 @@ pub(all) struct LaunchInput {
   model : String?
   thinking : String?
   retry_refused : Bool
+}
+
+pub(all) enum MonitorAction {
+  Init
+  List(String?, Bool)
+  Run
+}
+
+pub(all) struct MonitorInput {
+  action : MonitorAction
+  manifest : String
+  state : String
 }
 
 pub(all) struct NameInput {
@@ -65,11 +66,10 @@ pub(all) struct ReviewInput {
   retry_refused : Bool
 }
 
-pub(all) struct StateInput {
-  request : String?
-  parent : String?
-  generation : String?
-  compact : Bool
+pub(all) enum StateInput {
+  All
+  Request(String, compact~ : Bool)
+  Autonomy(parent~ : String, generation~ : String)
 }
 
 pub(all) struct WatchInput {
