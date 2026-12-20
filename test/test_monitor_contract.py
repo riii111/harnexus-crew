@@ -17,8 +17,19 @@ class MonitorContract(unittest.TestCase):
         self.assertIn(("TR1", "independent_review", "reviewer"),
                       [(row["task"], row["step"], row["actor"]) for row in normal["rows"]])
 
-        monitor.env["TEST_FAILED"] = "1"
         before = monitor.state.read_bytes()
+        repeated = monitor.invoke("init")
+        self.assertNotEqual(repeated.returncode, 0)
+        self.assertIn("monitor state already exists", repeated.stderr)
+        self.assertEqual(monitor.state.read_bytes(), before)
+
+        self.assertNotIn("none", [row["actor"] for row in normal["rows"]])
+        passed = monitor.run("list", "--all")
+        self.assertIn(("TR1", "ci", "passed", "none"),
+                      [(row["task"], row["step"], row["status"], row["actor"]) for row in passed["rows"]])
+        self.assertEqual(monitor.state.read_bytes(), before)
+
+        monitor.env["TEST_FAILED"] = "1"
         listed = monitor.run("list")
         self.assertIn(("TR1", "ci", "failed"), [(row["task"], row["step"], row["status"]) for row in listed["rows"]])
         self.assertEqual(monitor.state.read_bytes(), before)
@@ -52,8 +63,17 @@ class MonitorContract(unittest.TestCase):
         monitor = Monitor(rig)
         monitor.run("init")
         monitor.env.update(TEST_FAILED="1", TEST_OUTCOME="not_sent")
+        history = []
+
+        def new_events():
+            events = [json.loads(line) for line in monitor.events.read_text().splitlines()]
+            self.assertEqual(events[:len(history)], history)
+            added = events[len(history):]
+            history.extend(added)
+            return added
+
         monitor.run("run")
-        original = json.loads(monitor.events.read_text())
+        original, = new_events()
         manifest = json.loads(monitor.manifest.read_text())
         manifest["tasks"]["TR1"]["prsKnown"] = False
         monitor.manifest.write_text(json.dumps(manifest))
@@ -62,16 +82,19 @@ class MonitorContract(unittest.TestCase):
 
         self.assertEqual(gap["coverage"], "incomplete")
         self.assertIn(["scope:TR1", "prs_unconfirmed"], gap["findings"])
+        notice, = new_events()
+        self.assertNotEqual(notice["eventId"], original["eventId"])
+
         manifest["tasks"]["TR1"]["prsKnown"] = True
         monitor.manifest.write_text(json.dumps(manifest))
         monitor.run("run")
+        self.assertEqual(new_events(), [original])
+
         monitor.env["TEST_FAILED"] = "0"
         monitor.run("run")
+        self.assertEqual(new_events(), [])
+
         monitor.env["TEST_FAILED"] = "1"
         monitor.run("run")
-        first, notice, retry, recurrence = map(json.loads, monitor.events.read_text().splitlines())
-
-        self.assertEqual(first, original)
-        self.assertNotEqual(notice["eventId"], first["eventId"])
-        self.assertEqual(retry, original)
-        self.assertNotEqual(recurrence["eventId"], first["eventId"])
+        recurrence, = new_events()
+        self.assertNotEqual(recurrence["eventId"], original["eventId"])

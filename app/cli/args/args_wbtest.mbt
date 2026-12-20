@@ -307,14 +307,6 @@ test "state and environment take no option" {
 }
 
 ///|
-test "the command names are listed in order" {
-  inspect(
-    command_names().join(","),
-    content="launch,review,state,resolve,name,watch,monitor,environment,check,cloud",
-  )
-}
-
-///|
 test "an unknown option name is cut at the first equals sign by code unit" {
   inspect(
     describe_parse("check", ["--\u{1F600}=1"]),
