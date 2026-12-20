@@ -15,8 +15,19 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=(), tasks
     state = json.loads(json.dumps(state))
     active = {tuple(item) for item in findings}
     uncertain = {tuple(item) for item in uncertain_findings}
-    state["pending"] = [pending for pending in state["pending"] if pending["outcome"] != "not_sent"
-                        or {tuple(item) for item in pending["findings"]} <= active | uncertain]
+    unread = uncertain - active
+    retained = []
+    held = set()
+    for pending in state["pending"]:
+        batch = set(map(tuple, pending["findings"]))
+        if pending["outcome"] != "not_sent" or batch <= active or batch <= unread:
+            retained.append(pending)
+        else:
+            # A changed batch needs a fresh ID, so reserve the unread part separately from current findings.
+            held.update(batch & unread)
+    state["pending"] = retained
+    if held:
+        reserve(state, sorted(held), tasks, "not_sent")
     reported = {tuple(item) for item in state["reported"]}
     reported = {item for item in reported if item in active or item in uncertain}
     state["reported"] = sorted(map(list, reported))
@@ -29,14 +40,19 @@ def prepare(state, *, parent, generation, findings, uncertain_findings=(), tasks
                 return state, pending["event"]
         return state, None
 
+    return state, reserve(state, new, tasks, "sending")
+
+
+def reserve(state, findings, tasks, outcome):
     state["sequence"] += 1
+    parent, generation = state["parent"], state["generation"]
     identity = json.dumps([parent, generation, state["sequence"]], separators=(",", ":"))
     event_id = "crew-wake-" + hashlib.sha256(identity.encode()).hexdigest()
-    lines = [f"- {finding_text(target, reason, tasks)}" for target, reason in new]
+    lines = [f"- {finding_text(target, reason, tasks)}" for target, reason in findings]
     event = {"threadId": parent, "generation": generation, "eventId": event_id,
              "prompt": "\n".join(lines) + "\n\n元の世代と対象を再確認してください。"}
-    state["pending"].append({"outcome": "sending", "event": event, "findings": new})
-    return state, event
+    state["pending"].append({"outcome": outcome, "event": event, "findings": findings})
+    return event
 
 
 def finding_text(target, reason, tasks=()):

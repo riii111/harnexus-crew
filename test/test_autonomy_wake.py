@@ -158,6 +158,40 @@ class WakeCycleTest(unittest.TestCase):
 
         self.assertEqual(len(rig.events), 1)
 
+    def test_mixed_unsent_event_does_not_block_a_confirmed_ci_failure(self):
+        rig = Rig()
+        fixture = rig.fixture
+        fixture.sessions.append(dict(fixture.sessions[0], taskId="B", threadId="other"))
+        fixture.tasks["B"] = dict(fixture.tasks["task"], worker="other")
+        fixture.progress_status["other"] = "failed"
+        fixture.tasks["task"]["prs"] = ["https://github.com/a/b/pull/1"]
+        fixture.failed_checks = 1
+        rig.outcome = "not_sent"
+        rig.run(1)
+        original, = rig.events
+
+        self.assertIn("必須CI", original["prompt"])
+        self.assertIn("turnが失敗", original["prompt"])
+        rig.outcome = "done"
+        fixture.tasks["B"]["prsKnown"] = False
+        rig.run(2)
+        held = rig.run(3)
+
+        self.assertEqual(len(rig.events), 2)
+        self.assertNotEqual(rig.events[-1]["eventId"], original["eventId"])
+        self.assertIn("必須CI", rig.events[-1]["prompt"])
+        self.assertNotIn("turnが失敗", rig.events[-1]["prompt"])
+        self.assertTrue(any(row["task"] == "B" and row["status"] == "failed"
+                            and row["breakdown"][0]["carried"] for row in held["rows"]))
+        fixture.tasks["B"]["prsKnown"] = True
+        rig.run(4)
+        rig.run(5)
+
+        self.assertEqual(len(rig.events), 3)
+        self.assertEqual(len({event["eventId"] for event in rig.events}), 3)
+        self.assertIn("turnが失敗", rig.events[-1]["prompt"])
+        self.assertNotIn("必須CI", rig.events[-1]["prompt"])
+
     def test_partial_scope_retains_unsent_failure_and_rearms_after_resolution(self):
         rig = Rig()
         fixture = rig.fixture
