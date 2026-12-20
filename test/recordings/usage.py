@@ -4,7 +4,7 @@ from . import recorded as r
 USAGE = {
     "launch": "  harnexus-crew launch --request REQUEST [--model MODEL] [--thinking THINKING] [--autonomy-generation ID] [--retry-refused]",
     "review": "  harnexus-crew review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused]",
-    "review-record": "  harnexus-crew review-record --request REQUEST --event ID --finding ID --head SHA --decision accepted|rejected|deferred|unknown --resolution resolved|unresolved|unknown\n    Use the finding ID and head from the original review. Keep that head for later updates.\n    Use a new event ID for each change; retry with the same ID and fields. Use unknown for missing values.",
+    "review-record": "  harnexus-crew review-record --request REQUEST --event ID --finding ID --base SHA --head SHA --decision accepted|rejected|deferred|unknown --resolution resolved|unresolved|unknown\n    Use the finding ID, base and head from the original review; keep them for later updates. Before the next review, register undecided findings with unknown.\n    Use a new event ID for each change; retry with the same ID and fields. Use unknown for missing values.",
     "state": "  harnexus-crew state [--request REQUEST [--compact] | --parent THREAD --generation ID]",
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",

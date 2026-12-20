@@ -24,6 +24,7 @@ async test "records only explicit finding states, deduplicates retries and rejec
       request,
       event: "event-1",
       finding: "B1",
+      base: BASE,
       head: HEAD_1,
       decision: "accepted",
       resolution: "unknown",
@@ -62,7 +63,7 @@ async test "records only explicit finding states, deduplicates retries and rejec
           event: "event-2",
           head: HEAD_2,
         })
-      }).contains("head is not"),
+      }).contains("base and head are not"),
     )
     @store.save_json(
       "\{rig.review_dir()}/state.json",
@@ -83,6 +84,42 @@ async test "records only explicit finding states, deduplicates retries and rejec
       resolution: "resolved",
     })
     assert_eq(@jsonio.field(resolved, "recorded"), Json::boolean(true))
+    @store.save_json(
+      "\{rig.review_dir()}/state.json",
+      {
+        "reviewer": "r1",
+        "candidate": {
+          "taskId": "TR1",
+          "workerChatId": "w1",
+          "base": Json(HEAD_2),
+          "head": Json(HEAD_1),
+        },
+      },
+      exclusive=false,
+    )
+    let replay = record_review_finding_in(ctx, args)
+    assert_eq(@jsonio.field(replay, "recorded"), Json::boolean(false))
+    let newer = record_review_finding_in(ctx, {
+      ..args,
+      event: "event-3",
+      base: HEAD_2,
+    })
+    assert_eq(@jsonio.field(newer, "recorded"), Json::boolean(true))
+    let history = match read_state(path) {
+      Array(items) => items
+      _ => abort("expected finding events")
+    }
+    assert_eq(@jsonio.field(history[0], "base"), Json::string(BASE))
+    assert_eq(@jsonio.field(history[2], "base"), Json::string(HEAD_2))
+    assert_true(
+      @apptestkit.failure_of(() => {
+        record_review_finding_in(ctx, {
+          ..args,
+          event: "event-4",
+          finding: "B2",
+        })
+      }).contains("base and head are not"),
+    )
   })
 }
 
@@ -94,6 +131,7 @@ async test "requires the registered worker and a confirmed review" {
       request,
       event: "e",
       finding: "B1",
+      base: BASE,
       head: HEAD_1,
       decision: "unknown",
       resolution: "unresolved",

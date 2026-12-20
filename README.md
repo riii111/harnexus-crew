@@ -102,15 +102,15 @@ Use `harnexus-crew --help` for options and `harnexus-crew environment` to check 
 
 ### Record a review finding
 
-A worker started by `launch` can record its explicit decision and the finding’s resolution after receiving an independent review. Use the same review request and the full head SHA of the review that identified the finding. The finding ID is the ID in that review. Use a new event ID for each change and keep the same event ID and fields when retrying.
+A worker started by `launch` can record its explicit decision and the finding’s resolution after receiving an independent review. Use the same review request and the full base and head SHAs of the review that identified the finding. The finding ID is the ID in that review. Use a new event ID for each change and keep the same event ID and fields when retrying.
 
 ```sh
 harnexus-crew review-record --request review.json --event event-1 --finding B1 \
-  --head 2222222222222222222222222222222222222222 \
+  --base 1111111111111111111111111111111111111111 --head 2222222222222222222222222222222222222222 \
   --decision accepted --resolution unknown
 ```
 
-Decision is `accepted`, `rejected`, `deferred`, or `unknown`. Resolution is `resolved`, `unresolved`, or `unknown`; recording a decision never implies a resolution. When either changes, record both current values with a new event ID. A previously recorded finding keeps its original head when a later review changes the candidate. IDs contain only ASCII letters, digits, `.`, `_`, or `-`; do not put secrets or conversation text in them.
+Decision is `accepted`, `rejected`, `deferred`, or `unknown`. Resolution is `resolved`, `unresolved`, or `unknown`; recording a decision never implies a resolution. When either changes, record both current values with a new event ID. A previously recorded finding keeps its original base and head when a later review changes the candidate. Record an undecided finding with `unknown` before requesting the next review; after the candidate changes, only an already recorded finding can be updated. IDs contain only ASCII letters, digits, `.`, `_`, or `-`; do not put secrets or conversation text in them.
 
 The command returns the path of an owner-only event list in the existing local review state. The same event and fields are saved once; reusing an event ID with different fields fails. A missing record means no information was recorded, not that there were no findings. The worker makes each entry explicitly, so coverage is not automatic. The command applies to local App and T3 workers started by Crew; Cloud and workers started elsewhere are not covered.
 

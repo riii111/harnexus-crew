@@ -101,8 +101,8 @@ async fn record_review_finding_in(
       "event and finding must be 1 to 128 ASCII letters, digits, '.', '_' or '-'",
     )
   }
-  if !valid_review_head(args.head) {
-    @failure.fail("head must be a full lowercase 40-digit SHA")
+  if !valid_review_head(args.base) || !valid_review_head(args.head) {
+    @failure.fail("base and head must be full lowercase 40-digit SHAs")
   }
   let request = read_review_request(ctx, args.request)
   let caller = @request.read_caller_id(env)
@@ -139,6 +139,7 @@ async fn record_review_finding_in(
     let expected : Map[String, Json] = {
       "event": Json::string(args.event),
       "finding": Json::string(args.finding),
+      "base": Json::string(args.base),
       "head": Json::string(args.head),
       "decision": Json::string(decision.name()),
       "resolution": Json::string(resolution.name()),
@@ -151,7 +152,7 @@ async fn record_review_finding_in(
       Array(items) => items.copy()
       _ => @failure.fail("findings record is not an array")
     }
-    let mut prior : String? = None
+    let mut prior = false
     for item in events {
       guard item is Object(old) &&
         old.get("event") is Some(String(event)) &&
@@ -181,17 +182,16 @@ async fn record_review_finding_in(
       }
       if finding == args.finding &&
         head == args.head &&
+        base == args.base &&
         named_reviewer == reviewer {
-        prior = Some(base)
+        prior = true
       }
     }
-    let base = match prior {
-      Some(base) => base
-      None if args.head == current_head => current_base
-      None =>
-        @failure.fail("head is not the current review or a recorded finding")
+    if !prior && !(args.head == current_head && args.base == current_base) {
+      @failure.fail(
+        "base and head are not the current review or a recorded finding",
+      )
     }
-    expected["base"] = Json::string(base)
     expected["at"] = Json::string(@store.now_iso())
     events.push(Json::object(expected))
     @store.save_json(path, Json::array(events), exclusive=false)

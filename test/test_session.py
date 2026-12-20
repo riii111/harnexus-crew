@@ -28,7 +28,7 @@ class SessionCommands(ScenarioAsserts, unittest.TestCase):
             reviewed = rig.run(REVIEW)
             state = jsonvalue.loads(rig.run(["state", "--request", "review.json", "--compact"])["stdout"])
             record = ["review-record", "--request", "review.json", "--event", "e1", "--finding", "B1",
-                      "--head", state["head"], "--decision", "accepted", "--resolution", "unknown"]
+                      "--base", state["base"], "--head", state["head"], "--decision", "accepted", "--resolution", "unknown"]
             first = rig.run(record)
             retry = rig.run(record)
             conflict = rig.run([*record[:-1], "resolved"])
