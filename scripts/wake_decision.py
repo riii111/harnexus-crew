@@ -3,6 +3,22 @@
 import json
 
 
+def owner(key, tasks=()):
+    kind, _, rest = key.partition(":")
+    if kind == "scope":
+        return kind, rest, None
+    if kind not in {"launch", "review", "pr"}:
+        return None, None, key
+    for task in sorted(tasks, key=len, reverse=True):
+        if rest.startswith(task + ":"):
+            return kind, task, rest[len(task) + 1:]
+    # Without a manifest only the final thread ID or GitHub URL delimits the task.
+    task, separator, suffix = rest.rpartition(":https://github.com/" if kind == "pr" else ":")
+    if separator:
+        return kind, task, separator[1:] + suffix
+    return None, None, key
+
+
 def target_from_progress(child, result, now_ms):
     if result.get("outcome") != "done" or result.get("childThreadId") != child:
         return None

@@ -126,6 +126,27 @@ class WakeCycleTest(unittest.TestCase):
 
         self.assertEqual(rig.events, [])
 
+    def test_repository_grant_lost_before_delivery_stops_the_whole_event(self):
+        rig = Rig()
+        rig.fixture.progress_status["worker"] = "failed"
+        read = rig.call
+
+        def revoke(args, payload):
+            result = read(args, payload)
+
+            if args[:3] == ["harnexus", "observer", "parents"] and rig.fixture.parent_reads == 4:
+                result["parents"][0]["repositories"] = []
+
+            return result
+
+        rig.call = revoke
+
+        with self.assertRaises(ObservationError):
+            rig.run(1)
+
+        self.assertEqual(rig.events, [])
+        self.assertEqual(rig.persisted["delivery"]["pending"][0]["outcome"], "not_sent")
+
     def test_unavailable_collection_is_reported_once(self):
         rig = Rig()
         rig.fixture.tasks["task"]["prsKnown"] = False
@@ -136,6 +157,40 @@ class WakeCycleTest(unittest.TestCase):
         rig.run(1800)
 
         self.assertEqual(len(rig.events), 1)
+
+    def test_partial_scope_retains_unsent_failure_and_rearms_after_resolution(self):
+        rig = Rig()
+        fixture = rig.fixture
+        fixture.sessions.append(dict(fixture.sessions[0], taskId="B", threadId="other"))
+        fixture.tasks["B"] = dict(fixture.tasks["task"], worker="other")
+        fixture.tasks["task"]["prs"] = ["https://github.com/a/b/pull/1"]
+        fixture.failed_checks = 1
+        rig.outcome = "not_sent"
+        rig.run(1)
+        original, = rig.events
+        rig.outcome = "done"
+        fixture.tasks["task"]["prsKnown"] = False
+        rig.run(2)
+        rig.run(3)
+
+        self.assertEqual(len(rig.events), 2)
+        self.assertIn("prs_unconfirmed", rig.events[-1]["prompt"])
+        self.assertEqual(rig.state["decision"]["targets"]["launch:task:worker"]["since"], 1)
+        fixture.tasks["task"]["prsKnown"] = True
+        rig.run(4)
+
+        self.assertEqual(rig.events[-1], original)
+        fixture.tasks["B"]["prsKnown"] = False
+        rig.run(5)
+        fixture.failed_checks = 0
+        rig.run(6)
+        fixture.failed_checks = 1
+        rig.run(7)
+
+        self.assertEqual(len(rig.events), 5)
+        self.assertIn("必須CI", rig.events[-1]["prompt"])
+        self.assertNotIn("prs_unconfirmed", rig.events[-1]["prompt"])
+        self.assertNotEqual(original["eventId"], rig.events[-1]["eventId"])
 
     def test_ci_failure_can_recur_while_pr_watch_is_unreadable(self):
         rig = Rig()

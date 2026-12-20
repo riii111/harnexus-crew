@@ -1,5 +1,6 @@
 """Group one observation into rows of task, step and the single party that moves next."""
 
+from scripts.wake_decision import owner
 from scripts.wake_observe import TOPICS
 
 STEPS = ["handoff", "implementation", "independent_review", "review_return", "review_threads",
@@ -22,6 +23,8 @@ PR_REASONS = {
 
 
 def board(tasks, targets, findings, carried=()):
+    missing = {key.removeprefix("scope:"): reason for key, reason in findings if key.startswith("scope:")}
+    tasks = {**tasks, **dict.fromkeys(missing)}
     items = []
     heads = {}
     for key, target in (targets or {}).items():
@@ -62,8 +65,9 @@ def board(tasks, targets, findings, carried=()):
                      "count": total(parts), "actor": actor, "breakdown": parts})
     rows.sort(key=lambda row: (row["task"] is None, row["task"] or "", STEPS.index(row["step"]), row["actor"]))
     listed = evidence(tasks, targets or {})
+    gaps = [{"scope": "targets", "task": task, "reason": reason} for task, reason in missing.items()]
     return {"tasks": overall, "rows": rows, "evidence": listed,
-            "gaps": version_gaps(tasks, targets or {}, heads) + evidence_gaps(listed)}
+            "gaps": gaps + version_gaps(tasks, targets or {}, heads) + evidence_gaps(listed)}
 
 
 def item(task, step, status, actor, *, reason=None, count=1, ref=None):
@@ -75,17 +79,6 @@ def total(parts):
     counts = [part["count"] for part in parts]
     # An unread count is not zero, so one unknown part makes the sum unknown.
     return None if any(count is None for count in counts) else sum(counts)
-
-
-def owner(key, tasks):
-    kind, _, rest = key.partition(":")
-    if kind not in {"launch", "review", "pr"}:
-        return None, None, key
-    # A task ID may contain a colon, so the longest task ID that prefixes the key is taken.
-    for task in sorted(tasks, key=len, reverse=True):
-        if rest.startswith(task + ":"):
-            return kind, task, rest[len(task) + 1:]
-    return kind, None, rest
 
 
 def session_items(kind, task, key, target):
@@ -145,6 +138,8 @@ def pr_items(task, url, target):
 
 def finding_item(key, reason, tasks, targets):
     kind, task, subject = owner(key, tasks)
+    if kind == "scope":
+        return item(task, "all", "unobservable", "orchestrator", reason=reason, ref={"task": task})
     name, _, detail = reason.partition(":")
     if kind == "pr":
         value = detail[len(subject) + 1:] if detail.startswith(subject + ":") else None
