@@ -56,30 +56,27 @@ async test "an outcome after which the app surely did nothing releases the recor
 
 ///|
 async test "ordinary launches grant reporting only to the actual caller" {
-  for
-    (name, vars, caller, app) in [
-      ("codex-parent", [("CODEX_THREAD_ID", "parent")], "parent", "Codex App"),
-    ] {
-    with_rig(name, [done("child")], rig => {
-      let path = rig.write_launch_file()
-      ignore(launch_in(rig.context(vars), launch_args(path)))
-      let (actual, _, args) = rig.calls[0]
-      let prompt = @jsonio.as_text(value_of(args, "prompt"))
+  let vars = [("CODEX_THREAD_ID", "parent")]
 
-      assert_eq(actual, caller)
-      assert_true(
-        prompt.contains("起動元のチャット（\{app}）: \{caller}"),
-      )
-      assert_true(
-        prompt.contains(
-          "このタスクの範囲で、この起動元への相談と完了報告を許可する。",
-        ),
-      )
-      ignore(launch_in(rig.context(vars), launch_args(path)))
+  with_rig("codex-parent", [done("child")], rig => {
+    let path = rig.write_launch_file()
+    ignore(launch_in(rig.context(vars), launch_args(path)))
+    let (actual, _, args) = rig.calls[0]
+    let prompt = @jsonio.as_text(value_of(args, "prompt"))
 
-      assert_eq(rig.calls.length(), 1)
-    })
-  }
+    assert_eq(actual, "parent")
+    assert_true(
+      prompt.contains("起動元のチャット（Codex App）: parent"),
+    )
+    assert_true(
+      prompt.contains(
+        "このタスクの範囲で、この起動元への相談と完了報告を許可する。",
+      ),
+    )
+    ignore(launch_in(rig.context(vars), launch_args(path)))
+
+    assert_eq(rig.calls.length(), 1)
+  })
 }
 
 ///|

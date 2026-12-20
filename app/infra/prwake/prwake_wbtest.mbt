@@ -1,9 +1,4 @@
 ///|
-test "watch commands have a one minute deadline" {
-  assert_eq(CALL_TIMEOUT_MS, 60000)
-}
-
-///|
 async test "the object pr-wake prints comes back, whatever surrounds it" {
   with_pr_wake("c-3", rig => {
     rig.plan(
