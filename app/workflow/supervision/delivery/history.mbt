@@ -13,11 +13,11 @@ priv struct History {
 ///|
 fn compare_identity(a : Identity, b : Identity) -> Int32 {
   if a.0 != b.0 {
-    compare_text(a.0, b.0)
+    @text.compare_code_points(a.0, b.0)
   } else if a.1 != b.1 {
-    compare_text(a.1, b.1)
+    @text.compare_code_points(a.1, b.1)
   } else {
-    compare_text(a.2, b.2)
+    @text.compare_code_points(a.2, b.2)
   }
 }
 

@@ -158,7 +158,7 @@ fn issues_of(target : Json) -> Array[String] raise @failure.TaskFailed {
   }
 
   let sorted = issues.to_array()
-  sorted.sort_by(compare_text)
+  sorted.sort_by(@text.compare_code_points)
   sorted
 }
 
@@ -202,7 +202,7 @@ pub fn survey(
   let findings = []
   let missing : Map[String, String] = Map([])
   let keys = samples.keys().collect()
-  keys.sort_by(compare_text)
+  keys.sort_by(@text.compare_code_points)
 
   for key in keys {
     let sample = samples[key]
@@ -328,25 +328,5 @@ fn evaluate(
       }
     }
     _ => @failure.fail("invalid progress")
-  }
-}
-
-///|
-fn compare_text(a : String, b : String) -> Int32 {
-  // Python orders findings by Unicode code point, which determines delivery order.
-  let right = b.iter()
-
-  for ch in a {
-    guard right.next() is Some(other) else { return 1 }
-
-    if ch != other {
-      return ch.compare(other)
-    }
-  }
-
-  if right.next() is None {
-    0
-  } else {
-    -1
   }
 }

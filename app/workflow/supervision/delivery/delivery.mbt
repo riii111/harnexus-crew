@@ -20,33 +20,13 @@ priv struct Delivery {
 }
 
 ///|
-fn compare_text(a : String, b : String) -> Int32 {
-  // Python compares Unicode code points, while String::compare checks length first.
-  let right = b.iter()
-
-  for c in a {
-    guard right.next() is Some(d) else { return 1 }
-
-    if c != d {
-      return c.compare(d)
-    }
-  }
-
-  if right.next() is None {
-    0
-  } else {
-    -1
-  }
-}
-
-///|
 fn unique(items : Array[Finding]) -> Array[Finding] {
   let result = @hashset.from_array(items).to_array()
   result.sort_by(fn(a, b) {
     if a.0 == b.0 {
-      compare_text(a.1, b.1)
+      @text.compare_code_points(a.1, b.1)
     } else {
-      compare_text(a.0, b.0)
+      @text.compare_code_points(a.0, b.0)
     }
   })
   result
