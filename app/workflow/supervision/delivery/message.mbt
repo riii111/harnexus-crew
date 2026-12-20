@@ -7,16 +7,7 @@ fn partition(value : String) -> (String, String) {
 }
 
 ///|
-fn finding_text(
-  target : String,
-  reason : String,
-  tasks : Array[String],
-) -> String {
-  let (kind, rest) = partition(target)
-  if kind == "scope" {
-    return "監視対象を取得できません（\{reason}）: \{rest}"
-  }
-
+fn finding_text(target : String, reason : String) -> String {
   let (category, detail) = partition(reason)
   let message = match category {
     "stalled" => "進捗が60分以上確認できません"
@@ -40,42 +31,36 @@ fn finding_text(
     _ => reason
   }
 
-  let mut subject = target
   let mut extra = detail
 
-  if kind is ("launch" | "review" | "pr") && rest.contains(":") {
-    let (first, tail) = partition(rest)
-    let mut task = first
-    let mut reference = tail
-
-    for candidate in tasks {
-      if candidate.length() > task.length() && rest.has_prefix(candidate + ":") {
-        task = candidate
-        reference = rest[task.length() + 1:].to_owned()
+  let subject = match @task_state.subject(target) {
+    Scope(task) =>
+      return "監視対象を取得できません（\{reason}）: \{task}"
+    Session(task, step, thread) => {
+      let role = if step is IndependentReview {
+        "レビュアー"
+      } else {
+        "ワーカー"
       }
+
+      "\{task}（\{role}: \{thread}）"
     }
-
-    let role = match kind {
-      "launch" => "ワーカー"
-      "review" => "レビュアー"
-      _ => "PR"
-    }
-
-    subject = "\{task}（\{role}: \{reference}）"
-
-    if kind == "pr" {
-      if detail == reference {
+    Pull(task, url) => {
+      if detail == url {
         extra = ""
-      } else if detail.has_prefix(reference + ":") {
+      } else if detail.has_prefix(url + ":") {
         let label = if category == "review_unresolved" {
           "指摘"
         } else {
           "対象版"
         }
 
-        extra = label + ": " + detail[reference.length() + 1:].to_owned()
+        extra = label + ": " + detail[url.length() + 1:].to_owned()
       }
+
+      "\{task}（PR: \{url}）"
     }
+    Other => target
   }
 
   if extra.is_empty() {

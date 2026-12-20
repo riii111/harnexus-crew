@@ -1,48 +1,4 @@
 ///|
-priv enum Subject {
-  Session(String, @rules.Step)
-  Pull(String, String)
-  Scope(String)
-  Other
-}
-
-///|
-fn subject(key : String, names : Map[String, Task]) -> Subject {
-  guard key.find(":") is Some(i) else { return Other }
-  let kind = key[:i].to_owned()
-  let rest = key[i + 1:].to_owned()
-
-  match kind {
-    "scope" => return Scope(rest)
-    "pr" | "launch" | "review" => ()
-    _ => return Other
-  }
-
-  // Task IDs may contain colons, so prefer the longest known prefix.
-  let mut split = -1
-
-  for i, unit in rest.code_units() {
-    if unit == ':' && names.contains(rest[:i].to_owned()) {
-      split = i
-    }
-  }
-
-  if split < 0 {
-    let separator = if kind == "pr" { ":https://github.com/" } else { ":" }
-    guard rest.rev_find(separator) is Some(pos) else { return Other }
-    split = pos
-  }
-
-  let task = rest[:split].to_owned()
-
-  match kind {
-    "pr" => Pull(task, rest[split + 1:].to_owned())
-    "review" => Session(task, IndependentReview)
-    _ => Session(task, Implementation)
-  }
-}
-
-///|
 fn array(value : Json) -> Array[Json] {
   match value {
     Array(xs) => xs
@@ -127,7 +83,7 @@ pub fn board(
   }
 
   let declared = indexed.copy()
-  let subjects = observations.map((key, _) => subject(key, declared))
+  let subjects = observations.map((key, _) => subject(key))
   let pulls : Array[(String, String, String)] = []
 
   for key, kind in subjects {
@@ -141,7 +97,7 @@ pub fn board(
         )
         pulls.push((key, name, url))
       }
-      Session(name, _) => {
+      Session(name, _, _) => {
         let task = task_for(indexed, name)
         task.turns.push(@jsonio.field(target, "turn"))
       }
@@ -169,7 +125,7 @@ pub fn board(
 
     match kind {
       Pull(name, url) => rows.checks(name, url, @jsonio.field(target, "pr"))
-      Session(name, step) => {
+      Session(name, step, _) => {
         rows.session(name, step, key, target)
 
         if step == IndependentReview &&
@@ -188,7 +144,7 @@ pub fn board(
     for (key, reason) in source {
       let kind = match subjects.get(key) {
         Some(k) => k
-        None => subject(key, declared)
+        None => subject(key)
       }
 
       rows.finding(

@@ -6,7 +6,7 @@ test "a scope gap leaves its sibling's simultaneous failed and pending checks vi
       "turn": "inProgress",
       "issues": ["crew_pending", "binding_unconfirmed"],
     },
-    "pr:team:42:url": {
+    "pr:team:42:https://github.com/a/b/pull/1": {
       "pr": {
         "head": "h",
         "checks": { "required": 3, "pending": 2, "failed": 1 },
@@ -20,7 +20,9 @@ test "a scope gap leaves its sibling's simultaneous failed and pending checks vi
       ("scope:team", "worker_mismatch"),
       ("launch:team:42:w", "crew_pending"),
       ("launch:team:42:w", "binding_unconfirmed"),
-      ("pr:team:42:url", "ci_failed:url:h"),
+      (
+        "pr:team:42:https://github.com/a/b/pull/1", "ci_failed:https://github.com/a/b/pull/1:h",
+      ),
     ],
     [],
   )
@@ -52,9 +54,13 @@ test "a scope gap leaves its sibling's simultaneous failed and pending checks vi
 
 ///|
 test "a carried reference has unknown count without losing a distinct current thread" {
-  let finding = ("pr:a:url", "review_unresolved:url:thread:1")
+  let finding = (
+    "pr:a:https://github.com/a/b/pull/1", "review_unresolved:https://github.com/a/b/pull/1:thread:1",
+  )
   let result = board({ "a": {} }, None, [finding, finding], [
-    ("pr:a:url", "review_unresolved:url:thread:2"),
+    (
+      "pr:a:https://github.com/a/b/pull/1", "review_unresolved:https://github.com/a/b/pull/1:thread:2",
+    ),
   ])
   let row = array(@jsonio.field(result, "rows"))[0]
   let parts = array(@jsonio.field(row, "breakdown"))
@@ -66,7 +72,8 @@ test "a carried reference has unknown count without losing a distinct current th
     @jsonio.field(parts[1], "carried") is True,
   )
   assert_true(
-    @jsonio.field(parts[1], "refs") == [{ "pr": "url", "thread": "thread:2" }],
+    @jsonio.field(parts[1], "refs") ==
+    [{ "pr": "https://github.com/a/b/pull/1", "thread": "thread:2" }],
   )
 }
 
@@ -97,15 +104,23 @@ fn request(pr : Json, round : Int32) -> Json {
 test "another PR holding the old head cannot satisfy the named request" {
   for
     (pr, other, current) in [
-      (Json::string("a"), "old", Json::boolean(false)),
-      (Json::string("a"), "", Json::boolean(false)),
+      (
+        Json::string("https://github.com/a/b/pull/1"),
+        "old",
+        Json::boolean(false),
+      ),
+      (Json::string("https://github.com/a/b/pull/1"), "", Json::boolean(false)),
       (Json::null(), "old", Json::boolean(true)),
       (Json::null(), "", Json::null()),
     ] {
     let targets : Json = {
       "review:t:r": request(pr, 2),
-      "pr:t:a": { "pr": { "head": "new", "reviews": [] } },
-      "pr:t:b": { "pr": { "head": other, "reviews": [] } },
+      "pr:t:https://github.com/a/b/pull/1": {
+        "pr": { "head": "new", "reviews": [] },
+      },
+      "pr:t:https://github.com/a/b/pull/2": {
+        "pr": { "head": other, "reviews": [] },
+      },
     }
     let result = board({ "t": {} }, Some(targets), [], [])
     let rows = array(@jsonio.field(result, "rows"))
@@ -126,10 +141,11 @@ test "another PR holding the old head cannot satisfy the named request" {
     )
     assert_true(
       array(@jsonio.field(evidence[1], "independentReviews")).is_empty() ==
-      (pr == "a"),
+      (pr == "https://github.com/a/b/pull/1"),
     )
     assert_true(
-      (@jsonio.field(gaps[0], "reason") == "version_changed") == (pr == "a"),
+      (@jsonio.field(gaps[0], "reason") == "version_changed") ==
+      (pr == "https://github.com/a/b/pull/1"),
     )
   }
 }
@@ -137,10 +153,10 @@ test "another PR holding the old head cannot satisfy the named request" {
 ///|
 test "reviews stay with the session and round that returned them" {
   let targets : Json = {
-    "review:t:z": request("a", 2),
-    "review:t:a": request("b", 1),
-    "pr:t:a": {},
-    "pr:t:b": {
+    "review:t:z": request("https://github.com/a/b/pull/1", 2),
+    "review:t:a": request("https://github.com/a/b/pull/2", 1),
+    "pr:t:https://github.com/a/b/pull/1": {},
+    "pr:t:https://github.com/a/b/pull/2": {
       "pr": {
         "head": "old",
         "reviews": [{ "status": "dismissed", "author": "x", "commit": "old" }],
@@ -169,7 +185,7 @@ test "reviews stay with the session and round that returned them" {
       "scope": "independent_review",
       "task": "t",
       "reviewed": "old",
-      "pr": "a",
+      "pr": "https://github.com/a/b/pull/1",
       "reason": "version_unknown",
     },
   )
@@ -187,7 +203,7 @@ test "finished tasks retain follow-up until separately accepted" {
     "review:t:r": {
       "version": { "head": "h" },
       "request": {
-        "pr": "url",
+        "pr": "https://github.com/a/b/pull/1",
         "conditions": [
           { "when": "after_merge", "owner": "worker", "accepted": false },
           { "when": "after_merge", "owner": "owner", "accepted": true },
@@ -209,4 +225,18 @@ test "finished tasks retain follow-up until separately accepted" {
     @jsonio.field(rows[2], "actor") == "worker",
   )
   assert_true(@jsonio.field(result, "gaps") == [])
+}
+
+///|
+test "a shorter registered task cannot inherit a carried PR or session" {
+  let result = board({ "team": {} }, None, [], [
+    (
+      "pr:team:42:https://github.com/a/b/pull/1", "ci_failed:https://github.com/a/b/pull/1:head",
+    ),
+    ("launch:team:42:w", "interrupted"),
+  ])
+  let rows = array(@jsonio.field(result, "rows"))
+
+  assert_eq(rows.length(), 2)
+  assert_true(rows.all(row => @jsonio.field(row, "task") == "team:42"))
 }

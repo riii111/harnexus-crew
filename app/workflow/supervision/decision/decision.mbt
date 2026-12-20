@@ -8,44 +8,6 @@ pub(all) struct Survey {
 }
 
 ///|
-pub fn owner(
-  key : String,
-  tasks : Array[String],
-) -> (String?, String?, String?) {
-  let unknown = (None, None, Some(key))
-  guard key.find(":") is Some(pos) else { return unknown }
-  let kind = key[:pos].to_owned()
-  let rest = key[pos + 1:].to_owned()
-
-  if kind == "scope" {
-    return (Some(kind), Some(rest), None)
-  }
-
-  guard kind is ("launch" | "review" | "pr") else { return unknown }
-  let mut best = -1
-
-  for task in tasks {
-    if task.length() > best && rest.has_prefix(task + ":") {
-      best = task.length()
-    }
-  }
-
-  let separator = if kind == "pr" { ":https://github.com/" } else { ":" }
-
-  let split = if best >= 0 {
-    best
-  } else {
-    rest.rev_find(separator).unwrap_or(-1)
-  }
-
-  if split < 0 {
-    return unknown
-  }
-
-  (Some(kind), Some(rest[:split].to_owned()), Some(rest[split + 1:].to_owned()))
-}
-
-///|
 pub fn unconfirmed(
   known : Array[(String, String)],
   uncertain_targets : Map[String, Array[String]?],
@@ -190,7 +152,7 @@ pub fn survey(
     is {
       "parent": String(parent),
       "generation": String(generation),
-      "tasks": Object(tasks),
+      "tasks": Object(_),
       ..
     } &&
     collected is Object(samples) else {
@@ -228,24 +190,22 @@ pub fn survey(
   }
 
   if !missing.is_empty() {
-    let names = tasks.keys().collect()
-
     for task, reason in missing {
-      names.push(task)
       findings.push(("scope:" + task, reason))
     }
 
     for item in known {
       let key = item.0
       if !key.has_prefix("scope:") &&
-        owner(key, names).1 is Some(task) &&
+        @task_state.subject(key).task_id() is Some(task) &&
         missing.contains(task) {
         uncertain_targets[key] = None
       }
     }
 
     for key, timer in old {
-      if owner(key, names).1 is Some(task) && missing.contains(task) {
+      if @task_state.subject(key).task_id() is Some(task) &&
+        missing.contains(task) {
         timers[key] = timer
       }
     }

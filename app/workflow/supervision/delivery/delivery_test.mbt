@@ -10,7 +10,6 @@ fn plan(
     generation="g",
     findings~,
     uncertain_findings=uncertain,
-    tasks=["team", "team:42"],
   )
 }
 
@@ -18,7 +17,7 @@ fn plan(
 let first = "crew-wake-dd318660a1caf7e47e88ca971111be86c1e5d7254e4a3ce7d49fd497078f2a0f"
 
 ///|
-let stall = ("launch:team:42:w:1", "stalled")
+let stall = ("launch:team:42:w-1", "stalled")
 
 ///|
 test "Python event identity and sorted unique notification lines preserve task and subject" {
@@ -33,7 +32,7 @@ test "Python event identity and sorted unique notification lines preserve task a
     (pr, "pr_closed:" + url),
   ])
   let prompt =
-    #|- 進捗が60分以上確認できません: team:42（ワーカー: w:1）
+    #|- 進捗が60分以上確認できません: team:42（ワーカー: w-1）
     #|- 必須CIが失敗しました（対象版: abc）: team:42（PR: https://github.com/a/b/pull/1）
     #|- PRがクローズされました: team:42（PR: https://github.com/a/b/pull/1）
     #|- 未解決のレビュー指摘があります（指摘: t:1）: team:42（PR: https://github.com/a/b/pull/1）
@@ -56,7 +55,6 @@ test "Python event identity and sorted unique notification lines preserve task a
     generation="g",
     findings=[stall],
     uncertain_findings=[],
-    tasks=[],
   )
 
   assert_true(
@@ -108,7 +106,7 @@ test "an unread batch retains its original ID and payload until it can retry" {
       {
         "event": event,
         "outcome": "not_sent",
-        "findings": [["launch:team:42:w:1", "stalled"], ["b", "failed"]],
+        "findings": [["launch:team:42:w-1", "stalled"], ["b", "failed"]],
       },
     ],
   }
@@ -175,7 +173,7 @@ test "an unread task cannot block a confirmed failure in the same unsent batch" 
   assert_eq(retry, Some(saved))
   assert_true(
     saved is { "prompt": String(line), .. } &&
-    line.contains("team:42（ワーカー: w:1）"),
+    line.contains("team:42（ワーカー: w-1）"),
   )
 }
 
@@ -235,7 +233,7 @@ test "only matching receipts or explicit resolutions settle unknown deliveries" 
     done
     is {
       "pending": [{ "event": _, .. }],
-      "reported": [[String("launch:team:42:w:1"), String("stalled")]],
+      "reported": [[String("launch:team:42:w-1"), String("stalled")]],
       ..
     },
   )
@@ -251,14 +249,7 @@ test "different parent or generation cannot inherit delivery" {
 
   for pair in [("other", "g"), ("p", "new")] {
     let result = Some(
-      @delivery.prepare(
-        state,
-        parent=pair.0,
-        generation=pair.1,
-        findings=[],
-        uncertain_findings=[],
-        tasks=[],
-      ),
+      @delivery.prepare(state, parent=pair.0, generation=pair.1, findings=[], uncertain_findings=[]),
     ) catch {
       _ => None
     }
@@ -332,14 +323,7 @@ test "an unconfirmed not_sent reservation waits without losing the original id" 
   guard held is Object(fields) else { fail("missing state") }
   fields["parent"] = "other"
   let result = Some(
-    @delivery.prepare(
-      held,
-      parent="other",
-      generation="g",
-      findings=[stall],
-      uncertain_findings=[],
-      tasks=[],
-    ),
+    @delivery.prepare(held, parent="other", generation="g", findings=[stall], uncertain_findings=[]),
   ) catch {
     _ => None
   }

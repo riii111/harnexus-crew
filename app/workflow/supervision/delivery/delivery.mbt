@@ -40,7 +40,6 @@ pub fn prepare(
   generation~ : String,
   findings~ : Array[(String, String)],
   uncertain_findings~ : Array[(String, String)],
-  tasks~ : Array[String],
 ) -> (Json, Json?) raise {
   let state : Delivery = match previous {
     Null => { parent, generation, sequence: 0, reported: [], pending: [], }
@@ -76,7 +75,7 @@ pub fn prepare(
   let mut next = { ..state, reported, pending, }
 
   if !held.is_empty() {
-    next = reserve(next, unique(held), tasks, "not_sent").0
+    next = reserve(next, unique(held), "not_sent").0
   }
 
   let reserved = @hashset.from_array(reported)
@@ -113,7 +112,7 @@ pub fn prepare(
     return (@json.ToJson::to_json(next), None)
   }
 
-  let (sending, event) = reserve(next, fresh, tasks, "sending")
+  let (sending, event) = reserve(next, fresh, "sending")
   (@json.ToJson::to_json(sending), Some(event))
 }
 
@@ -121,14 +120,13 @@ pub fn prepare(
 fn reserve(
   state : Delivery,
   fresh : Array[Finding],
-  tasks : Array[String],
   outcome : String,
 ) -> (Delivery, Json) raise {
   let { parent, generation, .. } = state
   let sequence = state.sequence + 1
   guard sequence > 0 else { fail("invalid delivery sequence") }
   let identity = "[\{quoted(parent)},\{quoted(generation)},\{sequence}]"
-  let lines = fresh.map(fn(item) { "- " + finding_text(item.0, item.1, tasks) })
+  let lines = fresh.map(fn(item) { "- " + finding_text(item.0, item.1) })
   let event : Json = {
     "threadId": parent,
     "generation": generation,

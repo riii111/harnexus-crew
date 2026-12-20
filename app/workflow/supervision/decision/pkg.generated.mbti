@@ -9,8 +9,6 @@ import {
 // Values
 pub fn carried(Array[(String, String)], Array[(String, String)]) -> Array[(String, String)]
 
-pub fn owner(String, Array[String]) -> (String?, String?, String?)
-
 pub fn survey(@json.Json, @json.Json, @json.Json?, Double, Array[(String, String)]) -> Survey raise @failure.TaskFailed
 
 pub fn unconfirmed(Array[(String, String)], Map[String, Array[String]?]) -> Array[(String, String)]

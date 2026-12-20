@@ -148,7 +148,7 @@ fn Rows::finding(
       self.add(Some(task), All, Unobservable, { "task": task }, reason~, carry~)
     Other =>
       self.add(None, All, Unobservable, { "record": key }, reason~, carry~)
-    Session(task, step) => {
+    Session(task, step, _) => {
       let (stage, status) : (@rules.Step, @rules.Status) = match name {
         "crew_pending" => (Handoff, Pending)
         "binding_unconfirmed" => (Handoff, Unconfirmed)

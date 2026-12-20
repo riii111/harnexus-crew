@@ -122,10 +122,6 @@ test "missing scope holds only its own findings and clock" {
   assert_eq(check(gap.decision, 3600, worker("x")).findings, [
     ("launch:team:w", "stalled"),
   ])
-  assert_eq(
-    owner("pr:team:42:https://github.com/a/b/pull/1", []),
-    (Some("pr"), Some("team:42"), Some("https://github.com/a/b/pull/1")),
-  )
 }
 
 ///|
