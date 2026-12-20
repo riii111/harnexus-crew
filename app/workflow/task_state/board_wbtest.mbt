@@ -237,6 +237,10 @@ test "a shorter registered task cannot inherit a carried PR or session" {
   ])
   let rows = array(@jsonio.field(result, "rows"))
 
+  assert_eq(@jsonio.field(result, "tasks"), {
+    "team": "unknown",
+    "team:42": "unknown",
+  })
   assert_eq(rows.length(), 2)
   assert_true(rows.all(row => @jsonio.field(row, "task") == "team:42"))
 }

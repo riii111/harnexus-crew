@@ -147,6 +147,11 @@ pub fn board(
         None => subject(key)
       }
 
+      // Carried findings can outlive both the manifest entry and its last observation.
+      if kind.task_id() is Some(name) && !overall.contains(name) {
+        overall[name] = "unknown"
+      }
+
       rows.finding(
         kind,
         key,
