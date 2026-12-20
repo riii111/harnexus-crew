@@ -1,6 +1,4 @@
 import {
-  "moonbitlang/core/env",
-  "riii111/harnexus-crew/app/infra/bridge",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/infra/git",
   "riii111/harnexus-crew/app/infra/store",
@@ -17,6 +15,7 @@ import {
 
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/env",
   "riii111/harnexus-crew/app/cli/args",
   "riii111/harnexus-crew/test/testkit" @apptestkit,
   "riii111/harnexus-crew/share/os/testkit",

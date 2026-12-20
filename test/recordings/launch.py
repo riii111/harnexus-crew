@@ -3,6 +3,11 @@ from . import recorded as r
 
 ROWS = [
     g.launch(
+        "launch-rejects-t3-before-sending",
+        r.failed("T3 Code is unsupported. Run Crew from the Codex App"),
+        env={"T3CODE_THREAD_ID": "caller", "CODEX_THREAD_ID": "fallback"},
+    ),
+    g.launch(
         "launch-answer-extras-are-kept",
         r.result(
             0,
@@ -285,47 +290,6 @@ ROWS = [
             files={"state/harnexus-crew/launch/{{key:0}}/state.json": "{"},
         ),
         files={**g.LAUNCH_FILES, "state/harnexus-crew/launch/6279de90d3447943/state.json": "{"},
-    ),
-    g.launch(
-        "launch-t3-creates-worker",
-        r.result(
-            0,
-            stdout='{"tool":"create_thread","threadId":"t3-w1","model":"gpt-6.1-terra","effort":null,"expected":{"model":"gpt-6.1-terra","effort":null},"state":"<ROOT>/state/harnexus-crew/launch/{{key:0}}/state.json"}\n',
-            keys=r.LAUNCH_KEYS,
-            commands=[
-                r.command(
-                    "t3",
-                    [
-                        "thread",
-                        "start",
-                        "project",
-                        "-",
-                        "--title",
-                        "Impl TR1",
-                        "--provider",
-                        "codex",
-                        "--model",
-                        "gpt-6.1-terra",
-                        "--worktree",
-                        "HEAD",
-                        "--json",
-                    ],
-                    "タスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\n進めてよい範囲: draft_pr\n\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\n\n\n起動元のチャット（T3 Code）: t3-caller\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
-                ),
-                r.command("t3", ["thread", "show", "t3-w1", "--messages", "0", "--json"]),
-            ],
-            files={
-                "state/harnexus-crew/launch/{{key:0}}/state.json": '{\n "threadId": "t3-w1",\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "sent": {\n  "tool": "create_thread",\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n\\n起動元のチャット（T3 Code）: t3-caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "expected": {\n   "model": "gpt-6.1-terra",\n   "effort": null\n  },\n  "actual": {\n   "model": "gpt-6.1-terra",\n   "effort": null\n  },\n  "workspace": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "answer": {\n   "outcome": "done",\n   "threadId": "t3-w1",\n   "model": "gpt-6.1-terra",\n   "effort": null\n  }\n }\n}'
-            },
-        ),
-        env={"T3CODE_THREAD_ID": "t3-caller"},
-        commands=g.stub("t3", stdout='{"threadId":"t3-w1","thread":{"model":"gpt-6.1-terra"}}\n'),
-    ),
-    g.launch(
-        "launch-t3-refuses-thinking",
-        r.failed(r.T3_THINKING_ERROR),
-        argv=["launch", "--request", "launch.json", "--thinking", "high"],
-        env={"T3CODE_THREAD_ID": "t3-caller"},
     ),
     g.launch(
         "launch-unknown-outcome-name-holds-the-record",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stand-in for pr-wake and its engine: records each run's arguments and environment in $FAKE_DIR, then replays the planned output.
+# Stand-in for pr-wake: records each run's arguments and environment in $FAKE_DIR, then replays the planned output.
 # Copied under the name it stands in for, so run n of that name reads $name.out.n, $name.exit.n, $name.stderr.n and $name.sleep.n.
 # Stdin is not read, as a run that is given none would wait for it.
 dir="$FAKE_DIR"

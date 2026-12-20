@@ -28,7 +28,6 @@ pub enum Command {
   Monitor(@workflow.MonitorInput)
   Environment
   Check
-  Cloud(@workflow.CloudInput)
 }
 
 pub enum Parsed {

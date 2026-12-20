@@ -163,55 +163,6 @@ ROWS = [
         argv=["review", "--request", "absent.json"],
     ),
     g.review(
-        "review-t3-checkout-in-the-codex-worktrees",
-        r.failed("checkout must be the top level of a worker worktree <ROOT>/home/.t3/worktrees/<id>/<name>"),
-        env=g.T3_WORKER,
-    ),
-    g.review(
-        "review-t3-creates-reviewer",
-        r.result(
-            0,
-            stdout='{"tool":"create_thread","threadId":"t3-r1","model":"gpt-6.2-sol","effort":null,"expected":{"model":"gpt-6.2-sol","effort":null},"state":"<ROOT>/state/harnexus-crew/review/{{key:0}}/state.json"}\n',
-            keys=[{"text": "<ROOT>/home/.t3/worktrees/ab12/repo\nw1", "length": 16}],
-            commands=[
-                r.command(
-                    "t3",
-                    [
-                        "thread",
-                        "start",
-                        "<ROOT>/home/review-home",
-                        "-",
-                        "--title",
-                        "Review TR1",
-                        "--provider",
-                        "codex",
-                        "--model",
-                        "gpt-6.2-sol",
-                        "--json",
-                    ],
-                    "[$ai-code-review](<ROOT>/skills/ai-code-review/SKILL.md)\nタスクID: TR1\n参照文書のパス・URL:\n- https://example.com/task\nworkerの担当AI: Codex\nworkerのチャットID: w1\nworkerの作業ディレクトリ: <ROOT>/home/.t3/worktrees/ab12/repo\nレビュー対象のコミット範囲: af314261c610837f3606d61aa2dff1981debda94...a6bc63c9fd9d736a274586bb4a3989bc27297649\nPRのURL: null\n\n[レビュー時の確認事項](<ROOT>/skills/task-review-cycle/SKILL.md#レビュー時の確認事項)と[返却方法](<ROOT>/skills/task-review-cycle/references/reply-T3.md)に従ってください。\n",
-                ),
-                r.command("t3", ["thread", "show", "t3-r1", "--messages", "0", "--json"]),
-            ],
-            files={
-                "state/harnexus-crew/review/{{key:0}}/state.json": '{\n "reviewer": "t3-r1",\n "candidate": {\n  "taskId": "TR1",\n  "workerAI": "Codex",\n  "projectId": "project",\n  "checkout": "<ROOT>/home/.t3/worktrees/ab12/repo",\n  "baseBranch": "base",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "prUrl": null,\n  "workerChatId": "w1",\n  "head": "a6bc63c9fd9d736a274586bb4a3989bc27297649",\n  "base": "af314261c610837f3606d61aa2dff1981debda94"\n },\n "sent": {\n  "tool": "create_thread",\n  "prompt": "[$ai-code-review](<ROOT>/skills/ai-code-review/SKILL.md)\\nタスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\nworkerの担当AI: Codex\\nworkerのチャットID: w1\\nworkerの作業ディレクトリ: <ROOT>/home/.t3/worktrees/ab12/repo\\nレビュー対象のコミット範囲: af314261c610837f3606d61aa2dff1981debda94...a6bc63c9fd9d736a274586bb4a3989bc27297649\\nPRのURL: null\\n\\n[レビュー時の確認事項](<ROOT>/skills/task-review-cycle/SKILL.md#レビュー時の確認事項)と[返却方法](<ROOT>/skills/task-review-cycle/references/reply-T3.md)に従ってください。\\n",\n  "expected": {\n   "model": "gpt-6.2-sol",\n   "effort": null\n  },\n  "actual": {\n   "model": "gpt-6.2-sol",\n   "effort": null\n  },\n  "workspace": "<ROOT>/home/.t3/worktrees/ab12/repo",\n  "answer": {\n   "outcome": "done",\n   "threadId": "t3-r1",\n   "model": "gpt-6.2-sol",\n   "effort": null\n  }\n },\n "settings": {\n  "requested": {\n   "model": "gpt-6.2-sol",\n   "effort": null\n  },\n  "actual": {\n   "model": "gpt-6.2-sol",\n   "effort": null\n  }\n }\n}'
-            },
-        ),
-        env=g.T3_WORKER,
-        files=g.T3_REVIEW,
-        git=g.candidate_repository("{{home}}/.t3/worktrees/ab12/repo"),
-        commands=g.stub("t3", stdout='{"threadId":"t3-r1","thread":{"model":"gpt-6.2-sol"}}\n'),
-    ),
-    g.case(
-        "review-t3-refuses-thinking",
-        r.failed(r.T3_THINKING_ERROR),
-        argv=["review", "--request", "review.json", "--thinking", "high"],
-        env=g.T3_WORKER,
-        seed=g.SKILLS,
-        files=g.T3_REVIEW,
-        git=g.candidate_repository("{{home}}/.t3/worktrees/ab12/repo"),
-    ),
-    g.review(
         "review-worker-chat-id-differs",
         r.failed("workerChatId in the request must equal CODEX_THREAD_ID"),
         files=g.review_files(workerChatId="other"),

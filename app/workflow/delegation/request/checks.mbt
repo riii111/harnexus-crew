@@ -29,7 +29,7 @@ pub fn check_chat_id(
 pub fn read_caller_id(
   env : @environment.Env,
 ) -> String raise @failure.TaskFailed {
-  let variable = @environment.thread_variable(@environment.app_of(env))
+  let variable = @environment.CODEX_THREAD_VARIABLE
   match env.get_nonempty(variable) {
     Some(value) => check_chat_id(value, variable)
     None =>

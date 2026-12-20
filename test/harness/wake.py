@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 import subprocess
-import sys
 
 from recordings import inputs
 
@@ -62,14 +61,13 @@ class Monitor:
         self.events = events
         self.cli = [*rig.cli, "monitor"]
 
-    def invoke(self, *args, legacy=False):
-        command = [sys.executable, "-m", "scripts.autonomy_wake"] if legacy else self.cli
-        return subprocess.run([*command, *args, "--manifest", str(self.manifest), "--state", str(self.state)],
-                              cwd=REPO if legacy else self.state.parent, env=self.env,
+    def invoke(self, *args):
+        return subprocess.run([*self.cli, *args, "--manifest", str(self.manifest), "--state", str(self.state)],
+                              cwd=self.state.parent, env=self.env,
                               capture_output=True, text=True, timeout=30)
 
-    def run(self, action, *args, legacy=False):
-        result = self.invoke(action, *args, legacy=legacy)
+    def run(self, action, *args):
+        result = self.invoke(action, *args)
 
         if result.returncode:
             raise AssertionError(result.stderr)

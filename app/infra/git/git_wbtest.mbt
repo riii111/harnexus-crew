@@ -44,14 +44,12 @@ async test "a git that fails reports its message and that nothing is fetched" {
 ///|
 async test "a git that cannot run is shown with the error code" {
   let git = Git::new(
-    {
-      run: (_, _) => {
-        raise @boundary.CommandFailed(
-          command="git",
-          message="cannot run git",
-          code=Some("ENOENT"),
-        )
-      },
+    (_, _) => {
+      raise @boundary.CommandFailed(
+        command="git",
+        message="cannot run git",
+        code=Some("ENOENT"),
+      )
     },
     @apptestkit.env_of([]),
   )
@@ -64,14 +62,12 @@ async test "a git that cannot run is shown with the error code" {
 ///|
 async test "a git stopped without an error code is shown with its message alone" {
   let git = Git::new(
-    {
-      run: (_, _) => {
-        raise @boundary.CommandFailed(
-          command="git",
-          message="git was stopped after 10000 ms",
-          code=None,
-        )
-      },
+    (_, _) => {
+      raise @boundary.CommandFailed(
+        command="git",
+        message="git was stopped after 10000 ms",
+        code=None,
+      )
     },
     @apptestkit.env_of([]),
   )
@@ -92,11 +88,9 @@ fn answering(
   seen : Array[(Array[String], Map[String, String])],
 ) -> Git {
   Git::new(
-    {
-      run: (argv, vars) => {
-        seen.push((argv, vars))
-        output
-      },
+    (argv, vars) => {
+      seen.push((argv, vars))
+      output
     },
     @apptestkit.env_of([("HOME", "/h")]),
   )

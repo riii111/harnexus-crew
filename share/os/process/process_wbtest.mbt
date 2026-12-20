@@ -491,8 +491,9 @@ async test "run_command stops a grandchild that keeps the output open after the 
 }
 
 ///|
-async test "run_command gives up on a grandchild that left the group and keeps the output open" {
+async test "run_command gives up on an escaped grandchild holding output open and releases all descriptors" {
   with_directory("give-up-grandchild", dir => {
+    let before = @testkit.open_fds()
     let script = grandchild_outside_group_script("\{dir}/ready")
 
     let (result, elapsed) = timed_after_ready(dir, () => {
@@ -504,25 +505,6 @@ async test "run_command gives up on a grandchild that left the group and keeps t
       "command=/bin/sh message=/bin/sh did not finish: pid <pid> did not exit after SIGKILL code=none",
     )
     @testkit.assert_between(elapsed, 2000, 3500)
-  })
-}
-
-///|
-async test "run_command closes every descriptor when it gives up on a grandchild" {
-  with_directory("give-up-grandchild-fds", dir => {
-    let script = grandchild_outside_group_script("\{dir}/ready")
-    let before = @testkit.open_fds()
-
-    let result = run_command_failure(
-      "/bin/sh",
-      ["-c", script],
-      timeout_ms=30000,
-    )
-
-    assert_eq(
-      mask_pid(result),
-      "command=/bin/sh message=/bin/sh did not finish: pid <pid> did not exit after SIGKILL code=none",
-    )
     assert_eq(@testkit.open_fds(), before)
   })
 }
@@ -579,31 +561,10 @@ async test "run_command fails on output past 16 MiB" {
 }
 
 ///|
-async test "run_inherited returns the exit status, and 128 plus the signal for a killed command" {
-  @testkit.serial(() => {
-    assert_eq(run_inherited("/bin/sh", ["-c", "exit 7"], plain_env()), 7)
-
-    assert_eq(run_inherited("/bin/sh", ["-c", "kill -9 $$"], plain_env()), 137)
-  })
-}
-
-///|
-async test "run_inherited reports a command that cannot start with ENOENT" {
-  @testkit.serial(() => {
-    let failure = command_failure_of(() => {
-      ignore(run_inherited("/nonexistent/cmd", [], plain_env()))
-    })
-
-    assert_eq(
-      failure, "command=/nonexistent/cmd message=cannot run /nonexistent/cmd code=ENOENT",
-    )
-  })
-}
-
-///|
-async test "a command that cannot be stopped makes the run fail as started" {
+async test "a command that cannot be stopped fails as started and releases all descriptors" {
   with_directory("cannot-stop", dir => {
     // The grandchild leaves the process group, so only the output limit can end the run, and it keeps the output pipes open.
+    let before = @testkit.open_fds()
     let script = grandchild_outside_group_script("\{dir}/ready")
 
     let (result, elapsed) = timed_after_ready(dir, () => {
@@ -620,26 +581,6 @@ async test "a command that cannot be stopped makes the run fail as started" {
       "failed started=true: /bin/sh did not finish: pid <pid> did not exit after SIGKILL",
     )
     @testkit.assert_between(elapsed, 400, 1500)
-  })
-}
-
-///|
-async test "a run that cannot stop a command leaves no descriptor open" {
-  with_directory("cannot-stop-fds", dir => {
-    let script = grandchild_outside_group_script("\{dir}/ready")
-    let before = @testkit.open_fds()
-
-    let result = describe_run(
-      "/bin/sh",
-      ["-c", script],
-      timeout_ms=30000,
-      kill_grace_ms=200,
-    )
-
-    assert_eq(
-      mask_pid(result),
-      "failed started=true: /bin/sh did not finish: pid <pid> did not exit after SIGKILL",
-    )
     assert_eq(@testkit.open_fds(), before)
   })
 }
@@ -828,14 +769,7 @@ fn spawn_missing_with_stdio_closed() -> (Int32, Int32, Int32) raise {
 
   // A print or a wait while descriptors 0 to 2 are closed would hit the test runner's own output, so the synchronous `spawn` is called directly.
   let errno = try {
-    let child = spawn(
-      "/nonexistent/cmd",
-      [],
-      plain_env(),
-      "/",
-      piped=true,
-      new_session=true,
-    )
+    let child = spawn("/nonexistent/cmd", [], plain_env(), "/")
     child.stop_and_reap()
     child.release_pipes()
     0

@@ -4,10 +4,6 @@ pub async fn delegated_origin(
   binary : String?,
   thread : String,
 ) -> Bool raise @failure.TaskFailed {
-  if @environment.app_of(env) is T3 {
-    return false
-  }
-
   guard binary is Some(path) else {
     if @environment.resolve_caller_socket(env) is Some(socket) &&
       @store.path_exists(socket) {

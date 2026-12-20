@@ -64,32 +64,24 @@ class InstallScript(unittest.TestCase):
         self.assertIn("commit 0000000 is not in", failed[2])
         self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
 
-    def test_keeps_the_installed_binary_when_the_build_fails(self):
-        prefix, before, _, failed = self.fail_to_build_over_an_installed_binary()
-
+    def test_failed_build_reports_the_error_and_preserves_the_installation(self):
+        prefix, before, asked, (status, _, stderr) = self.fail_to_build_over_an_installed_binary()
         after = (prefix / "harnexus-crew").stat()
 
-        self.assertEqual(1, failed[0])
-        self.assertEqual(before.st_ino, after.st_ino)
-
-    def test_leaves_only_the_binary_in_the_prefix_when_the_build_fails(self):
-        prefix, _, _, failed = self.fail_to_build_over_an_installed_binary()
-
-        self.assertEqual(1, failed[0])
-        self.assertEqual(["harnexus-crew"], sorted(path.name for path in prefix.iterdir()))
-
-    def test_reports_the_build_output_when_the_build_fails(self):
-        _, _, _, (status, _, stderr) = self.fail_to_build_over_an_installed_binary()
-
         self.assertEqual(1, status)
-        self.assertIn("the build failed; nothing was replaced", stderr)
-        self.assertIn("cannot build", stderr)
 
-    def test_builds_the_command_with_the_install_arguments(self):
-        _, _, asked, (status, _, _) = self.fail_to_build_over_an_installed_binary()
+        with self.subTest("installed file"):
+            self.assertEqual(before.st_ino, after.st_ino)
 
-        self.assertEqual(1, status)
-        self.assertEqual(" ".join(INSTALL_BUILD_ARGS), asked.read_text(encoding="utf-8").strip())
+        with self.subTest("no leftover files"):
+            self.assertEqual(["harnexus-crew"], sorted(path.name for path in prefix.iterdir()))
+
+        with self.subTest("build diagnostic"):
+            self.assertIn("the build failed; nothing was replaced", stderr)
+            self.assertIn("cannot build", stderr)
+
+        with self.subTest("build arguments"):
+            self.assertEqual(" ".join(INSTALL_BUILD_ARGS), asked.read_text(encoding="utf-8").strip())
 
     def test_keeps_the_installed_binary_when_configured_templates_cannot_be_filled(self):
         root = self.make_scratch_directory()

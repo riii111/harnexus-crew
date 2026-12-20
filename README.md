@@ -95,21 +95,25 @@ Run these commands from a Codex App chat. See the [workflow examples](docs/auton
 | `harnexus-crew state` | List tracked workers and reviews. |
 | `harnexus-crew state --request review.json --compact` | Check a review without printing the last prompt. |
 | `harnexus-crew watch --link <PR URL>` | Link the PR to this chat via [pr-wake](https://github.com/riii111/pr-wake). |
-| `harnexus-crew cloud --prompt-file request.md` | Start a Claude Cloud session. |
+| `harnexus-crew watch --status` | Show PR watch status as JSON. |
 
 Use `harnexus-crew --help` for options and `harnexus-crew environment` to check the current environment.
 
-<details>
-<summary>Using T3 Code</summary>
+### Migrating existing commands
 
-Crew supports `launch`, `review`, `state` and `resolve` through the `t3` CLI.
-Run `t3 project add ~/review-home` before the first review and put `reply-T3.md` beside the other reviewer replies.
-Then check the `t3` section of `harnexus-crew check`.
+Run local tasks from the Codex App. Crew rejects requests from T3 Code before sending them.
 
-Set thinking levels and change the model for re-reviews in T3 Code.
-PR monitoring requires a T3-compatible version of pr-wake. Cloud sessions require the Codex App.
+| Previous command | Use instead |
+| --- | --- |
+| `harnexus-crew cloud` | `harnexus cloud --prompt-file FILE` or `harnexus cloud --link SESSION_OR_URL` |
+| `harnexus-crew watch` | `pr-wake watch run` |
+| `harnexus-crew watch --dry-run` | `pr-wake watch dry-run` (optionally with `--pr PR`) |
+| `harnexus-crew watch --sender` | `pr-wake watch sender` |
+| `harnexus-crew watch --release PR` | `pr-wake watch release PR` |
+| `python3 -m scripts.autonomy_wake` | [`harnexus-crew monitor`](docs/autonomy-wake.md#旧版からの移行) |
 
-</details>
+For Cloud sessions, check the project and prompt before sending. If the outcome is unclear, check the App before retrying to avoid starting a second session.
+Reviews inside Cloud sessions still use `harnexus-crew review`.
 
 ## Local monitoring
 

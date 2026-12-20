@@ -130,22 +130,10 @@ test "an empty T3 variable leaves the app as Codex" {
 }
 
 ///|
-test "each app has its own thread variable" {
-  inspect(thread_variable(T3), content="T3CODE_THREAD_ID")
-
-  inspect(thread_variable(Codex), content="CODEX_THREAD_ID")
-}
-
-///|
 test "a relative directory setting is ignored and the directory falls back below HOME" {
-  let env = env_of([
-    ("HOME", "/h/"),
-    ("XDG_CONFIG_HOME", "rel"),
-    ("T3CODE_HOME", "t3"),
-  ])
+  let env = env_of([("HOME", "/h/"), ("XDG_CONFIG_HOME", "rel")])
 
   inspect(env.config_home(), content="/h/.config/harnexus")
-  inspect(env.t3_home(), content="/h/.t3")
 }
 
 ///|

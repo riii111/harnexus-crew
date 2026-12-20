@@ -17,7 +17,7 @@ pub async fn run_command(
     @boundary.CommandFailed(command=file, message~, code~)
   }
 
-  let child = spawn(file, args, env, "", piped=true, new_session=true) catch {
+  let child = spawn(file, args, env, "") catch {
     err => raise failed("cannot run \{file}", Some(err.code()))
   }
   defer {
@@ -47,36 +47,12 @@ pub async fn run_command(
         "cannot run \{file}",
         Some("ERR_CHILD_PROCESS_STDIO_MAXBUFFER"),
       )
-    (Exit, Signaled(_)) => raise failed("cannot run \{file}", None)
+    (Exit, Signaled) => raise failed("cannot run \{file}", None)
     (Exit, Code(status)) =>
       {
         status,
         stdout: @utf8.decode_lossy(run.stdout),
         stderr: @utf8.decode_lossy(run.stderr),
       }
-  }
-}
-
-///|
-/// Runs a long-lived command on this process's own stdin, stdout and stderr and returns its exit status.
-/// A command killed by a signal answers 128 plus the signal number.
-/// Cancelling the wait leaves the command running.
-pub async fn run_inherited(
-  file : String,
-  args : ArrayView[String],
-  env : Map[String, String],
-) -> Int32 raise @boundary.CommandFailed {
-  let child = spawn(file, args, env, "", piped=false, new_session=false) catch {
-    err =>
-      raise @boundary.CommandFailed(
-        command=file,
-        message="cannot run \{file}",
-        code=Some(err.code()),
-      )
-  }
-
-  match child.wait_exit(patience_ms=50) {
-    Code(status) => status
-    Signaled(sig) => 128 + sig
   }
 }

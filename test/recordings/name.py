@@ -141,16 +141,6 @@ ROWS = [
         bridge=g.NAMED,
     ),
     g.name(
-        "name-t3-does-not-rename",
-        r.result(
-            0,
-            stdout='{"threadId":"w1","title":null,"watched":"https://github.com/o/r/pull/3"}\n',
-            commands=r.LINK_PR,
-            files=r.EXISTING,
-        ),
-        env=g.T3_WORKER,
-    ),
-    g.name(
         "name-titles-by-display-name",
         r.result(
             0,

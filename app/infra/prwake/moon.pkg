@@ -1,6 +1,5 @@
 import {
   "riii111/harnexus-crew/app/infra/environment",
-  "riii111/harnexus-crew/app/infra/store",
   "riii111/harnexus-crew/share/boundary",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/jsonio",
@@ -11,7 +10,6 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "moonbitlang/core/async/fs",
   "riii111/harnexus-crew/test/testkit" @app_testkit,
   "riii111/harnexus-crew/share/os/testkit",
 } for "wbtest"

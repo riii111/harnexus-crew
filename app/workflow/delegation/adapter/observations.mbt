@@ -13,21 +13,18 @@ priv struct SessionPosition {
 
 ///|
 fn SessionPosition::to_json(self : SessionPosition) -> Json {
-  object([
-    ("sessionId", Json::string(self.session_id)),
-    ("parentThreadId", Json::string(self.parent_thread_id)),
-    (
-      "baseline",
-      object([
-        ("uuid", text_or_null(self.baseline.uuid)),
-        ("estimated", Json::boolean(self.baseline.estimated)),
-        ("at", Json::string(self.baseline.at)),
-      ]),
-    ),
-    ("cursor", text_or_null(self.cursor)),
-    ("excluded", Json::array(self.excluded.map(Json::string))),
-    ("taken", Json::array(self.taken.map(Json::string))),
-  ])
+  Json::object({
+    "sessionId": Json::string(self.session_id),
+    "parentThreadId": Json::string(self.parent_thread_id),
+    "baseline": Json::object({
+      "uuid": text_or_null(self.baseline.uuid),
+      "estimated": Json::boolean(self.baseline.estimated),
+      "at": Json::string(self.baseline.at),
+    }),
+    "cursor": text_or_null(self.cursor),
+    "excluded": Json::array(self.excluded.map(Json::string)),
+    "taken": Json::array(self.taken.map(Json::string)),
+  })
 }
 
 ///|
@@ -74,11 +71,11 @@ priv struct PendingReview {
 
 ///|
 fn PendingReview::to_json(self : PendingReview) -> Json {
-  object([
-    ("parentThreadId", Json::string(self.parent_thread_id)),
-    ("sessionId", text_or_null(self.session_id)),
-    ("review", review_json(self.review)),
-  ])
+  Json::object({
+    "parentThreadId": Json::string(self.parent_thread_id),
+    "sessionId": text_or_null(self.session_id),
+    "review": review_json(self.review),
+  })
 }
 
 ///|
@@ -126,12 +123,12 @@ priv struct Opening {
 
 ///|
 fn Opening::to_json(self : Opening) -> Json {
-  object([
-    ("key", Json::string(self.key)),
-    ("text", Json::string(self.text)),
-    ("sessionId", text_or_null(self.session_id)),
-    ("showing", Json::boolean(self.showing)),
-  ])
+  Json::object({
+    "key": Json::string(self.key),
+    "text": Json::string(self.text),
+    "sessionId": text_or_null(self.session_id),
+    "showing": Json::boolean(self.showing),
+  })
 }
 
 ///|

@@ -31,11 +31,7 @@ async fn name_in(
     _ => None
   }
 
-  let request = if ctx.host.renames_threads {
-    find_launch_request(ctx.env, worker)
-  } else {
-    None
-  }
+  let request = find_launch_request(ctx.env, worker)
 
   // Another chat keeps its own title, so only a launched worker is renamed.
   // The title must still read as the task while a search for the PR finds the worker, so the number goes last.
