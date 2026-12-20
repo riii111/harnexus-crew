@@ -10,6 +10,8 @@ import {
 // Values
 pub async fn autonomy_state_command(@environment.Env, String, String, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
+pub async fn autonomy_state_in(@environment.Env, String, String, async (String) -> @json.Json? noraise) -> @json.Json raise @failure.TaskFailed
+
 pub async fn environment_command(@environment.Env) -> @json.Json
 
 pub fn state_command(@environment.Env) -> @json.Json raise @failure.TaskFailed

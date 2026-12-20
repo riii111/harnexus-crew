@@ -123,19 +123,20 @@ fn build_command(
       let request = options.text("request")
       let parent = options.text("parent")
       let generation = options.text("generation")
-      if (parent is Some(_)) != (generation is Some(_)) ||
-        (request is Some(_) && parent is Some(_)) {
-        raise UsageError(
-          "--parent and --generation must be used together, without --request",
-        )
-      }
-
       let compact = options.flag("compact")
-      if compact && request is None {
-        raise UsageError("--compact requires --request")
-      }
 
-      State({ request, parent, generation, compact, })
+      match (request, parent, generation) {
+        (Some(path), None, None) => State(Request(path, compact~))
+        (None, None, None) | (None, Some(_), Some(_)) if compact =>
+          raise UsageError("--compact requires --request")
+        (None, None, None) => State(All)
+        (None, Some(parent), Some(generation)) =>
+          State(Autonomy(parent~, generation~))
+        _ =>
+          raise UsageError(
+            "--parent and --generation must be used together, without --request",
+          )
+      }
     }
     "resolve" => Resolve(parse_resolve_input(options))
     "name" => Name({ pr: require_text(options, "pr"), })

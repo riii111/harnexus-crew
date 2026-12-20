@@ -27,11 +27,7 @@ async fn launch_in(
     open_launch_session(ctx.env, ctx.ports, request).check_idle()
   }
 
-  let directory = @store.state_directory(
-    ctx.env.state_root(),
-    "launch",
-    request.session_key(),
-  )
+  let directory = launch_directory(ctx.env, request)
 
   @store.with_lock(directory, "autonomy", () => {
     launch_locked(ctx, args, request)
@@ -145,16 +141,20 @@ async fn launch_locked(
 }
 
 ///|
+fn launch_directory(
+  env : @environment.Env,
+  request : @request.LaunchRequest,
+) -> String {
+  @store.state_directory(env.state_root(), "launch", request.session_key())
+}
+
+///|
 fn open_launch_session(
   env : @environment.Env,
   ports : Ports,
   request : @request.LaunchRequest,
 ) -> Session raise @failure.TaskFailed {
-  let directory = @store.state_directory(
-    env.state_root(),
-    "launch",
-    request.session_key(),
-  )
+  let directory = launch_directory(env, request)
   Session::open(
     directory,
     ports,

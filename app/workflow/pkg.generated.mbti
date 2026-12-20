@@ -65,11 +65,10 @@ pub(all) struct ReviewInput {
   retry_refused : Bool
 }
 
-pub(all) struct StateInput {
-  request : String?
-  parent : String?
-  generation : String?
-  compact : Bool
+pub(all) enum StateInput {
+  All
+  Request(String, compact~ : Bool)
+  Autonomy(parent~ : String, generation~ : String)
 }
 
 pub(all) struct WatchInput {

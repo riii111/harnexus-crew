@@ -4,11 +4,10 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
 
   match command {
     Environment => @status.environment_command(env)
-    State(
-      { request: None, parent: Some(parent), generation: Some(generation), .. }
-    ) => @status.autonomy_state_command(env, parent, generation, which~)
-    State({ request: None, .. }) => @status.state_command(env)
-    State({ request: Some(request), compact, .. }) =>
+    State(Autonomy(parent~, generation~)) =>
+      @status.autonomy_state_command(env, parent, generation, which~)
+    State(All) => @status.state_command(env)
+    State(Request(request, compact~)) =>
       @session.show_request_state(request, env, which~, compact~)
     Launch(args) => @session.launch(args, env, which~)
     Review(args) =>

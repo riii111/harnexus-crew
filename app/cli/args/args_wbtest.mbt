@@ -127,6 +127,30 @@ test "a missing option value is named" {
 }
 
 ///|
+test "state selects a single scope and keeps option error precedence" {
+  inspect(
+    describe_parse("state", ["--request", "r", "--compact"]),
+    content="state request=r compact=true",
+  )
+  inspect(
+    describe_parse("state", ["--parent", "p", "--generation", "g"]),
+    content="state parent=p generation=g",
+  )
+  for
+    args in [
+      ["--parent", "p", "--compact"],
+      ["--generation", "g"],
+      ["--request", "r", "--parent", "p", "--generation", "g"],
+    ] {
+    assert_eq(
+      describe_parse("state", args),
+      "usage: --parent and --generation must be used together, without --request",
+      msg=args.join(" "),
+    )
+  }
+}
+
+///|
 test "compact state requires a request" {
   for
     args in [["--compact"], ["--parent", "p", "--generation", "g", "--compact"]] {
@@ -277,7 +301,7 @@ test "name takes its required option" {
 
 ///|
 test "state and environment take no option" {
-  inspect(describe_parse("state", []), content="state request=(none)")
+  inspect(describe_parse("state", []), content="state all")
 
   inspect(describe_parse("environment", []), content="environment")
 }
@@ -320,7 +344,11 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
         "launch request=\{a.request} model=\{show_option(a.model)} thinking=\{show_option(a.thinking)}"
       Run(Review(a)) =>
         "review request=\{a.request} update_base=\{a.update_base} discard=\{a.discard_pending} ask=\{show_option(a.ask)}"
-      Run(State(a)) => "state request=\{show_option(a.request)}"
+      Run(State(All)) => "state all"
+      Run(State(Request(path, compact~))) =>
+        "state request=\{path} compact=\{compact}"
+      Run(State(Autonomy(parent~, generation~))) =>
+        "state parent=\{parent} generation=\{generation}"
       Run(Resolve(a)) =>
         "resolve request=\{a.request} sent=\{a.sent} thread=\{show_option(a.thread_id)}"
       Run(Name(a)) => "name pr=\{a.pr}"

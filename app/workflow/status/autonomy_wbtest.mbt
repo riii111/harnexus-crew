@@ -142,3 +142,46 @@ async test "legacy creation binding remains visible to the parent" {
     @testkit.remove_tree(root)
   }
 }
+
+///|
+async test "a pending refusal from another generation warns without replacing confirmed state" {
+  let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
+  let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
+  let directory = @store.state_directory(env.state_root(), "launch", "conflict")
+  let state : Json = {
+    "parentThreadId": "parent",
+    "autonomyGeneration": "current",
+    "threadId": "confirmed",
+    "autonomyBound": true,
+  }
+  let pending : Json = {
+    "parentThreadId": "parent",
+    "autonomyGeneration": "old",
+    "threadId": "refused-child",
+    "status": "refused",
+  }
+  @store.save_json("\{directory}/state.json", state, exclusive=false) catch {
+    _ => abort("save failed")
+  }
+  @store.save_json("\{directory}/pending.json", pending, exclusive=false) catch {
+    _ => abort("save failed")
+  }
+  for
+    (generation, thread, bound) in [
+      ("current", "confirmed", Json::boolean(true)),
+      ("old", "refused-child", Json::null()),
+    ] {
+    let shown = autonomy_state_in(env, "parent", generation, _ => None) catch {
+      _ => abort("state failed")
+    }
+    guard shown is Object({ "sessions": Array([Object(session)]), .. }) else {
+      abort("expected one session")
+    }
+    assert_eq(session.get("threadId"), Some(Json::string(thread)))
+    assert_eq(session.get("autonomyBound"), Some(bound))
+    assert_true(
+      session.get("next").unwrap().stringify().contains("Records disagree"),
+    )
+  }
+  @testkit.remove_tree(root)
+}
