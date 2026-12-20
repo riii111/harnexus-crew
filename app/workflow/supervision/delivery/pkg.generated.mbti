@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/workflow/supervision/delivery"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn observe(@json.Json, @json.Json, generation~ : String, reconciled~ : String, resolved~ : @json.Json) -> (@json.Json, Array[(String, String)]) raise
+
+pub fn prepare(@json.Json, parent~ : String, generation~ : String, findings~ : Array[(String, String)], uncertain_findings~ : Array[(String, String)], tasks~ : Array[String]) -> (@json.Json, @json.Json?) raise
+
+pub fn reconcile(@json.Json, @json.Json, String, @json.Json) -> @json.Json raise
+
+pub fn settle(@json.Json, String, String) -> @json.Json raise
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
