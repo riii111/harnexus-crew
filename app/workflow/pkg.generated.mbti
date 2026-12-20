@@ -9,22 +9,11 @@ import {
 // Values
 pub fn refuse_in_cloud(@environment.Env, String) -> Unit raise @failure.TaskFailed
 
-pub fn refuse_in_t3(@environment.Env, String, String) -> Unit raise @failure.TaskFailed
-
 pub fn require_home(@environment.Env) -> Unit raise @failure.TaskFailed
 
 // Errors
 
 // Types and methods
-pub(all) struct CloudInput {
-  link : String?
-  prompt_file : String?
-  project : String?
-  title : String?
-  model : String?
-  thinking : String?
-}
-
 pub(all) struct LaunchInput {
   autonomy_generation : String?
   request : String
@@ -72,13 +61,9 @@ pub(all) enum StateInput {
   Autonomy(parent~ : String, generation~ : String)
 }
 
-pub(all) struct WatchInput {
-  dry_run : Bool
-  prs : Array[String]
-  release : String?
-  status : Bool
-  sender : Bool
-  link : String?
+pub(all) enum WatchInput {
+  Status
+  Link(String)
 }
 
 // Type aliases

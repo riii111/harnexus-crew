@@ -128,27 +128,25 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
       resolve_real_path_or_self: path => path,
     },
     git: @git.Git::new(
-      {
-        run: (argv, _) => {
-          let words = argv.join(" ")
-          let after = words
-            .find("-C \{checkout} ")
-            .map(at => at + checkout.length() + 4)
-            .unwrap_or(0)
+      (argv, _) => {
+        let words = argv.join(" ")
+        let after = words
+          .find("-C \{checkout} ")
+          .map(at => at + checkout.length() + 4)
+          .unwrap_or(0)
 
-          let out = match words[after:].to_owned() {
-            "rev-parse --show-toplevel" => checkout
-            "rev-parse HEAD" => head.val
-            "rev-parse --symbolic-full-name --verify --end-of-options base" =>
-              "refs/heads/base"
-            "rev-parse --verify refs/heads/base^{commit}" => BASE
-            other if other.has_prefix("merge-base ") =>
-              other.split(" ").collect()[1].to_owned()
-            other => abort("git was asked for \{other}")
-          }
+        let out = match words[after:].to_owned() {
+          "rev-parse --show-toplevel" => checkout
+          "rev-parse HEAD" => head.val
+          "rev-parse --symbolic-full-name --verify --end-of-options base" =>
+            "refs/heads/base"
+          "rev-parse --verify refs/heads/base^{commit}" => BASE
+          other if other.has_prefix("merge-base ") =>
+            other.split(" ").collect()[1].to_owned()
+          other => abort("git was asked for \{other}")
+        }
 
-          { status: 0, stdout: "\{out}\n", stderr: "", }
-        },
+        { status: 0, stdout: "\{out}\n", stderr: "", }
       },
       env,
     ),

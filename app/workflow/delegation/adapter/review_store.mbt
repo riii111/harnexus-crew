@@ -7,10 +7,10 @@ priv struct Chat {
 
 ///|
 fn Chat::to_json(self : Chat) -> Json {
-  object([
-    ("threadId", Json::string(self.thread_id)),
-    ("session", text_or_null(self.session)),
-  ])
+  Json::object({
+    "threadId": Json::string(self.thread_id),
+    "session": text_or_null(self.session),
+  })
 }
 
 ///|
@@ -140,7 +140,7 @@ fn ReviewStore::claim(self : ReviewStore, key : String) -> Claim {
   }
 
   let path = self.reservation_path(key)
-  let reserved = object([("reservedAt", Json::string(@store.now_iso()))])
+  let reserved = Json::object({ "reservedAt": Json::string(@store.now_iso()) })
 
   match
     (Ok(@store.write_exclusive(path, reserved.stringify())) catch {
@@ -230,11 +230,11 @@ fn ReviewStore::note_ask(
   let name = "\{ASKED}\{@env.now()}-\{@store.new_uuid()}.json"
   self.write(
     @path.join([self.dir, name]),
-    object([
-      ("threadId", Json::string(thread_id)),
-      ("shownAt", Json::string(@store.now_iso())),
-      ("asked", Json::string(text)),
-    ]),
+    Json::object({
+      "threadId": Json::string(thread_id),
+      "shownAt": Json::string(@store.now_iso()),
+      "asked": Json::string(text),
+    }),
   )
 }
 
@@ -360,14 +360,14 @@ fn resolve_reviews_directory(
 
 ///|
 fn review_json(review : CloudReview) -> Json {
-  object([
-    ("key", Json::string(review.key)),
-    ("reviewer", Json::string(review.reviewer)),
-    ("verdict", text_or_null(review.verdict)),
-    ("taskId", text_or_null(review.task_id)),
-    ("head", text_or_null(review.head)),
-    ("answer", Json::string(review.answer)),
-  ])
+  Json::object({
+    "key": Json::string(review.key),
+    "reviewer": Json::string(review.reviewer),
+    "verdict": text_or_null(review.verdict),
+    "taskId": text_or_null(review.task_id),
+    "head": text_or_null(review.head),
+    "answer": Json::string(review.answer),
+  })
 }
 
 ///|

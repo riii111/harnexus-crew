@@ -1,48 +1,22 @@
-# AppとT3 Codeの通信
+# Codex Appとの通信
 
-Codex AppのブリッジとT3 Codeの `t3` CLIへ、タスクの操作を送る層。
-ホストごとの既定値・返信先は `app/infra/host` が持つ。
+Codex Appのブリッジへタスクの操作を送る。
 セッションの状態遷移は持たず、呼び出しの結果を `CallAnswer` で返すだけにとどめる（状態遷移は `delegation`）。
 
 | 公開する関数・型                                                |
 | --------------------------------------------------------------- |
 | `call_app(env, caller, tool, args, timeout_ms?)`                |
-| `call_t3(env, tool, args, which~)`                              |
 | `find_project_id(result, directory)`                            |
 | `CallAnswer`、`CallOutcome`                                    |
 
-ソケットのパスとApp/T3の判定は `infra/environment` を使う。
-呼び出し元のチャットIDはworkflowが渡す。
-`call_app` と `call_t3` は失敗を例外にせず、結果の種類を `CallAnswer` に入れて返す。
+ソケットのパスは `infra/environment` で解決し、呼び出し元のチャットIDはワークフローから受け取る。
 
-## 契約
+## 通信と再送の判断
 
-`call_app`:
-
-- 呼び出しはプロトコル1の行 `{version:1, threadId, tool, arguments}` を1回だけ送る。プロトコル1を話すブリッジだけを相手にし、事前の照会はしない。
-- 呼び出しの接続前の失敗は `not_sent`、接続後の失敗と締切は `unknown`。
-- 答えは枠のための `version` だけを除き、他のメンバーをそのまま保つ。結果名が未知でも落とさない。
-
-`call_t3`:
-
-- 対応する操作は `create_thread` と `send_message_to_thread` だけで、他は `unsupported`。
-- `t3` が走る前に決まる拒否（思考量、送信時のモデル・思考量、必須項目の欠け）は、`t3` を起動しない。
-- `t3` の失敗は、標準エラーが「サーバーに届く前」または「何も残していない」と示すものだけ `not_sent`。ほかは `unknown`。
-- 締切（開始3分、送信1分、照会30秒）と16MiB超えは、結果不明の `unknown`。
-- `t3` は `HARNEXUS_T3_BIN`、PATH上の `t3`、T3 Codeの `bin/t3` の順で探す。PATH探索は呼び出し側が `which` で渡す。
-
-`infra/host` の `Host`: AppとT3 Codeの違い（スレッド変数、worktreeの置き場、既定の思考量、返信テンプレート、スレッド名の変更可否、レビュー用プロジェクトの決め方）を一箇所にまとめる。
-
-## 補足
-
-- `which`（PATH上のコマンド探索）は注入する。実体は `cli` が、`prwake` のpr-wake探索と共用で用意する。
-- `CallAnswer::to_json` は、ブリッジが書いた位置に `outcome` を置く。以前は常に最後へ移り、`list_projects failed: {...}` などの表示が変わっていた。
+`call_app` はプロトコル1の行 `{version:1, threadId, tool, arguments}` を1回だけ送る。
+接続前の失敗は `not_sent`、接続後の失敗と締切は `unknown` として返す。
+応答からは `version` だけを除き、未知の結果名や追加の項目も保持する。
 
 ## 試験
 
-`moon test` の `bridge` が、次を実際のプロセスとソケットで確かめる。
-
-- `call_wbtest.mbt`: 模擬ブリッジ（Unixソケット）で、送る行、答えの保持、無応答、切断、ソケットなし・off・相対パス。
-- `t3_wbtest.mbt`: 模擬CLI `test/native/mocks/fake-cli.sh` で、起動・送信の引数と標準入力、未送信と結果不明の分類、締切後の結果不明、`HARNEXUS_T3_BIN` と `which` の探索、T3固有のモデル・思考量の拒否。
-
-ソケットの試験は、ソケットの作成を禁じる環境では動かない。
+`call_wbtest.mbt` は模擬ブリッジをUnixソケットで動かし、送信内容、応答の保持、無応答、切断、ソケットの不在・無効化・相対パスを確かめる。

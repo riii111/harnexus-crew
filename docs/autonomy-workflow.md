@@ -102,7 +102,6 @@ ID は親、世代、タスク、Worker、依頼回、固定した base と head
 | `manual_review`   | 通常のローカルレビュー                           |
 | `refused_request` | 初回が拒否され、実行されなかった依頼             |
 | `no_request`      | 依頼の記録がない                                 |
-| `t3`              | T3 Code での照会                                 |
 | `cloud`           | Cloud での照会                                   |
 
 ## Dots による観測

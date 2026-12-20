@@ -229,10 +229,10 @@ async fn Adapter::read_declared_bindings(self : Adapter) -> Array[Json] noraise 
 
   for reviewer, chat in chats {
     bindings.push(
-      object([
-        ("conversationId", Json::string(reviewer)),
-        ("threadId", Json::string(chat.thread_id)),
-      ]),
+      Json::object({
+        "conversationId": Json::string(reviewer),
+        "threadId": Json::string(chat.thread_id),
+      }),
     )
   }
 
@@ -335,11 +335,11 @@ async fn Adapter::answer_history(self : Adapter, line : Json) -> Unit noraise {
   let entries = self.deps.store
     .read_history(thread_id)
     .map(entry => {
-      object([
-        ("role", Json::string(entry.role)),
-        ("text", Json::string(entry.text)),
-        ("at", Json::string(entry.at)),
-      ])
+      Json::object({
+        "role": Json::string(entry.role),
+        "text": Json::string(entry.text),
+        "at": Json::string(entry.at),
+      })
     })
 
   let response = [("type", Json::string("response"))]

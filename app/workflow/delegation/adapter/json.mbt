@@ -1,13 +1,6 @@
 ///|
 fn object(pairs : Array[(String, Json)]) -> Json {
-  let members : Map[String, Json] = Map([])
-
-  for pair in pairs {
-    let (name, value) = pair
-    members[name] = value
-  }
-
-  Json::object(members)
+  Json::object(Map::from_array(pairs))
 }
 
 ///|

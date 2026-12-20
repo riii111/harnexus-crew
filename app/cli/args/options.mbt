@@ -7,20 +7,12 @@ pub suberror UsageError {
 priv enum OptionKind {
   Flag
   Text
-  TextList
-}
-
-///|
-priv struct OptionSpec {
-  name : String
-  kind : OptionKind
 }
 
 ///|
 priv enum OptionValue {
   On
   One(String)
-  Many(Array[String])
 }
 
 ///|
@@ -43,17 +35,9 @@ fn ParsedOptions::text(self : ParsedOptions, name : String) -> String? {
 }
 
 ///|
-fn ParsedOptions::list(self : ParsedOptions, name : String) -> Array[String] {
-  match self.values.get(name) {
-    Some(Many(items)) => items
-    _ => []
-  }
-}
-
-///|
 fn parse_options(
   args : ArrayView[String],
-  specs : Array[OptionSpec],
+  specs : Map[String, OptionKind],
   allow_action~ : Bool = false,
 ) -> ParsedOptions raise UsageError {
   let values : Map[String, OptionValue] = Map([])
@@ -79,9 +63,12 @@ fn parse_options(
 
     if arg.has_prefix("--") {
       let (name, inline) = split_long(arg)
-      let spec = find_long(specs, name)
-      at += take_option(values, spec, inline, args, at)
-    } else if arg == "-h" && specs.iter().any(fn(spec) { spec.name == "help" }) {
+      guard specs.get(name) is Some(kind) else {
+        raise UsageError("Unknown option '--\{name}'")
+      }
+
+      at += take_option(values, name, kind, inline, args, at)
+    } else if arg == "-h" && specs.contains("help") {
       values["help"] = On
     } else if arg.has_prefix("-") && arg.length() > 1 {
       raise UsageError("Unknown option '\{arg}'")
@@ -98,19 +85,20 @@ fn parse_options(
 ///|
 fn take_option(
   values : Map[String, OptionValue],
-  spec : OptionSpec,
+  name : String,
+  kind : OptionKind,
   inline : String?,
   args : ArrayView[String],
   at : Int32,
 ) -> Int32 raise UsageError {
-  let shown = "--\{spec.name}"
+  let shown = "--\{name}"
 
-  if spec.kind is Flag {
+  if kind is Flag {
     if inline is Some(_) {
       raise UsageError("Option '\{shown}' does not take an argument")
     }
 
-    values[spec.name] = On
+    values[name] = On
     return 0
   }
 
@@ -132,30 +120,9 @@ fn take_option(
     }
   }
 
-  match spec.kind {
-    TextList =>
-      match values.get(spec.name) {
-        Some(Many(items)) => items.push(value)
-        _ => values[spec.name] = Many([value])
-      }
-    _ => values[spec.name] = One(value)
-  }
+  values[name] = One(value)
 
   taken
-}
-
-///|
-fn find_long(
-  specs : Array[OptionSpec],
-  name : String,
-) -> OptionSpec raise UsageError {
-  for spec in specs {
-    if spec.name == name {
-      return spec
-    }
-  }
-
-  raise UsageError("Unknown option '--\{name}'")
 }
 
 ///|

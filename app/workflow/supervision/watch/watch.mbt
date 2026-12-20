@@ -1,6 +1,4 @@
 ///|
-/// Runs `watch` by passing each of its options to pr-wake as the subcommand it names.
-/// Without an option, the long-running watch is handed to pr-wake's engine on this process's own stdio.
 pub async fn watch(
   args : @workflow.WatchInput,
   env : @environment.Env,
@@ -8,43 +6,20 @@ pub async fn watch(
 ) -> Json raise @failure.TaskFailed {
   @workflow.refuse_in_cloud(env, "watch")
 
-  if args.release is Some(release) {
-    return call_prwake(env, ["release", release])
+  match args {
+    Status => Json::object(@prwake.call(env, ["status", "--json"]))
+    Link(link) =>
+      Json::object(
+        link_pr(
+          env,
+          link,
+          origin=thread => {
+            @bridge.delegated_origin(env, which("harnexus"), thread)
+          },
+          pr_wake=argv => @prwake.call(env, argv),
+        ),
+      )
   }
-
-  if args.status {
-    return call_prwake(env, ["status", "--json"])
-  }
-
-  if args.sender {
-    return call_prwake(env, ["sender"])
-  }
-
-  if args.link is Some(link) {
-    return Json::object(
-      link_pr(
-        env,
-        link,
-        origin=thread => {
-          @bridge.delegated_origin(env, which("harnexus"), thread)
-        },
-        pr_wake=argv => @prwake.call(env, argv),
-      ),
-    )
-  }
-
-  if args.dry_run {
-    let argv = ["dry-run"]
-
-    for pr in args.prs {
-      argv.push("--pr")
-      argv.push(pr)
-    }
-
-    return call_prwake(env, argv)
-  }
-
-  @prwake.run_watch_engine(env, which~)
 }
 
 ///|
@@ -58,8 +33,7 @@ pub async fn link_pr(
     @failure.fail("\{link} is not watched: \{NOT_LINKABLE}")
   }
 
-  let variable = @environment.thread_variable(@environment.app_of(env))
-  guard env.get_nonempty(variable) is Some(_) else {
+  guard env.get_nonempty(@environment.CODEX_THREAD_VARIABLE) is Some(_) else {
     return pr_wake(["link", link])
   }
   let caller = @request.read_caller_id(env)
@@ -128,12 +102,4 @@ fn watched_for(
   }
 
   None
-}
-
-///|
-async fn call_prwake(
-  env : @environment.Env,
-  args : Array[String],
-) -> Json raise @failure.TaskFailed {
-  Json::object(@prwake.call(env, args))
 }

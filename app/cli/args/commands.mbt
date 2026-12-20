@@ -9,7 +9,6 @@ pub enum Command {
   Monitor(@workflow.MonitorInput)
   Environment
   Check
-  Cloud(@workflow.CloudInput)
 }
 
 ///|
@@ -24,7 +23,7 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "state", "resolve", "name", "watch", "monitor", "environment",
-    "check", "cloud",
+    "check",
   ]
 }
 
@@ -35,7 +34,7 @@ pub fn parse_command(
   rest : ArrayView[String],
 ) -> Parsed raise UsageError {
   let specs = specs_of(command)
-  specs.push({ name: "help", kind: Flag, })
+  specs["help"] = Flag
   let options = parse_options(rest, specs, allow_action=command == "monitor")
 
   if options.flag("help") {
@@ -50,59 +49,39 @@ pub fn parse_command(
 pub fn parse_adapter_serve(
   rest : ArrayView[String],
 ) -> String? raise UsageError {
-  parse_options(rest, [{ name: "id", kind: Text, }]).text("id")
+  parse_options(rest, { "id": Text }).text("id")
 }
 
 ///|
-fn specs_of(command : String) -> Array[OptionSpec] {
-  let text = fn(name : String) -> OptionSpec { { name, kind: Text, } }
-  let flag = fn(name : String) -> OptionSpec { { name, kind: Flag, } }
-
+fn specs_of(command : String) -> Map[String, OptionKind] {
   match command {
     "launch" =>
-      [
-        text("request"),
-        text("model"),
-        text("thinking"),
-        text("autonomy-generation"),
-        flag("retry-refused"),
-      ]
+      {
+        "request": Text,
+        "model": Text,
+        "thinking": Text,
+        "autonomy-generation": Text,
+        "retry-refused": Flag,
+      }
     "review" =>
-      [
-        text("request"),
-        text("ask"),
-        text("model"),
-        text("thinking"),
-        flag("update-base"),
-        text("recover"),
-        text("autonomy-generation"),
-        flag("retry-refused"),
-      ]
+      {
+        "request": Text,
+        "ask": Text,
+        "model": Text,
+        "thinking": Text,
+        "update-base": Flag,
+        "recover": Text,
+        "autonomy-generation": Text,
+        "retry-refused": Flag,
+      }
     "state" =>
-      [text("request"), text("parent"), text("generation"), flag("compact")]
+      { "request": Text, "parent": Text, "generation": Text, "compact": Flag }
     "resolve" =>
-      [text("request"), flag("sent"), flag("not-sent"), text("thread-id")]
-    "name" => [text("pr")]
-    "monitor" => [text("manifest"), text("state"), text("actor"), flag("all")]
-    "watch" =>
-      [
-        flag("dry-run"),
-        { name: "pr", kind: TextList, },
-        text("release"),
-        flag("status"),
-        flag("sender"),
-        text("link"),
-      ]
-    "cloud" =>
-      [
-        text("link"),
-        text("prompt-file"),
-        text("project"),
-        text("title"),
-        text("model"),
-        text("thinking"),
-      ]
-    _ => []
+      { "request": Text, "sent": Flag, "not-sent": Flag, "thread-id": Text }
+    "name" => { "pr": Text }
+    "monitor" => { "manifest": Text, "state": Text, "actor": Text, "all": Flag }
+    "watch" => { "status": Flag, "link": Text }
+    _ => Map([])
   }
 }
 
@@ -144,7 +123,6 @@ fn build_command(
     "name" => Name({ pr: require_text(options, "pr"), })
     "monitor" => Monitor(parse_monitor_input(options))
     "watch" => Watch(parse_watch_input(options))
-    "cloud" => Cloud(parse_cloud_input(options))
     "environment" => Environment
     _ => Check
   }
@@ -240,54 +218,10 @@ fn parse_resolve_input(
 fn parse_watch_input(
   options : ParsedOptions,
 ) -> @workflow.WatchInput raise UsageError {
-  let args : @workflow.WatchInput = {
-    dry_run: options.flag("dry-run"),
-    prs: options.list("pr"),
-    release: options.text("release"),
-    status: options.flag("status"),
-    sender: options.flag("sender"),
-    link: options.text("link"),
-  }
-
-  if !args.prs.is_empty() && !args.dry_run {
-    raise UsageError("--pr is only for --dry-run")
-  }
-
-  let modes = [
-    args.release is Some(_),
-    args.dry_run,
-    args.status,
-    args.sender,
-    args.link is Some(_),
-  ]
-
-  if modes.filter(fn(on) { on }).length() > 1 {
-    raise UsageError(
-      "use only one of --dry-run, --release, --status, --sender and --link",
-    )
-  }
-
-  args
-}
-
-///|
-fn parse_cloud_input(
-  options : ParsedOptions,
-) -> @workflow.CloudInput raise UsageError {
-  let link = options.text("link")
-  let prompt_file = options.text("prompt-file")
-
-  if (link is None) == (prompt_file is None) {
-    raise UsageError("exactly one of --link and --prompt-file is required")
-  }
-
-  {
-    link,
-    prompt_file,
-    project: options.text("project"),
-    title: options.text("title"),
-    model: options.text("model"),
-    thinking: options.text("thinking"),
+  match (options.flag("status"), options.text("link")) {
+    (true, None) => Status
+    (false, Some(pr)) => Link(pr)
+    _ => raise UsageError("use exactly one of --status and --link")
   }
 }
 

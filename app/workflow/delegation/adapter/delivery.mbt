@@ -183,18 +183,15 @@ async fn Adapter::open_chat(
     ("callerThreadId", Json::string(entry.parent_thread_id)),
     (
       "arguments",
-      object([
-        (
-          "target",
-          object([
-            ("type", Json::string("project")),
-            ("projectId", Json::string(project_id)),
-            ("environment", object([("type", Json::string("local"))])),
-          ]),
-        ),
-        ("title", Json::string(title)),
-        ("model", Json::string(REVIEW_CHAT_MODEL)),
-      ]),
+      Json::object({
+        "target": Json::object({
+          "type": "project",
+          "projectId": Json::string(project_id),
+          "environment": Json::object({ "type": "local" }),
+        }),
+        "title": Json::string(title),
+        "model": Json::string(REVIEW_CHAT_MODEL),
+      }),
     ),
   ])
   let thread_id = text_or_none(created.field("threadId"))

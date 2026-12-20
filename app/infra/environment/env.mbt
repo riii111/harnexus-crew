@@ -66,16 +66,8 @@ pub fn Env::state_root(self : Env) -> String {
 }
 
 ///|
-pub fn Env::t3_home(self : Env) -> String {
-  absolute_or(self.get("T3CODE_HOME"), @path.join([self.home(), ".t3"]))
-}
-
-///|
-pub fn Env::worktrees(self : Env, app : App) -> String {
-  match app {
-    Codex => @path.join([self.codex_home(), "worktrees"])
-    T3 => @path.join([self.t3_home(), "worktrees"])
-  }
+pub fn Env::worktrees(self : Env) -> String {
+  @path.join([self.codex_home(), "worktrees"])
 }
 
 ///|

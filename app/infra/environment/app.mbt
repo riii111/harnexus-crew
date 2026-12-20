@@ -16,7 +16,7 @@ fn App::name(self : App) -> String {
 const T3_THREAD_VARIABLE : String = "T3CODE_THREAD_ID"
 
 ///|
-const CODEX_THREAD_VARIABLE : String = "CODEX_THREAD_ID"
+pub const CODEX_THREAD_VARIABLE : String = "CODEX_THREAD_ID"
 
 ///|
 pub fn app_of(env : Env) -> App {
@@ -24,13 +24,5 @@ pub fn app_of(env : Env) -> App {
   match env.get_nonempty(T3_THREAD_VARIABLE) {
     Some(_) => T3
     None => Codex
-  }
-}
-
-///|
-pub fn thread_variable(app : App) -> String {
-  match app {
-    Codex => CODEX_THREAD_VARIABLE
-    T3 => T3_THREAD_VARIABLE
   }
 }

@@ -55,11 +55,10 @@ async test "an outcome after which the app surely did nothing releases the recor
 }
 
 ///|
-async test "ordinary launches grant reporting only to the actual caller on either host" {
+async test "ordinary launches grant reporting only to the actual caller" {
   for
     (name, vars, caller, app) in [
       ("codex-parent", [("CODEX_THREAD_ID", "parent")], "parent", "Codex App"),
-      ("t3-parent", [("T3CODE_THREAD_ID", "t3-parent")], "t3-parent", "T3 Code"),
     ] {
     with_rig(name, [done("child")], rig => {
       let path = rig.write_launch_file()
@@ -176,37 +175,6 @@ async test "only an explicit base update changes which branch the review accepts
       "\"other\"",
     )
     assert_eq(rig.review_failure(path), BASE_CHANGED)
-  })
-}
-
-///|
-async test "a T3 review uses its own project, model without thinking and T3 prompt" {
-  with_rig("s-16t", [done("t3-r1")], rig => {
-    rig.t3_review()
-
-    let (caller, tool, args) = rig.calls[0]
-
-    assert_eq((caller, tool), ("t3-w", "create_thread"))
-    assert_eq(
-      show(@jsonio.field(Json::object(args), "target")),
-      "{\"type\":\"project\",\"projectId\":\"\{rig.root}/review-home\",\"environment\":{\"type\":\"local\"}}",
-    )
-    assert_true(args.contains("model"))
-    assert_false(args.contains("thinking"))
-    assert_eq(rig.prompts, ["reviewer:T3"])
-  })
-}
-
-///|
-async test "a review in T3 Code refuses a worker that is not the thread it runs in" {
-  with_rig("s-16w", [done("t3-r1")], rig => {
-    rig.t3_review()
-    let other = rig.write_review_file(extra=",\"workerChatId\":\"other\"")
-
-    assert_eq(
-      rig.review_failure(other, env=[("T3CODE_THREAD_ID", "t3-w")]),
-      "workerChatId in the request must equal T3CODE_THREAD_ID",
-    )
   })
 }
 
@@ -368,20 +336,6 @@ async fn Rig::moved_review(self : Rig) -> (String, String) {
   )
 
   (path, other)
-}
-
-///|
-async fn Rig::t3_review(self : Rig) -> Unit {
-  self.checkout_path = "\{self.root}/.t3/worktrees/ab12/repo"
-  let path = self.write_review_file()
-
-  ignore(
-    review_in(
-      self.context([("T3CODE_THREAD_ID", "t3-w")]),
-      review_args(path),
-      self.review_cloud(),
-    ),
-  )
 }
 
 ///|

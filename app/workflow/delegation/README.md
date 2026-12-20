@@ -1,7 +1,7 @@
 # 起動とローカルレビューの状態遷移
 
-`launch`・`review`（AppとT3 Code）・`state --request`・`resolve`・`name` と、それらが共有するセッションの状態遷移。
-Cloudでのレビュー（Codex CLI）と `cloud` コマンドは含まず、`review` が `cloud` 引数で受け取る関数（`cloud` パッケージ）に渡す。
+`launch`・`review`（Codex App）・`state --request`・`resolve`・`name` と、それらが共有するセッションの状態遷移。
+Cloudでのレビュー（Codex CLI）は、`review` が `cloud` 引数で受け取る関数（`cloud` パッケージ）に渡す。
 
 | 公開する関数・型                        | 内容                                              |
 | --------------------------------------- | ------------------------------------------------- |
@@ -11,7 +11,6 @@ Cloudでのレビュー（Codex CLI）と `cloud` コマンドは含まず、`re
 | `resolve(args, env, which~)`            | `resolve`                                         |
 | `name(args, env, which~)`               | `name`                                            |
 | `check_kept(previous, current, keys)`   | `review` と `cloud-review` の「元の値を保つ」検査 |
-| `Ports`、`ports_of(host)`               | Appの呼び出しと状態の保存                         |
 
 `which` は `cli/route.mbt` の分岐が `@which.in_env(env)` を渡す。
 `review` の `cloud` は、`HARNEXUS_EXECUTION_ENV` などが Claude Code または Codex のCloudと宣言する場合に呼ばれ、ホスト不明のCloudは `review` の拒否になる。
@@ -53,5 +52,5 @@ Cloudレビューは `taskId`・`workerAI`・`checkout` を、Appのレビュー
 ## 試験
 
 - `moon test` の `delegation`: 模擬のApp・Git・テンプレート・pr-wakeを注入し、実際のファイルへ状態を保存して、送信の順序、排他作成の競合、状態が書き換わった場合、記録を残す失敗、拒否、`resolve`、レビューの継続、`name` を確かめる。
-- `test/recordings`: `launch-*`、`resolve-*`、`state-request-*`、`name-*`、`review-*` を、期待値と照らす（stdout・stderr・終了コード・状態・Appへの要求・pr-wakeとT3 CLIの呼び出し）。
+- `test/recordings`: `launch-*`、`resolve-*`、`state-request-*`、`name-*`、`review-*` を、期待値と照らす（stdout・stderr・終了コード・状態・Appへの要求・pr-wakeの呼び出し）。
 - `test/test_session.py`: 複数の実行にまたがる流れ（結果不明からの再開、レビューの継続、拒否、送信中に死んだ実行、同時起動）を、同じ期待値と照らす。

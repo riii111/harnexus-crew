@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stand-in for the t3 CLI: records each run's arguments, directory and stdin in $FAKE_DIR, then replays the planned output.
+# Stand-in for the Codex CLI: records each run's arguments, directory and stdin in $FAKE_DIR, then replays the planned output.
 # Run n reads out.n, exit.n, stderr.n and sleep.n from $FAKE_DIR.
 dir="$FAKE_DIR"
 n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))

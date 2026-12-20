@@ -1,5 +1,9 @@
 ///|
 async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
+  if @environment.app_of(env) is T3 && !(command is (Environment | Check)) {
+    @failure.fail("T3 Code is unsupported. Run Crew from the Codex App")
+  }
+
   let which = @which.in_env(env)
 
   match command {
@@ -22,7 +26,6 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @delegation.check_model_settings(env)
       @prompt.check_templates(env)
     }
-    Cloud(args) => @cloud.open_chat(args, env)
   }
 }
 

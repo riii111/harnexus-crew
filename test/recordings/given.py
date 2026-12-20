@@ -18,16 +18,13 @@ WORKER = {"HARNEXUS_CALL_SOCKET": "{{bridge}}", "CODEX_THREAD_ID": "w1"}
 CALLER = {"HARNEXUS_CALL_SOCKET": "{{bridge}}", "CODEX_THREAD_ID": "caller"}
 REMOTE = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_SESSION_ID": "worker-session"}
 SOCKET = {"HARNEXUS_CALL_SOCKET": "{{bridge}}"}
-T3_WORKER = {"T3CODE_THREAD_ID": "w1"}
 REVIEW = ["review", "--request", "review.json"]
 LAUNCH = ["launch", "--request", "launch.json"]
 SERVE = ["adapter", "serve", "--id", "taskctl"]
-LINK_SESSION = ["cloud", "--link", "session_01NfjPqrDm5ZNRA1m484J4Kt"]
 NAME = ["name", "--pr", "https://github.com/o/r/pull/3"]
 STATUS = ["watch", "--status"]
 LAUNCH_STATE = ["state", "--request", "launch.json"]
 SENT = ["resolve", "--request", "launch.json", "--sent"]
-PROMPT = ["cloud", "--prompt-file", "prompt.md"]
 ASK = ["review", "--request", "review.json", "--ask", "q.md"]
 NOT_SENT = ["resolve", "--request", "launch.json", "--not-sent"]
 SKILLS = {"skills": "test/fixtures/task-skills"}
@@ -104,7 +101,6 @@ PENDING_LAUNCH = {
     **LAUNCH_FILES,
     "state/harnexus-crew/launch/6279de90d3447943/pending.json": '{"status": "unknown", "tool": "create_thread", "arguments": {"prompt": "P", "target": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}, "title": "Impl TR1", "model": "claude-sonnet-5-5", "thinking": "high"}, "request": {"taskId": "TR1", "documentRefs": ["https://example.com/task"], "completionTarget": "draft_pr", "projectId": "project"}, "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}}}',
 }
-T3_REVIEW = review_files(checkout="{{home}}/.t3/worktrees/ab12/repo")
 CODEX_APPROVAL = '{"type":"thread.started","thread_id":"01a18d52-e03a-74c1-a50e-4e697b47172b"}\n{"type":"turn.started"}\n{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"判定: LGTM"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n'
 CODEX_OK = {"codex": {"stdout": CODEX_APPROVAL}}
 WATCH_OK = {"pr-wake": {"stdout": '{"watched":"https://github.com/o/r/pull/3"}\n'}}
@@ -210,17 +206,6 @@ PROJECTS = reply(
     },
 )
 
-OPENED = [
-    reply(
-        "cloud_open",
-        "done",
-        result={
-            "threadId": "cloud-chat",
-            "cloudSessionId": "session_01NfjPqrDm5ZNRA1m484J4Kt",
-            "url": "https://claude.ai/code/session_01NfjPqrDm5ZNRA1m484J4Kt",
-        },
-    )
-]
 NAMED = [reply("name_thread", "done")]
 REVIEW_CREATED = [PROJECTS, reply("create_thread", "done", threadId="r1", model="gpt-6.2-sol", effort="high")]
 WORKER_CREATED = [reply("create_thread", "done", threadId="w1", model="gpt-6.1-terra", effort="xhigh")]
@@ -232,7 +217,6 @@ def case(name, expect, **fields):
 
 adapter = partial(case, kind="session", argv=SERVE)
 check = partial(case, argv=["check"])
-cloud = partial(case, argv=LINK_SESSION, env=WORKER)
 cloud_review = partial(
     case,
     argv=REVIEW,

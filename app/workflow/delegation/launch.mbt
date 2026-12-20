@@ -123,14 +123,9 @@ async fn launch_locked(
     sent["prompt"] = Json::string(prompt + worker_guidance(caller, generation))
     { ..session, ports: gate_ports(ctx.ports, generation, event_id), }
   } else {
-    let app = match @environment.app_of(ctx.env) {
-      T3 => "T3 Code"
-      Codex => "Codex App"
-    }
-
     sent["prompt"] = Json::string(
       prompt +
-      "\n\n起動元のチャット（\{app}）: \{caller}\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
+      "\n\n起動元のチャット（Codex App）: \{caller}\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\n",
     )
     session
   }

@@ -1,7 +1,6 @@
 ///|
 priv struct Context {
   env : @environment.Env
-  host : @host.Host
   ports : Ports
   recover_child : async (Map[String, Json]) -> @bridge.CallAnswer noraise
   origin : async (String) -> Bool raise @failure.TaskFailed
@@ -19,12 +18,12 @@ fn Context::of_env(
   env : @environment.Env,
   which~ : (String) -> String?,
 ) -> Context {
-  let host = @host.host_of(env, which~)
-
   {
     env,
-    host,
-    ports: ports_of(host),
+    ports: {
+      call: (caller, tool, args) => @bridge.call_app(env, caller, tool, args),
+      save: (path, data, exclusive) => @store.save_json(path, data, exclusive~),
+    },
     recover_child: fields => {
       @bridge.recover_child(env, which("harnexus"), fields)
     },
@@ -32,18 +31,10 @@ fn Context::of_env(
     history: parent => {
       @bridge.read_autonomy_history(env, which("harnexus"), parent)
     },
-    review_project: host.review_project,
+    review_project: caller => @host.find_codex_review_project(env, caller),
     probe: @request.FileProbe::of_machine(),
     git: @git.Git::of_env(env),
     prompt: (kind, fields) => @prompt.render_task_prompt(env, kind, fields),
     pr_wake: args => @prwake.call(env, args),
-  }
-}
-
-///|
-fn ports_of(host : @host.Host) -> Ports {
-  {
-    call: host.call,
-    save: (path, data, exclusive) => @store.save_json(path, data, exclusive~),
   }
 }

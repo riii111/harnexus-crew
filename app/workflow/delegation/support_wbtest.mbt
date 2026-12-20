@@ -12,7 +12,7 @@ struct Rig {
   head : Ref[String]
   base : Ref[String]
   /// Where the worker's checkout is, which depends on the app.
-  mut checkout_path : String
+  checkout_path : String
   /// The kind of each prompt template filled and the reply it was filled for, as `kind:reply_to`.
   prompts : Array[String]
 }
@@ -47,7 +47,6 @@ fn Rig::state_dir(self : Rig, kind : String, key : String) -> String {
 /// The context of a run: the app answers from the rig's list, Git is at the rig's head, and the templates and pr-wake are stand-ins.
 fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
   let env = self.env(extra)
-  let host = @host.host_of(env, which=_ => None)
   let checkout = self.checkout()
   let head = self.head
   let base = self.base
@@ -70,45 +69,39 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
 
   {
     env,
-    host,
     ports,
     recover_child: fields => (ports.call)("w1", "autonomy_recover", fields),
     origin: _ => false,
     history: _ => None,
-    review_project: match @environment.app_of(env) {
-      T3 => host.review_project
-      Codex => _ => "p-review"
-    },
+    review_project: _ => "p-review",
     probe: {
       path_exists: _ => true,
       is_directory: _ => true,
       resolve_real_path_or_self: path => path,
     },
     git: @git.Git::new(
-      {
-        run: (argv, _) => {
-          let words = argv.join(" ")
-          let after = words
-            .find("-C \{checkout} ")
-            .map(at => at + checkout.length() + 4)
-            .unwrap_or(0)
+      (argv, _) => {
+        let words = argv.join(" ")
+        let after = words
+          .find("-C \{checkout} ")
+          .map(at => at + checkout.length() + 4)
+          .unwrap_or(0)
 
-          let out = match words[after:].to_owned() {
-            "rev-parse --show-toplevel" => checkout
-            "rev-parse HEAD" => head.val
-            "rev-parse --symbolic-full-name --verify --end-of-options base" =>
-              "refs/heads/base"
-            "rev-parse --symbolic-full-name --verify --end-of-options other" =>
-              "refs/heads/other"
-            "rev-parse --verify refs/heads/base^{commit}" => base.val
-            "rev-parse --verify refs/heads/other^{commit}" => HEAD_1
-            other if other.has_prefix("merge-base ") =>
-              other.split(" ").collect()[1].to_owned()
-            other => abort("git was asked for \{other}")
-          }
+        let out = match words[after:].to_owned() {
+          "rev-parse --show-toplevel" => checkout
+          "rev-parse HEAD" => head.val
+          "rev-parse --symbolic-full-name --verify --end-of-options base" =>
+            "refs/heads/base"
+          "rev-parse --symbolic-full-name --verify --end-of-options other" =>
+            "refs/heads/other"
+          "rev-parse --verify refs/heads/base^{commit}" => base.val
+          "rev-parse --verify refs/heads/other^{commit}" => HEAD_1
+          other if other.has_prefix("merge-base ") =>
+            other.split(" ").collect()[1].to_owned()
+          other => abort("git was asked for \{other}")
+        }
 
-          { status: 0, stdout: "\{out}\n", stderr: "", }
-        },
+        { status: 0, stdout: "\{out}\n", stderr: "", }
       },
       env,
     ),

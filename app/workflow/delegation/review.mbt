@@ -96,7 +96,7 @@ async fn review_locked(
     ctx, request, session, args, autonomy,
   )
   let fields = candidate.build_reviewer_fields(
-    (ctx.host.reply_to)(request.worker_ai.name()),
+    request.worker_ai.name(),
     ctx.probe,
   )
 
@@ -173,9 +173,7 @@ async fn verify_review_caller(
   generation : String?,
 ) -> AutonomousLaunch? raise @failure.TaskFailed {
   if request.worker_chat_id is Some(id) && id != caller {
-    @failure.fail(
-      "workerChatId in the request must equal \{ctx.host.thread_variable}",
-    )
+    @failure.fail("workerChatId in the request must equal CODEX_THREAD_ID")
   }
 
   let delegated = (ctx.origin)(caller)
@@ -377,7 +375,7 @@ async fn read_review_request(
 ) -> @request.ReviewRequest raise @failure.TaskFailed {
   @request.ReviewRequest::from_json(
     @store.read_regular_json(path),
-    Worktrees(ctx.host.worktrees),
+    Worktrees(ctx.env.worktrees()),
     ctx.probe,
     ctx.git,
   )

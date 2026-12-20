@@ -15,14 +15,11 @@ import {
 pub struct Git {
   // private fields
 }
-pub fn Git::new(GitRunner, @environment.Env) -> Self
+pub fn Git::new(async (Array[String], Map[String, String]) -> @boundary.CommandOutput raise @boundary.CommandFailed, @environment.Env) -> Self
 pub fn Git::of_env(@environment.Env) -> Self
 pub async fn Git::run(Self, String, Array[String]) -> String raise @failure.TaskFailed
 
-pub(all) struct GitRunner {
-  run : async (Array[String], Map[String, String]) -> @boundary.CommandOutput raise @boundary.CommandFailed
-}
-
 // Type aliases
+pub type GitRunner = async (Array[String], Map[String, String]) -> @boundary.CommandOutput raise @boundary.CommandFailed
 
 // Traits

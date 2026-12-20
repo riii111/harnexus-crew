@@ -53,7 +53,7 @@ pub fn check_templates(
 ) -> Json raise @failure.TaskFailed {
   let config_path = template_config_path(env)
   if !@store.path_exists(config_path) {
-    return checked(None, None, Json::null(), Json::null())
+    return checked(None, None, Json::null())
   }
 
   let config = read_config(config_path)
@@ -61,7 +61,6 @@ pub fn check_templates(
     ignore(render_as(Worker, path, @request.sample_worker_fields()))
   }
 
-  let mut t3 = Json::null()
   let mut cursor = Json::null()
 
   if config.reviewer is Some(path) {
@@ -69,11 +68,10 @@ pub fn check_templates(
       ignore(render_as(Reviewer, path, @request.sample_reviewer_fields(reply)))
     }
 
-    t3 = check_t3_readiness(path)
     cursor = check_reply_readiness(path, "Cursor")
   }
 
-  checked(config.worker, config.reviewer, t3, cursor)
+  checked(config.worker, config.reviewer, cursor)
 }
 
 ///|
@@ -117,44 +115,25 @@ fn read_text(path : String) -> String raise @failure.TaskFailed {
 }
 
 ///|
-/// The reply of a worker in T3 Code.
-const T3_REPLY : String = "T3"
-
-///|
-fn check_t3_readiness(path : String) -> Json {
-  // A template written before T3 Code must still be installable, and the review in T3 Code refuses it before sending, so the T3 reply is reported apart instead of failing the check.
-  check_reply_readiness(path, T3_REPLY)
-}
-
-///|
 fn check_reply_readiness(path : String, reply : String) -> Json {
   try {
     ignore(render_as(Reviewer, path, @request.sample_reviewer_fields(reply)))
-    object([("ready", Json::boolean(true))])
+    Json::object({ "ready": true })
   } catch {
     @failure.TaskFailed(reason) =>
-      object([("ready", Json::boolean(false)), ("reason", Json::string(reason))])
+      Json::object({ "ready": false, "reason": Json::string(reason) })
   }
 }
 
 ///|
-fn checked(
-  worker : String?,
-  reviewer : String?,
-  t3 : Json,
-  cursor : Json,
-) -> Json {
-  object([
-    (
-      "templates",
-      object([
-        ("worker", name_or_null(worker)),
-        ("reviewer", name_or_null(reviewer)),
-      ]),
-    ),
-    ("t3", t3),
-    ("cursor", cursor),
-  ])
+fn checked(worker : String?, reviewer : String?, cursor : Json) -> Json {
+  Json::object({
+    "templates": Json::object({
+      "worker": name_or_null(worker),
+      "reviewer": name_or_null(reviewer),
+    }),
+    "cursor": cursor,
+  })
 }
 
 ///|
@@ -163,9 +142,4 @@ fn name_or_null(path : String?) -> Json {
     Some(path) => Json::string(path)
     None => Json::null()
   }
-}
-
-///|
-fn object(members : Array[(String, Json)]) -> Json {
-  Json::object(Map::from_array(members))
 }
