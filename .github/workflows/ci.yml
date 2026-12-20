@@ -43,8 +43,8 @@ jobs:
       - name: Check Nix formatting
         if: runner.os == 'Linux'
         run: nix fmt --no-write-lock-file -- --check flake.nix
-      - name: Check task rules and README
-        run: moon run scripts/task_rules -- --check
+      - name: Check step assignments and README
+        run: moon run scripts/step_assignments -- --check
       - name: Check formatting
         run: moon fmt --check
       - name: Check blank lines

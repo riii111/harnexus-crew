@@ -1,6 +1,6 @@
 ///|
 priv struct Row {
-  step : @rules.Step
+  step : String
   parts : Map[(String, String?, Bool), Map[String, (Json, Int32?)]]
 }
 
@@ -18,20 +18,16 @@ fn Rows::new() -> Rows {
 fn Rows::add(
   self : Rows,
   task : String?,
-  step : @rules.Step,
-  status : @rules.Status,
+  assignment : @assignments.Assignment,
   reference : Json,
-  owner? : String,
   reason? : String,
   carry~ : Bool = false,
   count~ : Int32? = Some(1),
-) -> Unit raise @failure.TaskFailed {
-  guard step.actor(status, owner?) is Some(actor) else {
-    @failure.fail("invalid task step \{step.wire()} \{status.wire()}")
-  }
-  let key = (task, step.order(), actor.wire())
-  let group = self.groups.get_or_default(key, { step, parts: {}, })
-  let part = (status.wire(), reason, carry)
+) -> Unit {
+  let row = assignment.row()
+  let key = (task, row.order, row.actor)
+  let group = self.groups.get_or_default(key, { step: row.step, parts: {}, })
+  let part = (row.status, reason, carry)
   let entries = group.parts.get_or_default(part, {})
   entries[reference.stringify()] = (reference, if carry { None } else { count })
   group.parts[part] = entries
@@ -104,7 +100,7 @@ fn Rows::render(self : Rows, overall : Map[String, String]) -> Array[Json] {
     result.push({
       "task": task.map(Json::string).unwrap_or(Json::null()),
       "overall": current,
-      "step": self.groups[key].step.wire(),
+      "step": self.groups[key].step,
       "actor": actor,
       "count": count_json(count),
       "status": status,

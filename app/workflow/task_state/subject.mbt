@@ -1,6 +1,12 @@
 ///|
+pub(all) enum SessionKind {
+  Implementation
+  IndependentReview
+}
+
+///|
 pub(all) enum Subject {
-  Session(String, @rules.Step, String)
+  Session(String, SessionKind, String)
   Pull(String, String)
   Scope(String)
   Other
@@ -24,7 +30,7 @@ pub fn subject(key : String) -> Subject {
     "launch" | "review" => {
       guard rest.rev_find(":") is Some(i) else { return Other }
 
-      let step : @rules.Step = if kind == "review" {
+      let step : SessionKind = if kind == "review" {
         IndependentReview
       } else {
         Implementation

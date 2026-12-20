@@ -55,6 +55,7 @@ class WakeCliTest(unittest.TestCase):
             listed = monitor.run("list", "--actor", "orchestrator", legacy=True)
 
         self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn(f"cannot lock {lock.name}", blocked.stderr)
         self.assertEqual([(row["task"], row["step"], row["status"]) for row in listed["rows"]],
                          [("TR1", "implementation", "stalled")])
         self.assertFalse(monitor.events.exists())

@@ -90,7 +90,7 @@ fn Report::summary(self : Report, delivery : Json) -> Json {
       is ("collection_unavailable" | "unavailable" | "binding_unconfirmed") ||
       reason.has_prefix("ci_unknown:")
     })
-  {
+  let fields : Map[String, Json] = {
     "findings": @json.to_json(self.survey.findings),
     "delivery": Json::array(pending.map(item => @jsonio.field(item, "outcome"))),
     "reviews": Json::object(reviews),
@@ -101,6 +101,12 @@ fn Report::summary(self : Report, delivery : Json) -> Json {
       "observed"
     },
   }
+
+  if self.collection_error is Some(detail) {
+    fields["collectionError"] = Json::string(detail)
+  }
+
+  Json::object(fields)
 }
 
 ///|

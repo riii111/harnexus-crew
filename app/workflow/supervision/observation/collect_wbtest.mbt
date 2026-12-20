@@ -13,11 +13,11 @@ fn launch(task : String, worker : String) -> Json {
 }
 
 ///|
-fn spec(worker : String) -> Json {
+fn spec(worker : String, prs~ : Array[Json] = []) -> Json {
   {
     "worker": Json::string(worker),
     "acknowledged": false,
-    "prs": [],
+    "prs": Json::array(prs),
     "prsKnown": true,
   }
 }
@@ -219,6 +219,19 @@ async test "partial scope gaps preserve the other worker and CI failure without 
     assert_eq(field(pr, "observedAt"), @json.to_json(1000))
     assert_eq(field(pr, "issues"), [Json::string("ci_failed:\{URL}:h")])
   }
+}
+
+///|
+async test "a manifest-only PR exposes CI failure even without a watch" {
+  let result = observe(fixture([launch("team", "w")]), {
+    "team": spec("w", prs=[Json::string(URL)]),
+  })
+  let pr = field(result, "pr:team:\{URL}")
+
+  assert_eq(field(pr, "issues"), [
+    Json::string("pr_watch_unavailable:\{URL}"),
+    Json::string("ci_failed:\{URL}:h"),
+  ])
 }
 
 ///|

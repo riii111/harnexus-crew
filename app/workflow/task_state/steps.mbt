@@ -2,10 +2,10 @@
 fn Rows::session(
   self : Rows,
   name : String,
-  step : @rules.Step,
+  step : SessionKind,
   key : String,
   target : Json,
-) -> Unit raise @failure.TaskFailed {
+) -> Unit {
   let fields : Map[String, Json] = { "session": Json::string(key) }
 
   if @jsonio.field(target, "version") is Object(version) {
@@ -22,11 +22,9 @@ fn Rows::session(
     !issues.contains("binding_unconfirmed") {
     self.add(
       Some(name),
-      step,
-      if step == Implementation {
-        Working
-      } else {
-        Requested
+      match step {
+        Implementation => ImplementationWorking
+        IndependentReview => IndependentReviewRequested
       },
       Json::object(fields),
     )
@@ -37,8 +35,7 @@ fn Rows::session(
     if @jsonio.field(review, "basis") is String(basis) {
       self.add(
         Some(name),
-        ReviewReturn,
-        Processed,
+        ReviewReturnProcessed,
         Json::object(fields),
         reason=basis,
       )
@@ -48,8 +45,7 @@ fn Rows::session(
         .filter(s => s != "")
       self.add(
         Some(name),
-        ReviewReturn,
-        Unconfirmed,
+        ReviewReturnUnconfirmed,
         Json::object(fields),
         reason=reasons.join(":"),
       )
@@ -58,16 +54,29 @@ fn Rows::session(
 }
 
 ///|
-fn Rows::conditions(
-  self : Rows,
-  review : Review,
-) -> Unit raise @failure.TaskFailed {
+fn Rows::conditions(self : Rows, review : Review) -> Unit {
   for condition in array(@jsonio.field(review.request, "conditions")) {
-    let step : @rules.Step = if @jsonio.field(condition, "when")
-      is String("before_merge") {
-      MergeCondition
+    let before = @jsonio.field(condition, "when") is String("before_merge")
+
+    let assignment : @assignments.Assignment = if @jsonio.field(
+        condition, "accepted",
+      )
+      is True {
+      if before {
+        MergeConditionAccepted
+      } else {
+        FollowUpAccepted
+      }
     } else {
-      FollowUp
+      let owner = @assignments.condition_owner(
+        text(@jsonio.field(condition, "owner")),
+      )
+
+      if before {
+        MergeConditionOpen(owner)
+      } else {
+        FollowUpOpen(owner)
+      }
     }
 
     let reference : Json = {
@@ -80,17 +89,7 @@ fn Rows::conditions(
       "recordedFor": review.head,
       "current": review.matches_head.map(Json::boolean).unwrap_or(Json::null()),
     }
-    self.add(
-      Some(review.task),
-      step,
-      if @jsonio.field(condition, "accepted") is True {
-        Accepted
-      } else {
-        Open
-      },
-      reference,
-      owner=text(@jsonio.field(condition, "owner")),
-    )
+    self.add(Some(review.task), assignment, reference)
   }
 }
 
@@ -103,12 +102,7 @@ fn quantity(checks : Json, key : String) -> Int32 {
 }
 
 ///|
-fn Rows::checks(
-  self : Rows,
-  name : String,
-  url : String,
-  facts : Json,
-) -> Unit raise @failure.TaskFailed {
+fn Rows::checks(self : Rows, name : String, url : String, facts : Json) -> Unit {
   let checks = @jsonio.field(facts, "checks")
   if quantity(checks, "required") == 0 {
     return
@@ -117,12 +111,11 @@ fn Rows::checks(
   let reference : Json = { "pr": url, "head": @jsonio.field(facts, "head") }
   let pending = quantity(checks, "pending")
   if pending > 0 {
-    self.add(Some(name), Ci, Pending, reference, count=Some(pending))
+    self.add(Some(name), CiPending, reference, count=Some(pending))
   } else if quantity(checks, "failed") == 0 {
     self.add(
       Some(name),
-      Ci,
-      Passed,
+      CiPassed,
       reference,
       count=Some(quantity(checks, "passed")),
     )
@@ -137,7 +130,7 @@ fn Rows::finding(
   reason : String,
   carry : Bool,
   facts : Json,
-) -> Unit raise @failure.TaskFailed {
+) -> Unit {
   let (name, detail) = match reason.find(":") {
     Some(i) => (reason[:i].to_owned(), reason[i + 1:].to_owned())
     None => (reason, "")
@@ -145,27 +138,23 @@ fn Rows::finding(
 
   match kind {
     Scope(task) =>
-      self.add(Some(task), All, Unobservable, { "task": task }, reason~, carry~)
-    Other =>
-      self.add(None, All, Unobservable, { "record": key }, reason~, carry~)
+      self.add(Some(task), AllUnobservable, { "task": task }, reason~, carry~)
+    Other => self.add(None, AllUnobservable, { "record": key }, reason~, carry~)
     Session(task, step, _) => {
-      let (stage, status) : (@rules.Step, @rules.Status) = match name {
-        "crew_pending" => (Handoff, Pending)
-        "binding_unconfirmed" => (Handoff, Unconfirmed)
-        "stalled" => (step, Stalled)
-        "failed" => (step, Failed)
-        "interrupted" => (step, Interrupted)
-        _ => (step, Unobservable)
+      let assignment : @assignments.Assignment = match (step, name) {
+        (_, "crew_pending") => HandoffPending
+        (_, "binding_unconfirmed") => HandoffUnconfirmed
+        (Implementation, "stalled") => ImplementationStalled
+        (Implementation, "failed") => ImplementationFailed
+        (Implementation, "interrupted") => ImplementationInterrupted
+        (Implementation, _) => ImplementationUnobservable
+        (IndependentReview, "stalled") => IndependentReviewStalled
+        (IndependentReview, "failed") => IndependentReviewFailed
+        (IndependentReview, "interrupted") => IndependentReviewInterrupted
+        (IndependentReview, _) => IndependentReviewUnobservable
       }
 
-      self.add(
-        Some(task),
-        stage,
-        status,
-        { "session": key },
-        reason=name,
-        carry~,
-      )
+      self.add(Some(task), assignment, { "session": key }, reason=name, carry~)
     }
     Pull(task, url) => {
       let value : Json = if detail.has_prefix(url + ":") {
@@ -177,8 +166,7 @@ fn Rows::finding(
       if name == "review_unresolved" {
         self.add(
           Some(task),
-          ReviewThreads,
-          Unresolved,
+          ReviewThreadsUnresolved,
           { "pr": url, "thread": value },
           carry~,
         )
@@ -191,15 +179,15 @@ fn Rows::finding(
         { "pr": url, "head": value }
       }
 
-      let (step, status, count) : (@rules.Step, @rules.Status, Int32?) = match
-        name {
-        "ci_failed" => (Ci, Failed, failed_count(facts, value))
-        "ci_unknown" => (Ci, RequiredUnknown, None)
-        "pr_conflict" => (Conflict, Conflicting, Some(1))
-        "pr_merged" | "pr_closed" => (Completion, ReportUnconfirmed, Some(1))
-        _ => (Pr, Unobservable, Some(1))
+      let (assignment, count) : (@assignments.Assignment, Int32?) = match name {
+        "ci_failed" => (CiFailed, failed_count(facts, value))
+        "ci_unknown" => (CiRequiredUnknown, None)
+        "pr_conflict" => (ConflictConflicting, Some(1))
+        "pr_merged" | "pr_closed" => (CompletionReportUnconfirmed, Some(1))
+        _ => (PrUnobservable, Some(1))
       }
-      self.add(Some(task), step, status, reference, reason=name, count~, carry~)
+
+      self.add(Some(task), assignment, reference, reason=name, count~, carry~)
     }
   }
 }
