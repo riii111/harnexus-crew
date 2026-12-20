@@ -22,7 +22,7 @@ def respond(command, args):
             return {"outcome": "done", "childThreadId": child, "observedAt": int(time.time() * 1000),
                     "turnId": "turn", "status": "inProgress", "progressToken": "active"}
 
-        if args[:2] == ["observer", "event"]:
+        if args == ["observer", "event", "watcher"]:
             with Path(os.environ["TEST_EVENTS"]).open("a") as log:
                 print(json.dumps(json.load(sys.stdin)), file=log)
 
