@@ -1,5 +1,5 @@
 ///|
-async test "launch fields, validation order and duplicate documents" {
+async test "launch checks the task ID before completion target and rejects duplicate documents" {
   for
     (input, expected) in [
       (
@@ -31,7 +31,8 @@ async test "launch fields, validation order and duplicate documents" {
         "refused: documentRefs must be a nonempty list of paths or URLs",
       ),
     ] {
-    assert_eq(launch(input), expected, msg=input)
+    let actual = launch(input)
+    assert_eq((input, actual), (input, expected))
   }
 }
 
@@ -137,7 +138,8 @@ async test "review checkouts use the real repository root in app worktrees and C
       ("symlink to worktree", "/fx/link", app, top, accepted_review()),
     ] {
     let text = REVIEW.replace_all(old=top, new=path)
-    assert_eq(review(text, scope~, script=toplevel(root)), result, msg=label)
+    let actual = review(text, scope~, script=toplevel(root))
+    assert_eq((label, actual), (label, result))
   }
 }
 
@@ -290,29 +292,30 @@ async test "a recorded review base is kept until explicitly updated" {
 
   for (previous, update, answers, result) in cases {
     let script = candidate_script(answers)
-    assert_eq(
-      run_candidate(script, Some(previous), update),
-      result,
-      msg=Json::object(previous).stringify(),
-    )
+    let label = Json::object(previous).stringify() + " update-base=\{update}"
+    let actual = run_candidate(script, Some(previous), update)
+    assert_eq((label, actual), (label, result))
   }
 }
 
 ///|
 async test "a review base must be an ancestor on a local or remote branch" {
   for
-    (answers, result) in [
+    (label, answers, result) in [
       (
+        "tag",
         {
           "rev-parse --symbolic-full-name --verify --end-of-options main": "refs/tags/main",
         },
         "refused: baseBranch must name a local or remote branch",
       ),
       (
+        "unrelated branch",
         { "merge-base b1 h1": "other" },
         "refused: review base must be an ancestor of head",
       ),
       (
+        "remote branch",
         {
           "rev-parse --symbolic-full-name --verify --end-of-options main": "refs/remotes/origin/main",
           "rev-parse --verify refs/remotes/origin/main^{commit}": "b1",
@@ -320,11 +323,8 @@ async test "a review base must be an ancestor on a local or remote branch" {
         "ok base=b1 head=h1",
       ),
     ] {
-    assert_eq(
-      run_candidate(candidate_script(answers), None, false),
-      result,
-      msg=result,
-    )
+    let actual = run_candidate(candidate_script(answers), None, false)
+    assert_eq((label, actual), (label, result))
   }
 }
 

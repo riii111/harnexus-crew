@@ -65,9 +65,9 @@ fn leave_marker(args : Array[String]) -> Json {
   try {
     let made = @storage.write_exclusive(
       marker,
-      object([("pid", pid)]).stringify(),
+      ({ "pid": pid } : Json).stringify(),
     )
-    object([("ok", Json::boolean(made))])
+    { "ok": Json::boolean(made) }
   } catch {
     failed => refused(failed.user_message())
   }
@@ -231,11 +231,6 @@ fn now_millis() -> Int64 {
 ///|
 fn now_millis_json() -> Json {
   Json::number(now_millis().to_double())
-}
-
-///|
-fn object(members : Array[(String, Json)]) -> Json {
-  Json::object(Map::from_array(members))
 }
 
 ///|

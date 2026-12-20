@@ -1,5 +1,5 @@
 ///|
-test "valid and rejected template settings" {
+test "template paths are optional but must be absolute and unknown fields are rejected" {
   for
     (input, expected) in [
       (
@@ -22,7 +22,8 @@ test "valid and rejected template settings" {
         "{\"templates\":{\"x\":1}}", "/c/task.json is invalid: unknown field \"templates.x\"",
       ),
     ] {
-    assert_eq(read(input), expected, msg=input)
+    let actual = read(input)
+    assert_eq((input, actual), (input, expected))
   }
 }
 

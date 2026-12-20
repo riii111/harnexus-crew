@@ -63,7 +63,8 @@ test "runnable paths are resolved by name, search path and working directory" {
         None,
       ),
     ] {
-    assert_eq(find(name, path, cwd, only(files)), expected, msg=label)
+    let actual = find(name, path, cwd, only(files))
+    assert_eq((label, actual), (label, expected))
   }
 }
 

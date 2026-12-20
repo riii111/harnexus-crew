@@ -1,5 +1,5 @@
 ///|
-test "project sources, empty lists and fallbacks" {
+test "structured projects take priority even when empty, then projects and text are tried" {
   for
     (input, expected) in [
       (
@@ -25,7 +25,8 @@ test "project sources, empty lists and fallbacks" {
         "[2]",
       ),
     ] {
-    assert_eq(projects_of(input), expected, msg=input)
+    let actual = projects_of(input)
+    assert_eq((input, actual), (input, expected))
   }
 }
 

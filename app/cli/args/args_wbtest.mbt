@@ -47,7 +47,7 @@ test "help takes precedence over a missing request but not a bad option" {
 }
 
 ///|
-test "review and resolve accept only compatible options" {
+test "review validates request and recovery options and resolve keeps the thread ID" {
   check_commands([
     (
       "review",
@@ -112,7 +112,7 @@ test "the command determines which options are required" {
 }
 
 ///|
-test "Unicode is preserved in option names and values" {
+test "splitting at the first equals sign preserves Unicode names and values" {
   check_commands([
     ("check", ["--\u{1F600}=1"], "usage: Unknown option '--\u{1F600}'"),
     ("check", ["--\u{E9}=1"], "usage: Unknown option '--\u{E9}'"),
@@ -123,11 +123,9 @@ test "Unicode is preserved in option names and values" {
 ///|
 fn check_commands(rows : Array[(String, Array[String], String)]) -> Unit raise {
   for (command, args, expected) in rows {
-    assert_eq(
-      describe_parse(command, args),
-      expected,
-      msg=command + " " + args.join(" "),
-    )
+    let invocation = command + " " + args.join(" ")
+    let actual = describe_parse(command, args)
+    assert_eq((invocation, actual), (invocation, expected))
   }
 }
 

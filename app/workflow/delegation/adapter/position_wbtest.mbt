@@ -1,5 +1,5 @@
 ///|
-async test "linked and continued records are confirmed in order and only later reviews are taken" {
+async test "linked and continued records are confirmed in order and only later reviews are taken once" {
   with_place("position-after-link", (at, group) => {
     let link = connect(at, group)
     link.start("write")
@@ -20,7 +20,7 @@ async test "linked and continued records are confirmed in order and only later r
 }
 
 ///|
-async test "a continuation takes reviews after the estimated last shown record" {
+async test "a session first seen continuing records an estimated baseline and takes only later reviews" {
   with_place("position-first-continuing", (at, group) => {
     let link = connect(at, group)
     link.start("write")

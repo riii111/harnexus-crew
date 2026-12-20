@@ -62,7 +62,7 @@ test "environment markers determine the host without exposing their values" {
       "{\"environment\":\"cloud\",\"source\":\"CODEX_ENVIRONMENT_ID\",\"host\":\"codex\",\"note\":\"CODEX_ENVIRONMENT_ID is an observed variable of Codex Cloud tasks, not a documented guarantee; set HARNEXUS_EXECUTION_ENV=cloud|local to decide explicitly\"}",
     ),
     (
-      "T3 thread selects local",
+      "T3 thread selects local without a socket query",
       [("T3CODE_THREAD_ID", "t")],
       "{\"environment\":\"local\",\"source\":\"T3CODE_THREAD_ID\",\"app\":\"t3\",\"note\":\"T3 Code sets T3CODE_THREAD_ID for its agents and the commands they run\"}",
     ),
@@ -111,7 +111,8 @@ fn check_detection(
   rows : Array[(String, Array[(String, String)], String)],
 ) -> Unit raise {
   for (label, input, expected) in rows {
-    assert_eq(detected(input), expected, msg=label)
+    let actual = detected(input)
+    assert_eq((label, actual), (label, expected))
   }
 }
 
