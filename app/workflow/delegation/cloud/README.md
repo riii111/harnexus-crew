@@ -1,11 +1,6 @@
-# Cloudレビューと `cloud`
+# Cloudレビュー
 
-Claude Code・CodexのCloudセッションでの `review` と、`cloud` コマンド。
-セッションの共通の検査 `check_kept` は `delegation` を使い、App・T3 Codeの `review` は含まない。
-
-公開する関数は `review(args, env)` と `open_chat(args, env)`。
-
-`review` は `delegation::review` の `cloud` 引数へ渡す。
+`review(args, env)` は `delegation::review` の `cloud` 引数へ渡す。
 実行環境がClaude CodeまたはCodexのCloudと宣言されたときに呼ばれる。
 
 ## Cloudレビュー
@@ -54,22 +49,12 @@ JSONでない行と、オブジェクトでない行は読み飛ばす。
 レビュアーを持たないタスク、空のファイル、締切で止まった実行は失敗にする。
 `state.json` の `verdict` と `head` は変えず、`pending.json` も作らない。
 
-## `cloud`
-
-Codex AppのブリッジへCloudセッションの `cloud_open` を送り、開いたチャットの情報を返す。
-Cloud・T3 Codeでは何も送らずに拒否する。
-答えが `done` で `result` がオブジェクトなら、それをそのまま返す。
-それ以外は、`unsent` の種類（未送信と分かるもの）なら `nothing was sent`、そうでなければ `never resend; check the app` を添えて失敗にする。
-カレントディレクトリ（`cwd`）を添えて送る。
-
 ## 入力の扱い
 
 - `workerChatId` は文字列か欠落のどちらか。nullは欠落と同じに扱い、数値・配列などは拒否する。
-- カレントディレクトリを読めないとき、`cloud` は `cannot read the current directory` で失敗する。
 
 ## 試験
 
 - `moon test` の `cloud`: Codex CLIの代役 `test/native/mocks/fake-cli.sh` を実際の子プロセスとして動かし、Gitとテンプレートは差し替える。初回と再レビュー、判定済みの `head`、実行の失敗と停止、保存できなかった答え、`ask`、ロックを確かめる。
 - `test/recordings/cloud_review.py`: 1回の実行の結果を、Codex CLIの出力を変えながら、期待値と照らす。
-- `test/recordings/cloud.py`（ブリッジを使う事例）: `cloud` コマンドの要求・答え・失敗を、同じ期待値と照らす。
 - `test/test_cloud.py`: 複数回の実行にまたがる流れ（再レビュー、停止からの復旧、`ask`、ロックの取り上げ、保存済みの状態の継続）を、期待値と照らす。

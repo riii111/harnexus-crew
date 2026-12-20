@@ -127,13 +127,11 @@ fn apply_model_settings(
   match @text.nonempty(thinking) {
     Some(value) => sent["thinking"] = Json::string(value)
     None if selected.has_prefix("cursor-") =>
-      if ctx.host.supports_thinking && selected == settings.model {
+      if selected == settings.model {
         if settings.configured_thinking is Some(value) {
           sent["thinking"] = Json::string(value)
         }
       }
-    None if ctx.host.supports_thinking =>
-      sent["thinking"] = Json::string(settings.thinking)
-    None => ()
+    None => sent["thinking"] = Json::string(settings.thinking)
   }
 }

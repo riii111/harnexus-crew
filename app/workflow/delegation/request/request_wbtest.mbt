@@ -396,14 +396,14 @@ async test "the sample reviewer fields have the fields a review gives" {
   let found = resolved_candidate()
 
   assert_eq(
-    field_names(sample_reviewer_fields("T3")),
-    field_names(found.build_reviewer_fields("T3", probe())),
+    field_names(sample_reviewer_fields("Claude")),
+    field_names(found.build_reviewer_fields("Claude", probe())),
   )
 }
 
 ///|
 test "the sample reviewer fields are addressed to the reply target given" {
-  inspect(sample_reviewer_fields("T3")["reply_to"], content="T3")
+  inspect(sample_reviewer_fields("Claude")["reply_to"], content="Claude")
 }
 
 ///|
@@ -453,28 +453,17 @@ async test "a blank chat ID or one with a line break is refused as not a single 
 }
 
 ///|
-test "the caller is the thread of the app the command runs in" {
-  let cases = [
-    ("Codex", [("CODEX_THREAD_ID", "c-1")], "c-1"),
-    (
-      "T3 Code",
-      [("CODEX_THREAD_ID", "c-1"), ("T3CODE_THREAD_ID", "t-1")],
-      "t-1",
-    ),
-  ]
-
-  for entry in cases {
-    let (app, vars, thread) = entry
-    assert_eq(read_caller_id(@testkit.env_of(vars)), thread, msg=app)
-  }
+test "the caller is the Codex thread" {
+  assert_eq(
+    read_caller_id(@testkit.env_of([("CODEX_THREAD_ID", "c-1")])),
+    "c-1",
+  )
 }
 
 ///|
 async test "a caller without a thread variable is refused with the variable to set" {
   assert_eq(
-    @testkit.failure_of(() => {
-      read_caller_id(@testkit.env_of([("T3CODE_THREAD_ID", "")]))
-    }),
+    @testkit.failure_of(() => read_caller_id(@testkit.env_of([]))),
     "CODEX_THREAD_ID is not set; run harnexus-crew from a thread",
   )
 }
@@ -503,15 +492,13 @@ fn Script::new(answers : Map[String, String]) -> Script {
 
 ///|
 fn Script::runner(self : Script) -> @git.GitRunner {
-  {
-    run: (argv, _) => {
-      self.seen.push(argv)
-      let tail = query_of(argv)
-      match self.answers.get(tail) {
-        Some(out) => { status: 0, stdout: out + "\n", stderr: "", }
-        None => { status: 128, stdout: "", stderr: "fatal: unknown \{tail}\n", }
-      }
-    },
+  (argv, _) => {
+    self.seen.push(argv)
+    let tail = query_of(argv)
+    match self.answers.get(tail) {
+      Some(out) => { status: 0, stdout: out + "\n", stderr: "", }
+      None => { status: 128, stdout: "", stderr: "fatal: unknown \{tail}\n", }
+    }
   }
 }
 

@@ -13,21 +13,21 @@ ROWS = [
     ),
     g.check(
         "check-empty-templates",
-        r.result(0, stdout='{"templates":{"worker":null,"reviewer":null},"t3":null,"cursor":null}\n'),
+        r.result(0, stdout='{"templates":{"worker":null,"reviewer":null},"cursor":null}\n'),
         files={"config/harnexus/task.json": '{"templates": {}}'},
     ),
     g.check(
         "check-fixture-templates-ready",
         r.result(
             0,
-            stdout='{"templates":{"worker":"<ROOT>/skills/task-session-launch/references/worker.md","reviewer":"<ROOT>/skills/task-review-cycle/references/reviewer.md"},"t3":{"ready":true},"cursor":{"ready":true}}\n',
+            stdout='{"templates":{"worker":"<ROOT>/skills/task-session-launch/references/worker.md","reviewer":"<ROOT>/skills/task-review-cycle/references/reviewer.md"},"cursor":{"ready":true}}\n',
         ),
         seed=g.SKILLS,
         files=g.CONFIG,
     ),
     g.check(
         "check-no-config",
-        r.result(0, stdout='{"templates":{"worker":null,"reviewer":null},"t3":null,"cursor":null}\n'),
+        r.result(0, stdout='{"templates":{"worker":null,"reviewer":null},"cursor":null}\n'),
     ),
     g.check(
         "check-refuses-config-not-json",
@@ -80,24 +80,10 @@ ROWS = [
         files={"config/harnexus/task.json": '{"templates": {}, "prompts": {}}'},
     ),
     g.check(
-        "check-reviewer-not-ready-for-t3",
-        r.result(
-            0,
-            stdout='{"templates":{"worker":null,"reviewer":"<ROOT>/templates/reviewer.md"},"t3":{"ready":false,"reason":"the reviewer template <ROOT>/templates/reviewer.md: links to <ROOT>/refs/reply-T3.md, which is not a file"},"cursor":{"ready":false,"reason":"the reviewer template <ROOT>/templates/reviewer.md: links to <ROOT>/refs/reply-Cursor.md, which is not a file"}}\n',
-        ),
-        files={
-            "config/harnexus/task.json": '{"templates": {"reviewer": "{{root}}/templates/reviewer.md"}}',
-            "templates/reviewer.md": "[reply](../refs/reply-{reply_to}.md)\n",
-            "refs/reply-Codex.md": "",
-            "refs/reply-Claude.md": "",
-            "refs/reply-Cloud.md": "",
-        },
-    ),
-    g.check(
         "check-reviewer-only",
         r.result(
             0,
-            stdout='{"templates":{"worker":null,"reviewer":"<ROOT>/skills/task-review-cycle/references/reviewer.md"},"t3":{"ready":true},"cursor":{"ready":true}}\n',
+            stdout='{"templates":{"worker":null,"reviewer":"<ROOT>/skills/task-review-cycle/references/reviewer.md"},"cursor":{"ready":true}}\n',
         ),
         seed=g.SKILLS,
         files={
@@ -120,7 +106,7 @@ ROWS = [
         "check-worker-only",
         r.result(
             0,
-            stdout='{"templates":{"worker":"<ROOT>/skills/task-session-launch/references/worker.md","reviewer":null},"t3":null,"cursor":null}\n',
+            stdout='{"templates":{"worker":"<ROOT>/skills/task-session-launch/references/worker.md","reviewer":null},"cursor":null}\n',
         ),
         seed=g.SKILLS,
         files={

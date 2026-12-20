@@ -336,9 +336,6 @@ async test "requests outside the automatic lookup say why" {
   )
 
   assert_eq(legacy.delivery(done(legacy)), outside("legacy_request"))
-  let t3 = ReturnRig::new(extra=[("T3CODE_THREAD_ID", "t")])
-
-  assert_eq(t3.delivery(done(t3)), outside("t3"))
   let cloud = ReturnRig::new(extra=[("HARNEXUS_EXECUTION_ENV", "cloud")])
 
   assert_eq(cloud.delivery(done(cloud)), outside("cloud"))

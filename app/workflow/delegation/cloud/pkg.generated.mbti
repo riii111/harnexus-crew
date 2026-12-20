@@ -9,8 +9,6 @@ import {
 }
 
 // Values
-pub async fn open_chat(@workflow.CloudInput, @environment.Env) -> @json.Json raise @failure.TaskFailed
-
 pub async fn review(@workflow.ReviewInput, @environment.Env) -> @json.Json raise @failure.TaskFailed
 
 // Errors

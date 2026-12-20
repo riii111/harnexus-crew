@@ -43,10 +43,6 @@ pub async fn review_return_delivery(
     return not_applicable("cloud")
   }
 
-  if @environment.app_of(env) is T3 {
-    return not_applicable("t3")
-  }
-
   let expected = match expect_return(env, directory, shown, pick) {
     Expected(expected) => expected
     Settled(answer) => return answer

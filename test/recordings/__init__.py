@@ -3,7 +3,6 @@ from copy import deepcopy
 from . import (
     adapter,
     check,
-    cloud,
     cloud_review,
     environment,
     launch,
@@ -18,7 +17,6 @@ from . import name as naming
 ROWS = [
     *adapter.ROWS,
     *check.ROWS,
-    *cloud.ROWS,
     *cloud_review.ROWS,
     *environment.ROWS,
     *launch.ROWS,

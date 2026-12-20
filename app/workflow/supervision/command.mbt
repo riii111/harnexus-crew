@@ -11,20 +11,11 @@ pub async fn run_command(
       @status.autonomy_state_command(env, parent, generation, which~) catch {
         _ => @failure.fail("crew state unavailable")
       }
-    ["harnexus-crew", "watch", "--status"] => {
-      let args : @workflow.WatchInput = {
-        dry_run: false,
-        prs: [],
-        release: None,
-        status: true,
-        sender: false,
-        link: None,
-      }
+    ["harnexus-crew", "watch", "--status"] =>
       // The CLI diagnostic must not echo external stderr.
-      @watch.watch(args, env, which~) catch {
+      @watch.watch(Status, env, which~) catch {
         _ => @failure.fail("PR watch state unavailable")
       }
-    }
     ["harnexus" | "gh-loupe" as command, ..] => {
       let failure = "\{command} observation failed"
       guard which(command) is Some(binary) else { @failure.fail(failure) }

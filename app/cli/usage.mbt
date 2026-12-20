@@ -41,14 +41,11 @@ fn usage_line(command : String) -> String {
     "resolve" =>
       "resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]"
     "name" => "name --pr PR"
-    "watch" =>
-      "watch [--dry-run [--pr PR]... | --release PR | --status | --sender | --link PR]"
+    "watch" => "watch (--status | --link PR)"
     "monitor" =>
       "monitor (init | list | run) --manifest FILE --state FILE [--actor ACTOR] [--all]"
     "environment" => "environment"
     "check" => "check"
-    "cloud" =>
-      "cloud (--link SESSION_OR_URL | --prompt-file FILE) [--project PROJECT_ID] [--title TITLE] [--model MODEL] [--thinking THINKING]"
     other => other
   }
 }

@@ -129,31 +129,13 @@ async test "C1 real full listen queue: macOS refuses at once, Linux holds the co
 }
 
 ///|
-async test "C2 injected: a connect that keeps answering EAGAIN ends at the deadline unsent" {
+async test "C2 repeated EAGAIN yields to other tasks, times out unsent and leaves no descriptor open" {
   @testkit.serial(() => {
-    let (result, elapsed, _, _) = eagain_exchange()
+    let (result, elapsed, ticks, leaked) = eagain_exchange()
 
     assert_eq(result, "not_sent ETIMEDOUT")
     @testkit.assert_between(elapsed, 800, 1600)
-  })
-}
-
-///|
-async test "C2 injected: a connect that keeps answering EAGAIN lets other tasks run" {
-  @testkit.serial(() => {
-    let (result, _, ticks, _) = eagain_exchange()
-
-    assert_eq(result, "not_sent ETIMEDOUT")
     @testkit.assert_between(ticks, 30, 200)
-  })
-}
-
-///|
-async test "C2 injected: a connect that keeps answering EAGAIN leaves no descriptor open" {
-  @testkit.serial(() => {
-    let (result, _, _, leaked) = eagain_exchange()
-
-    assert_eq(result, "not_sent ETIMEDOUT")
     assert_eq(leaked, 0)
   })
 }

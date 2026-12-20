@@ -12,12 +12,6 @@ fn check_autonomy_host(
       "autonomous delegation requires the harnexus host; Cloud is unsupported, do not use an ungated operation",
     )
   }
-
-  if @environment.app_of(env) is T3 {
-    @failure.fail(
-      "autonomous delegation requires the harnexus host; T3 Code is unsupported",
-    )
-  }
 }
 
 ///|

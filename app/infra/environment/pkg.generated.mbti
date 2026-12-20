@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const CODEX_THREAD_VARIABLE : String = "CODEX_THREAD_ID"
+
 pub const NAME : String = "harnexus-crew"
 
 pub fn app_of(Env) -> App
@@ -20,8 +22,6 @@ pub fn read_process_env() -> Env
 pub fn resolve_caller_socket(Env) -> String? raise @failure.TaskFailed
 
 pub fn resolve_harnexus_state_path(Env) -> String raise @failure.TaskFailed
-
-pub fn thread_variable(App) -> String
 
 // Errors
 
@@ -60,9 +60,8 @@ pub fn Env::get_nonempty(Self, String) -> String?
 pub fn Env::home(Self) -> String
 pub fn Env::new(Map[String, String]) -> Self
 pub fn Env::state_root(Self) -> String
-pub fn Env::t3_home(Self) -> String
 pub fn Env::to_map(Self) -> Map[String, String]
-pub fn Env::worktrees(Self, App) -> String
+pub fn Env::worktrees(Self) -> String
 
 pub enum ExecutionEnvironment {
   Cloud

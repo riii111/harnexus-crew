@@ -21,19 +21,6 @@ pub fn refuse_in_cloud(
 }
 
 ///|
-pub fn refuse_in_t3(
-  env : @environment.Env,
-  command : String,
-  alternative : String,
-) -> Unit raise @failure.TaskFailed {
-  if @environment.app_of(env) is T3 {
-    @failure.fail(
-      "\{command} needs the Codex App and is unavailable in T3 Code. \{alternative}",
-    )
-  }
-}
-
-///|
 pub fn require_home(env : @environment.Env) -> Unit raise @failure.TaskFailed {
   if env.get("HOME") is None {
     @failure.fail("HOME is not set")

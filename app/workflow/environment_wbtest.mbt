@@ -34,23 +34,3 @@ async test "refuse_in_cloud points to create_session in a Claude Code cloud sess
     "launch needs the Codex App and is unavailable in Cloud. In a Claude Code cloud session, start a worker as a new cloud session with create_session, and follow its PR with subscribe_pr_activity from that session",
   )
 }
-
-///|
-async test "refuse_in_t3 refuses a command only the Codex App runs" {
-  let env = @testkit.env_of([("T3CODE_THREAD_ID", "t")])
-
-  assert_eq(
-    @testkit.failure_of(() => refuse_in_t3(env, "cloud", "Use the App.")),
-    "cloud needs the Codex App and is unavailable in T3 Code. Use the App.",
-  )
-}
-
-///|
-async test "refuse_in_t3 allows a command outside T3 Code" {
-  let env = @testkit.env_of([])
-
-  assert_eq(
-    @testkit.failure_of(() => refuse_in_t3(env, "cloud", "Use the App.")),
-    "",
-  )
-}

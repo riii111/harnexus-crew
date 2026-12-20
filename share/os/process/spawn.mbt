@@ -8,7 +8,6 @@ const SIGKILL : Int32 = 9
 /// A started command and the parent's ends of its pipes.
 priv struct Child {
   pid : Int32
-  new_session : Bool
   stdin : Fd
   stdout : Fd
   stderr : Fd
@@ -22,15 +21,12 @@ fn Child::poll(self : Child) -> Exit? {
 }
 
 ///|
-async fn Child::wait_exit(
-  self : Child,
-  patience_ms~ : Int32 = 5,
-) -> Exit noraise {
+async fn Child::wait_exit(self : Child) -> Exit noraise {
   let started = @async.now()
   let mut exit = self.poll()
   while exit is None {
     // To avoid delaying short commands, poll more frequently just after starting.
-    @async.sleep(if @async.now() - started < 50L { 1 } else { patience_ms })
+    @async.sleep(if @async.now() - started < 50L { 1 } else { 5 })
     exit = self.poll()
   }
 
@@ -50,7 +46,7 @@ fn Child::signal(self : Child, sig : Int32, group~ : Bool) -> Bool {
 ///|
 fn Child::sweep_group(self : Child) -> Unit {
   // Descendants may remain after the child is collected, so kill them by the process group ID.
-  if self.new_session && !self.swept {
+  if !self.swept {
     self.swept = true
     ignore(self.signal(SIGKILL, group=true))
   }
@@ -95,13 +91,13 @@ fn Child::collect(self : Child, timeout_ms : Int32) -> Exit? {
     return Some(Code(1))
   }
 
-  Some(if out[0] == 1 { Signaled(out[1]) } else { Code(out[1]) })
+  Some(if out[0] == 1 { Signaled } else { Code(out[1]) })
 }
 
 ///|
 priv enum Exit {
   Code(Int32)
-  Signaled(Int32)
+  Signaled
 }
 
 ///|
@@ -147,23 +143,13 @@ fn Fd::close_unless_taken(self : Fd) -> Unit {
 }
 
 ///|
-const SPAWN_NEW_SESSION : Int32 = 1
-
-///|
-const SPAWN_PIPED : Int32 = 2
-
-///|
-/// env        : The command's exact environment.
-/// new_session: When true, the command leads its own session and process group, which `Child::signal` reaches with `group`.
-/// piped      : When true, stdin, stdout and stderr are pipes; otherwise they are shared with this process.
+/// Starts a new session with separate pipes for stdin, stdout and stderr.
 /// Returns only once exec has succeeded, so a failure here means the command never ran.
 fn spawn(
   file : String,
   args : ArrayView[String],
   env : Map[String, String],
   cwd : String,
-  piped~ : Bool,
-  new_session~ : Bool,
 ) -> Child raise SpawnFailed {
   let argv : Array[String] = [file]
   argv.append(args.to_owned())
@@ -176,8 +162,6 @@ fn spawn(
   }
 
   let out = FixedArray::make(4, -1)
-  let flags = (if new_session { SPAWN_NEW_SESSION } else { 0 }) |
-    (if piped { SPAWN_PIPED } else { 0 })
 
   let errno = spawn_raw(
     encode_c_string(file),
@@ -186,7 +170,6 @@ fn spawn(
     pack_c_strings(entries),
     entries.length(),
     encode_c_string(cwd),
-    flags,
     out,
   )
 
@@ -196,7 +179,6 @@ fn spawn(
 
   {
     pid: out[0],
-    new_session,
     stdin: Fd::new(out[1]),
     stdout: Fd::new(out[2]),
     stderr: Fd::new(out[3]),
@@ -232,7 +214,6 @@ extern "C" fn spawn_raw(
   env : Bytes,
   envc : Int32,
   cwd : Bytes,
-  flags : Int32,
   out : FixedArray[Int32],
 ) -> Int32 = "harnexus_spawn"
 

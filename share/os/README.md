@@ -8,7 +8,6 @@ Unixソケットでの1行の往復と、子プロセスの実行。
 | `socket`   | `exchange_line(path, line, timeout_ms)`                                   |
 | `process`  | `run_process(file, args, input, cwd~, env~, timeout_ms~, kill_grace_ms~)` |
 | `process`  | `run_command(file, args, env, timeout_ms?)`                               |
-| `process`  | `run_inherited(file, args, env)`                                          |
 | `unix`     | `errno_name`、`close_fd`                                                  |
 
 `env` は子の環境の全体であり、親の環境を暗黙には引き継がない。
@@ -39,10 +38,6 @@ Unixソケットでの1行の往復と、子プロセスの実行。
 - 締切または出力超過では、群へSIGTERMを送り、1秒後にSIGKILL、さらに1秒後も生きていれば失敗にする。終了後と取り消しでは、群に残ったものをSIGKILLで片づける。
 - 失敗の `code` は、Nodeが失敗に付けるコードに対応する（起動できないときのerrno名、出力超えの `ERR_CHILD_PROCESS_STDIO_MAXBUFFER`）。締切、シグナル死、SIGKILL後も残る子には付かない。コードを括弧で添えて表示する呼び出し側（git）だけが `メッセージ (コード)` にする。
 - 親へのSIGINT・SIGTERM・SIGHUPはランタイムが取り消しへ変えるので、子の群は回収される。親の群へのSIGKILL・SIGQUITでは回収されず、子は自分の処理が終わるまで残る。
-
-`run_inherited`:
-
-- 親の標準入出力をそのまま渡し、終了コードを返す。シグナルで終わった子は128＋シグナル番号。待ちを取り消しても子は止めない。
 
 fdと子の所有権:
 
@@ -81,7 +76,7 @@ C内で `fork` から `exec` までを行い、結果を書き込み側が閉じ
 - 標準入出力が閉じた状態でも、存在しないコマンドの起動は未起動の失敗になり、fdが残らない。
 - UTF-8の分割、不正なバイト列、`trimEnd` の範囲、環境・作業ディレクトリ・PATHの探索。
 - 群を抜けた孫が出力を持ち続け、締切でも止められない子は、`started` が真の失敗になる。
-- `run_command` の失敗の分け方（起動失敗、締切、合計上限、シグナル死）と、`run_inherited` の各失敗。
+- `run_command` の失敗の分け方（起動失敗、締切、合計上限、シグナル死）。
 - `run_command` が、SIGTERMを無視する子をSIGKILLで止め、長が終えた後に出力を持つ孫と取り消された子の群を回収し、群を抜けた孫では失敗として戻って、fdを残さない。
 - 親だけへのSIGINTで、実際のCLIが終わり、待っていた外部コマンドとその子孫が残らない（`test/test_interrupt.py`）。
 

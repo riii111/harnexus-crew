@@ -1,8 +1,6 @@
 ///|
-pub(all) struct GitRunner {
-  /// Runs a command and returns what it printed; a command that ran counts as a result whatever its exit status.
-  run : async (Array[String], Map[String, String]) -> @boundary.CommandOutput raise @boundary.CommandFailed
-}
+/// A nonzero exit code is a result. A failure to run the command raises an error.
+pub type GitRunner = async (Array[String], Map[String, String]) -> @boundary.CommandOutput raise @boundary.CommandFailed
 
 ///|
 pub struct Git {
@@ -17,10 +15,7 @@ pub fn Git::new(runner : GitRunner, env : @environment.Env) -> Git {
 
 ///|
 pub fn Git::of_env(env : @environment.Env) -> Git {
-  Git::new(
-    { run: (argv, vars) => @process.run_command(argv[0], argv[1:], vars), },
-    env,
-  )
+  Git::new((argv, vars) => @process.run_command(argv[0], argv[1:], vars), env)
 }
 
 ///|
@@ -38,7 +33,7 @@ pub async fn Git::run(
   let env = self.env.to_map()
   env["GIT_NO_LAZY_FETCH"] = "1"
 
-  let output = (self.runner.run)(argv, env) catch {
+  let output = (self.runner)(argv, env) catch {
     @boundary.CommandFailed(message~, code~, ..) =>
       @failure.fail(
         match code {

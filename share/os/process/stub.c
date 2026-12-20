@@ -15,9 +15,6 @@
 
 #include <moonbit.h>
 
-#define SPAWN_NEW_SESSION 1
-#define SPAWN_PIPED 2
-
 // A spawn holds this lock from creating its pipes until the parent has closed the child's ends, so two spawns never hold each other's descriptors.
 // It orders only the spawns made through this file.
 static pthread_mutex_t spawn_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -124,10 +121,10 @@ static int find_in_path(const char *file, char **envp, const char *cwd, char *ou
 
 // Runs in the forked child, so it calls only async-signal-safe functions and never allocates.
 // Reports the errno of the step that failed on `status_fd`; the descriptor closes on a successful exec.
-static void exec_child(const char *path, char **argv, char **envp, const char *cwd, int flags,
-                       int in_r, int out_w, int err_w, int status_fd) {
+static void exec_child(const char *path, char **argv, char **envp, const char *cwd, int in_r,
+                       int out_w, int err_w, int status_fd) {
   int err = 0;
-  if ((flags & SPAWN_NEW_SESSION) && setsid() < 0) {
+  if (setsid() < 0) {
     err = errno;
     goto fail;
   }
@@ -135,11 +132,9 @@ static void exec_child(const char *path, char **argv, char **envp, const char *c
     err = errno;
     goto fail;
   }
-  if (flags & SPAWN_PIPED) {
-    if (dup2(in_r, 0) < 0 || dup2(out_w, 1) < 0 || dup2(err_w, 2) < 0) {
-      err = errno;
-      goto fail;
-    }
+  if (dup2(in_r, 0) < 0 || dup2(out_w, 1) < 0 || dup2(err_w, 2) < 0) {
+    err = errno;
+    goto fail;
   }
   // The runtime blocks some signals on its threads and ignores SIGPIPE, and both outlive exec.
   struct sigaction action;
@@ -162,14 +157,12 @@ fail:
 
 // Starts a command and returns 0, or the errno that kept it from running.
 // The command never ran when this fails; exec is complete when it succeeds.
-// `out` receives the pid and, with SPAWN_PIPED, the parent's ends of stdin, stdout and stderr: non-blocking and close-on-exec.
-// With SPAWN_NEW_SESSION the command leads a new session and process group whose id is its pid.
-// Without SPAWN_PIPED the command shares this process's stdin, stdout and stderr.
+// `out` receives the pid and the parent's ends of stdin, stdout and stderr: non-blocking and close-on-exec.
+// The command leads a new session and process group whose id is its pid.
 // The strings are NUL-separated UTF-8 blobs owned by the caller (#borrow).
 MOONBIT_FFI_EXPORT
 int32_t harnexus_spawn(moonbit_bytes_t file, moonbit_bytes_t argv_blob, int32_t argc,
-                       moonbit_bytes_t env_blob, int32_t envc, moonbit_bytes_t cwd, int32_t flags,
-                       int32_t *out) {
+                       moonbit_bytes_t env_blob, int32_t envc, moonbit_bytes_t cwd, int32_t *out) {
   // A write to a pipe whose reader is gone must fail with EPIPE rather than kill this process.
   signal(SIGPIPE, SIG_IGN);
   char **argv = split_blob(argv_blob, argc);
@@ -197,26 +190,24 @@ int32_t harnexus_spawn(moonbit_bytes_t file, moonbit_bytes_t argv_blob, int32_t 
   pthread_mutex_lock(&spawn_lock);
   if (cloexec_pipe(status) < 0)
     goto fail;
-  if ((flags & SPAWN_PIPED) &&
-      (cloexec_pipe(in) < 0 || cloexec_pipe(outp) < 0 || cloexec_pipe(errp) < 0))
+  if (cloexec_pipe(in) < 0 || cloexec_pipe(outp) < 0 || cloexec_pipe(errp) < 0)
     goto fail;
   // The status pipe moves up too, because with stdio closed its write end can be descriptor 0 to 2 and the child's dup2 would replace it, reporting a failed exec as success.
   status[1] = lift_above_stdio(status[1]);
   in[0] = lift_above_stdio(in[0]);
   outp[1] = lift_above_stdio(outp[1]);
   errp[1] = lift_above_stdio(errp[1]);
-  if (status[1] < 0 || ((flags & SPAWN_PIPED) && (in[0] < 0 || outp[1] < 0 || errp[1] < 0)))
+  if (status[1] < 0 || in[0] < 0 || outp[1] < 0 || errp[1] < 0)
     goto fail;
   // The parent's ends are set up before the fork, so no failure is left for after the command has started.
-  if ((flags & SPAWN_PIPED) && (make_nonblocking(in[1]) < 0 || make_nonblocking(outp[0]) < 0 ||
-                                make_nonblocking(errp[0]) < 0))
+  if (make_nonblocking(in[1]) < 0 || make_nonblocking(outp[0]) < 0 || make_nonblocking(errp[0]) < 0)
     goto fail;
 
   pid = fork();
   if (pid < 0)
     goto fail;
   if (pid == 0)
-    exec_child(path, argv, envp, (const char *)cwd, flags, in[0], outp[1], errp[1], status[1]);
+    exec_child(path, argv, envp, (const char *)cwd, in[0], outp[1], errp[1], status[1]);
 
   close_if_open(in[0]);
   close_if_open(outp[1]);

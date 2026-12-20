@@ -74,35 +74,23 @@ test "review validates request and recovery options and resolve keeps the thread
 }
 
 ///|
-test "watch accumulates pull requests only in dry runs and allows a single mode" {
+test "watch requires a single mode" {
   check_commands([
+    ("watch", ["--status"], "status"),
+    ("watch", ["--link=a"], "link a"),
+    ("watch", [], "usage: use exactly one of --status and --link"),
     (
       "watch",
-      ["--dry-run", "--pr", "1", "--pr=2"],
-      "watch dry_run=true prs=1,2 release=(none) status=false sender=false link=(none)",
+      ["--status", "--link", "a"],
+      "usage: use exactly one of --status and --link",
     ),
-    ("watch", ["--pr", "1"], "usage: --pr is only for --dry-run"),
-    (
-      "watch",
-      ["--status", "--sender"],
-      "usage: use only one of --dry-run, --release, --status, --sender and --link",
-    ),
-    (
-      "watch",
-      [],
-      "watch dry_run=false prs= release=(none) status=false sender=false link=(none)",
-    ),
+    ("watch", ["--sender"], "usage: Unknown option '--sender'"),
   ])
 }
 
 ///|
 test "the command determines which options are required" {
   check_commands([
-    (
-      "cloud",
-      ["--prompt-file", "p", "--project", "x"],
-      "cloud link=(none) prompt_file=p project=x",
-    ),
     ("launch", [], "usage: --request is required"),
     ("name", [], "usage: --pr is required"),
     ("name", ["--pr", "1"], "name pr=1"),
@@ -253,20 +241,6 @@ test "resolve refuses neither or both of sent and not-sent" {
 }
 
 ///|
-test "cloud refuses neither or both of link and prompt file" {
-  let neither = []
-  let both = ["--link", "s", "--prompt-file", "p"]
-
-  for argv in [neither, both] {
-    assert_eq(
-      describe_parse("cloud", argv),
-      "usage: exactly one of --link and --prompt-file is required",
-      msg=argv.join(" "),
-    )
-  }
-}
-
-///|
 fn describe_parse(command : String, rest : Array[String]) -> String {
   try {
     match parse_command(command, rest[:]) {
@@ -284,10 +258,8 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(Resolve(a)) =>
         "resolve request=\{a.request} sent=\{a.sent} thread=\{show_option(a.thread_id)}"
       Run(Name(a)) => "name pr=\{a.pr}"
-      Run(Watch(a)) =>
-        "watch dry_run=\{a.dry_run} prs=\{a.prs.join(",")} release=\{show_option(a.release)} status=\{a.status} sender=\{a.sender} link=\{show_option(a.link)}"
-      Run(Cloud(a)) =>
-        "cloud link=\{show_option(a.link)} prompt_file=\{show_option(a.prompt_file)} project=\{show_option(a.project)}"
+      Run(Watch(Status)) => "status"
+      Run(Watch(Link(url))) => "link \{url}"
       Run(Monitor(_)) => "monitor"
       Run(Environment) => "environment"
       Run(Check) => "check"

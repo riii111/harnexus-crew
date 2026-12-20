@@ -23,7 +23,7 @@ pub async fn run_process(
     )
   }
 
-  let child = spawn(file, args, env, cwd, piped=true, new_session=true) catch {
+  let child = spawn(file, args, env, cwd) catch {
     err =>
       raise @boundary.ProcessRunFailed(
         started=false,
@@ -44,7 +44,7 @@ pub async fn run_process(
   {
     status: match run.exit {
       Code(code) => code
-      Signaled(_) => 1
+      Signaled => 1
     },
     stdout: @utf8.decode_lossy(run.stdout),
     stderr: @utf8.decode_lossy(run.stderr),

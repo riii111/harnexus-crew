@@ -42,23 +42,9 @@ pub(all) struct NameInput {
 }
 
 ///|
-pub(all) struct WatchInput {
-  dry_run : Bool
-  prs : Array[String]
-  release : String?
-  status : Bool
-  sender : Bool
-  link : String?
-}
-
-///|
-pub(all) struct CloudInput {
-  link : String?
-  prompt_file : String?
-  project : String?
-  title : String?
-  model : String?
-  thinking : String?
+pub(all) enum WatchInput {
+  Status
+  Link(String)
 }
 
 ///|

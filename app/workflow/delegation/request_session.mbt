@@ -105,7 +105,7 @@ async fn open_requested_session(
 
   let request = @request.ReviewRequest::from_json(
     raw,
-    Worktrees(ctx.host.worktrees),
+    Worktrees(ctx.env.worktrees()),
     ctx.probe,
     ctx.git,
   )

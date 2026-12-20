@@ -4,7 +4,6 @@ pub(all) enum CallOutcome {
   Done
   NotSent
   Unknown
-  Unsupported
 }
 
 ///|
@@ -13,7 +12,6 @@ fn CallOutcome::name(self : CallOutcome) -> String {
     Done => "done"
     NotSent => "not_sent"
     Unknown => "unknown"
-    Unsupported => "unsupported"
   }
 }
 
@@ -73,11 +71,6 @@ pub fn CallAnswer::is_unsent(self : CallAnswer) -> Bool {
 ///|
 fn not_sent(error : String) -> CallAnswer {
   CallAnswer::failed(NotSent, error~)
-}
-
-///|
-fn unsupported(error : String) -> CallAnswer {
-  CallAnswer::failed(Unsupported, error~)
 }
 
 ///|

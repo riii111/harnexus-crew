@@ -1,25 +1,4 @@
 ///|
-test "a dry run has a ten minute deadline" {
-  for args in [["dry-run"], ["dry-run", "--pr", "a"]] {
-    assert_eq(timeout_of(args), 600000, msg=args.join(" "))
-  }
-}
-
-///|
-test "any other subcommand has a one minute deadline" {
-  for
-    args in [
-      ["status", "--json"],
-      ["sender"],
-      ["release", "dry-run"],
-      ["link", "u", "--take-over"],
-      [],
-    ] {
-    assert_eq(timeout_of(args), 60000, msg=args.join(" "))
-  }
-}
-
-///|
 async test "the object pr-wake prints comes back, whatever surrounds it" {
   with_pr_wake("c-3", rig => {
     rig.plan(
@@ -147,40 +126,6 @@ async test "a pr-wake past its deadline is stopped and reported" {
       @testkit.assert_between(elapsed, 0, 10000)
     })
   })
-}
-
-///|
-async test "the engine is looked up beside the resolved pr-wake, not the link to it" {
-  @app_testkit.with_fake_cli(
-    "c-8",
-    mock="pr-wake.sh",
-    stand_ins=["pr-wake", "pr-wake-engine"],
-    rig => {
-      let links = "\{rig.root}/links"
-      @store.prepare_directory(links) catch {
-        failed => abort(failed.user_message())
-      }
-      @fs.symlink(target="\{rig.bin}/pr-wake", "\{links}/pr-wake") catch {
-        _ => abort("cannot link pr-wake")
-      }
-
-      let found = name => {
-        if name == "pr-wake" {
-          Some("\{links}/pr-wake")
-        } else {
-          None
-        }
-      }
-
-      let stopped = run_watch_engine(rig.env([]), which=found)
-
-      assert_eq(stopped, Json::object({ "watch": Json::string("stopped") }))
-
-      assert_true(rig.ran(name="pr-wake-engine"))
-
-      assert_false(rig.ran(name="pr-wake"))
-    },
-  )
 }
 
 ///|
