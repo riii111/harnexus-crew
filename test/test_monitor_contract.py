@@ -23,7 +23,9 @@ class MonitorContract(unittest.TestCase):
         self.assertIn("monitor state already exists", repeated.stderr)
         self.assertEqual(monitor.state.read_bytes(), before)
 
-        self.assertNotIn("none", [row["actor"] for row in normal["rows"]])
+        default = monitor.run("list")
+        self.assertNotIn("none", [row["actor"] for row in default["rows"]])
+        self.assertEqual(monitor.state.read_bytes(), before)
         passed = monitor.run("list", "--all")
         self.assertIn(("TR1", "ci", "passed", "none"),
                       [(row["task"], row["step"], row["status"], row["actor"]) for row in passed["rows"]])
