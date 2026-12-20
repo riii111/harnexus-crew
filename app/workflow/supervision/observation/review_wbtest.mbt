@@ -156,7 +156,7 @@ async test "acknowledgement keeps only outstanding conditions and limits referen
 }
 
 ///|
-async test "completed review with automatic receipt carries versioned progress" {
+async test "a processed return stops stall detection only after acceptance" {
   let source = Source::{
     run: fixture([], expected="r"),
     clock: () => 1000.0,
@@ -165,16 +165,32 @@ async test "completed review with automatic receipt carries versioned progress" 
     parent: "p",
     generation: "g",
   }
-  guard observe_session(source, review("processed"), spec("w"), true)
-    is Some(
-      {
-        "complete": true,
-        "progress": String(token),
-        "review": { "basis": "automatic", .. },
-        ..
-      }
-    ) else {
-    abort("missing receipt")
+  let manual : Json = {
+    "base": "b",
+    "head": "h",
+    "reviewer": "r",
+    "returnEventId": "second",
   }
-  assert_eq(@json.parse(token), ["b", "h", "[\"t\",\"completed\",null]"])
+  for
+    (automatic, records, basis, complete) in [
+      (false, [], Json::null(), false),
+      (false, [manual], Json::string("manual"), true),
+      (true, [], Json::string("automatic"), true),
+    ] {
+    let scope : Json = { "acceptedReviews": Json::array(records) }
+    guard observe_session(source, review("processed"), scope, automatic)
+      is Some(
+        {
+          "complete": actual,
+          "progress": String(token),
+          "review": judgement,
+          ..
+        }
+      ) else {
+      abort("missing review observation")
+    }
+    assert_eq(field(judgement, "basis"), basis)
+    assert_eq(actual, @json.to_json(complete))
+    assert_eq(@json.parse(token), ["b", "h", "[\"t\",\"completed\",null]"])
+  }
 }
