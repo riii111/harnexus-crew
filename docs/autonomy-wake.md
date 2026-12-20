@@ -4,15 +4,32 @@ Crewの起動記録、Observerの子スレッド観測、登録済みPR、送達
 正常な進行やCI成功は通知せず、1時間の停滞、CIの失敗、未解決の指摘、送達不明、取得不能をObserver経由で親に届ける。
 通常の相談や完了報告は従来どおり直接届ける。
 
-この手順には `harnexus observer progress`、`harnexus-crew`、`gh-loupe`、Python 3が必要である。
+監視には `monitor` を含む `harnexus-crew`、`harnexus observer progress`、`pr-wake`、`gh-loupe` を使う。
+インストールしたCrewから直接実行でき、監視のたびにPythonやチェックアウトを用意する必要はない。
 Observerの登録と親の世代への許可は [初回設定](../skills/autonomy-wake-setup/SKILL.md) に従う。
+通常のCrewコマンドにはObserverの許可も定期実行の設定も不要である。
+Observerを許可しても定期実行は始まらない。
 対応する `progress` が未導入なら監視不能として扱う。
+
+## 旧版からの移行
+
+1. 旧版の定期実行を停止し、実行中の処理が終わるまで待つ。新旧のジョブを並行して動かさない。
+2. `monitor` を含むCrewを導入し、旧設定の `--manifest` と `--state` の絶対パスを引き継ぐ。
+   親と世代が一致する既存の状態ファイルには、停滞の計時と送達履歴が残っているため、`init` を実行しない。
+3. 同じ実行ユーザーと環境で [`monitor list`](#自分の番の一覧) を実行し、対象と取得できない範囲を確認する。
+4. [定期実行の設定](#実行)を `harnexus-crew monitor run` に切り替え、1つのジョブだけを再開する。
+
+更新したチェックアウトでの `python3 -m scripts.autonomy_wake` は、すべての引数を `harnexus-crew monitor` に渡す移行用の入口である。
+旧コマンドを使い続ける間は、作業ディレクトリをそのチェックアウトのルートにし、定期実行の `PATH` に `monitor` 対応版のCrewを置く。
 
 ## 対象の指定
 
 親は対象・PRの網羅性・完了報告の受理をJSONで明示する。
 `tasks` のキーはCrewに記録されたtask ID、`worker` はその実スレッドIDである。
-全タスクの記録がそろうまで `prsKnown` を `false` にする。
+PRの一覧が確定していないタスクだけ `prsKnown` を `false` にする。
+対象の登録漏れ、同じ親・世代でのタスクIDの重複、workerの不一致、PR一覧の未確定があると、該当タスクの観測を保留する。
+全体の `coverage` は `incomplete` となり、他のタスクの進捗やCI失敗の通知は継続する。
+親・世代への許可を確認できない場合は `run` 全体を停止する。
 PRがまだないと確認できた場合は `prsKnown: true`、`prs: []` にする。
 新たなPRは `prs` に追加する。pr-wakeに正しいworkerで登録されたPRも自動的に確認する。
 親が最終報告を受理したタスクだけ `acknowledged` を `true` にする。
@@ -105,13 +122,13 @@ workerの停滞、PR、送達不明の検知と、タスクの完了に必要な
 
 ## 実行
 
-リポジトリのルートを作業ディレクトリとし、絶対パスを指定する。
+対象と状態のファイルは絶対パスで指定する。
 世代ごとに新しい状態ファイルを一度だけ初期化する。
 状態ファイルが消失・破損した場合は同じ世代で再初期化せず、送達履歴と実際のスレッドを照合する。
 
 ```sh
-python3 -m scripts.autonomy_wake init --manifest /absolute/manifest.json --state /absolute/state.json
-python3 -m scripts.autonomy_wake run --manifest /absolute/manifest.json --state /absolute/state.json
+harnexus-crew monitor init --manifest /absolute/manifest.json --state /absolute/state.json
+harnexus-crew monitor run --manifest /absolute/manifest.json --state /absolute/state.json
 ```
 
 `run` は1回分の観測を行う。
@@ -122,7 +139,7 @@ python3 -m scripts.autonomy_wake run --manifest /absolute/manifest.json --state 
 `coverage: observed` はその回の取得結果であり、親のturn開始や通知の受理を保証しない。
 
 macOSではLaunchAgentの `StartInterval` を1800秒にして `run` を定期実行できる。
-`ProgramArguments` にPythonの絶対パス、`-m`、`scripts.autonomy_wake`、`run`、上記の引数を順に指定し、`WorkingDirectory` を安定したこのチェックアウトの絶対パスにする。
+`ProgramArguments` に `harnexus-crew` の絶対パス、`monitor`、`run`、上記の引数を順に指定する。
 LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認できる場所に保存する。
 同時実行は状態ファイルのロックで拒否する。
 
@@ -145,7 +162,7 @@ LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認で�
 停滞は、状態ファイルに残る前回の `run` の観測と比べて判定する。
 
 ```sh
-python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state /absolute/state.json --actor orchestrator
+harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/state.json --actor orchestrator
 ```
 
 - `--actor <誰の番か>`: その一者の行だけを表示する
@@ -180,10 +197,16 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 引き継いだ内訳は、現在の件数も現行版の結果も示さない。
 
 `gaps` は、取得または判定できなかった範囲を `scope` と `reason` で示す。
+タスク単位の欠落には `task` が付く。
 
 | `scope`              | `reason`                  | 取得または判定できない範囲                                                   |
 | -------------------- | ------------------------- | ---------------------------------------------------------------------------- |
 | `targets`            | `collection_unavailable`  | Observerが未設定、または対象を取得できず、担当とPRの今回の状態が分からない   |
+| `targets`            | `prs_unconfirmed`         | このタスクのPR一覧が未確定                                                   |
+| `targets`            | `worker_mismatch`         | 起動・レビュー記録の担当と指定したworkerが一致しない                         |
+| `targets`            | `task_ambiguous`          | 同じタスクIDに複数の起動記録などがあり、担当を特定できない                   |
+| `targets`            | `task_unregistered`       | Crewに記録されたタスクが対象ファイルにない                                   |
+| `targets`            | `session_missing`         | 対象ファイルのタスクに対応するCrewの記録がない                               |
 | `stall`              | `first_observation`       | 前回の観測がなく、停滞を判定できない                                         |
 | `history`            | `unavailable`             | 送達履歴を取得できない                                                       |
 | `history`            | `coverage_unknown`        | 送達履歴の確認が途切れている                                                 |
@@ -244,7 +267,8 @@ python3 -m scripts.autonomy_wake list --manifest /absolute/manifest.json --state
 | `unreadableDocuments` | この端末の絶対パスのうち読めない資料。URLは確かめない                         |
 | `impact`              | 依頼に書かれた[影響の調査結果と条件](#影響の調査結果と条件)                   |
 
-依頼がPRのURLを記録していれば、そのPRの根拠にだけ示す。
+依頼にPRのURLがあれば、そのPRの現行版だけで根拠と条件を照合する。
+対象版を確認できないときは、`gaps` にそのPRと `version_unknown` を示す。
 
 ### 影響の調査結果と条件
 
