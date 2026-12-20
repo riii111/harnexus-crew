@@ -17,8 +17,7 @@ test "reject malformed or incomplete assignments even when all other rows are va
   for
     extra in [
       "(ci failed worker)", "(ci failed orchestrator)", "(other failed worker)",
-      "(ci mixed worker)", "(overall finished none)", "(ci failed (call worker))",
-      "(ci failed worker extra)", "(define ci worker)",
+      "(ci mixed worker)", "(overall finished none)", "(define ci worker)",
     ] {
     assert_true(rejected(source + "\n" + extra))
   }
@@ -26,6 +25,8 @@ test "reject malformed or incomplete assignments even when all other rows are va
   for
     (old, replacement) in [
       ("(ci failed worker)", ""),
+      ("(ci failed worker)", "(ci failed (call worker))"),
+      ("(ci failed worker)", "(ci failed worker extra)"),
       ("(ci failed worker)", "(ci failed bot)"),
       ("(ci failed worker)", "(ci failed $owner)"),
       ("(follow_up open $owner)", "(follow_up open worker)"),
