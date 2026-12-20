@@ -146,6 +146,7 @@ async fn review_locked(
       )
       records.append(autonomy_metadata(launch.parent, launch.generation, id))
 
+      records.push(("requestedAt", Json::number(@env.now().to_double())))
       records.push(("autonomyReturnEventId", Json::string(event)))
       records.push(("autonomyReturnRound", Json::number(round.to_double())))
 

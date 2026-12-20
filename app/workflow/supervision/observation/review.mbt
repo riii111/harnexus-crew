@@ -91,6 +91,12 @@ async fn review_request(
   let round = field(s, "round")
   let pr = field(s, "prUrl")
   {
+    "reviewer": field(s, "threadId"),
+    "worker": field(s, "workerThreadId"),
+    "requestedAt": field(s, "requestedAt"),
+    "requestConfirmed": @json.to_json(
+      field(s, "autonomyBound") is True && field(s, "pending") is Null,
+    ),
     "round": if integer(round) {
       round
     } else {

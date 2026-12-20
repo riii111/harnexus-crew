@@ -34,6 +34,9 @@ def respond(command, args):
 
             return {"outcome": os.environ.get("TEST_OUTCOME", "unknown")}
 
+        if args == ["autonomy", "origin", "w1"]:
+            return {"threadId": "w1", "delegated": True}
+
         if args[:2] == ["autonomy", "history"]:
             return json.loads(os.environ.get("TEST_HISTORY", "[]"))
 
@@ -52,7 +55,7 @@ def respond(command, args):
             failed = int(os.environ.get("TEST_FAILED", "0"))
             counts = {"failed": failed, "passed": 1 - failed, "pending": 0}
             return {"schemaVersion": 1, "data": {
-                "pullRequest": {"url": url, "state": "OPEN", "headRefOid": "a" * 40, "mergeStateStatus": "CLEAN"},
+                "pullRequest": {"url": url, "state": "OPEN", "headRefOid": os.environ.get("TEST_HEAD", "a" * 40), "mergeStateStatus": "CLEAN"},
                 "checks": {"required": 1, **counts, "all": {"total": 1, **counts}},
                 "reviewThreads": {"unresolved": 0}}}
 

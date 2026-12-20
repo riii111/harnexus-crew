@@ -129,7 +129,10 @@ async test "list reports the missing stall baseline and shows idle rows only wit
   assert_true(
     result
     is {
-      "gaps": [{ "scope": "stall", "reason": "first_observation", .. }],
+      "gaps": [
+        { "scope": "stall", "reason": "first_observation", .. },
+        { "scope": "independent_review", "reason": "request_unconfirmed", .. },
+      ],
       "coverage": "incomplete",
       "rows": [{ "step": "completion", "status": "confirmation_needed", .. }],
       ..
@@ -148,7 +151,7 @@ async test "list reports the missing stall baseline and shows idle rows only wit
   )
   let all = overview(manifest, state, run, clock, None, true)
 
-  assert_eq(@jsonio.field(all, "coverage"), "observed")
+  assert_eq(@jsonio.field(all, "coverage"), "incomplete")
   assert_true(
     array_field(all, "rows").any(row => {
       row

@@ -260,6 +260,7 @@ async fn overview(
   clock : () -> Double,
   actor : String?,
   everything : Bool,
+  metrics~ : Array[Json]? = Some([]),
 ) -> Json raise @failure.TaskFailed {
   let now = clock()
   let monitor = Monitor::new(manifest, state, run, clock)
@@ -284,6 +285,12 @@ async fn overview(
   }
 
   gaps.append(array_field(report.board, "gaps"))
+  attach_verdicts(
+    array_field(report.board, "evidence"),
+    metrics,
+    now * 1000,
+    gaps,
+  )
   let incomplete = !gaps.is_empty() ||
     report.rows.any(row => {
       array_field(row, "breakdown").any(part => {

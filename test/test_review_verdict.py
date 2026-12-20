@@ -1,0 +1,75 @@
+import json
+import time
+import unittest
+from pathlib import Path
+
+from harness.rig import with_rig
+from harness.wake import GENERATION, Monitor, scenario
+
+
+class ReviewVerdict(unittest.TestCase):
+    def test_only_the_current_request_supplies_the_verdict(self):
+        case = scenario()
+        case["bridge"].append({"match": {"tool": "autonomy_continue"},
+                               "answer": {"outcome": "done", "threadId": "r1"}})
+        with_rig(case, self.exercise)
+
+    def exercise(self, rig):
+        monitor = Monitor(rig)
+        monitor.run("init")
+        root = Path(monitor.env["XDG_STATE_HOME"])
+        ledger = root / "review-metrics/reviews.jsonl"
+        ledger.parent.mkdir()
+        state, = root.glob("harnexus-crew/review/*/state.json")
+
+        def result(verdict, source):
+            saved = json.loads(state.read_text())
+            candidate = saved["candidate"]
+            receipt = {"generation": GENERATION, "caller": "r1", "kind": "event",
+                       "eventId": saved["autonomyReturnEventId"], "outcome": "done"}
+            monitor.env.update(TEST_HEAD=candidate["head"], TEST_HISTORY=json.dumps([receipt]), TEST_TURN="completed")
+            return dict(repo="o/r", manager=candidate["documentRefs"][0], task="TR1", reviewer="r1",
+                        base=candidate["base"], head=candidate["head"], source=source, verdict=verdict,
+                        at=time.time_ns() // 1000000, body="private findings")
+
+        def check(*records, expected="not_recorded", reason="verdict_missing"):
+            ledger.write_text("".join(json.dumps(record) + "\n" for record in records))
+            listed = monitor.run("list")
+            review, = listed["evidence"][0]["independentReviews"]
+            self.assertEqual(review["verdict"], expected, listed)
+            self.assertNotIn("private findings", json.dumps(listed))
+
+            if expected == "not_recorded":
+                self.assertIsNone(review["source"])
+                self.assertIn(reason, [g["reason"] for g in listed["gaps"] if g["scope"] == "independent_review"])
+
+            return review
+
+        changes = result("changes", "first")
+        check(changes, expected="changes")
+        rig.commit("test: revise candidate", "{{home}}/.codex/worktrees/ab12/repo")
+        monitor.env["CODEX_THREAD_ID"] = "w1"
+        sent = rig.run(["review", "--request", "review.json", "--autonomy-generation", GENERATION])
+        self.assertEqual(sent["code"], 0, sent)
+        monitor.env.pop("CODEX_THREAD_ID")
+        passed = result("lgtm", "second")
+        review = check(changes, passed, expected="lgtm")
+        self.assertEqual((review["round"], review["worker"], review["reviewer"], review["source"], review["at"]),
+                         (2, "w1", "r1", "second", passed["at"]))
+        self.assertEqual(check(changes)["return"], "processed")
+        check(changes, dict(passed, at=changes["at"]))
+        check(changes, passed, dict(passed, verdict="pending"), reason="ambiguous_verdict")
+        check(changes, dict(passed, verdict="pending"), expected="pending")
+        check(changes, dict(passed, source="first"), reason="ambiguous_verdict")
+        check(changes, dict(passed, verdict="other"), reason="invalid_verdict")
+
+        for key in ("manager", "task", "repo", "reviewer"):
+            check(changes, dict(passed, **{key: "other"}))
+
+        history = monitor.env.pop("TEST_HISTORY")
+        check(changes, passed, reason="return_unconfirmed")
+        monitor.env["TEST_HISTORY"] = history
+        check(changes, dict(passed, base="b" * 40), reason="verdict_version_mismatch")
+        monitor.env["TEST_HEAD"] = "c" * 40
+        check(changes, passed, reason="version_changed")
+        self.assertFalse(monitor.events.exists())

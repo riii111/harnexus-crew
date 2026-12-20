@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/env",
   "riii111/harnexus-crew/app/infra/bridge",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/infra/git",

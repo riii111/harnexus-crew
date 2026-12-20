@@ -300,7 +300,7 @@ fn keep_autonomy(
   for
     key in [
       "parentThreadId", "autonomyGeneration", "autonomyEventId", "autonomyReturnEventId",
-      "autonomyReturnRound",
+      "autonomyReturnRound", "requestedAt",
     ] {
     if pending.get(key) is Some(value) {
       state[key] = value
