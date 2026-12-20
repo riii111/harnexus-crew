@@ -96,14 +96,17 @@ async fn record_review_finding_in(
   @workflow.refuse_in_cloud(env, "review-record")
   let decision = decision_of(args.decision)
   let resolution = resolution_of(args.resolution)
+
   if !valid_record_id(args.event) || !valid_record_id(args.finding) {
     @failure.fail(
       "event and finding must be 1 to 128 ASCII letters, digits, '.', '_' or '-'",
     )
   }
+
   if !valid_review_head(args.base) || !valid_review_head(args.head) {
     @failure.fail("base and head must be full lowercase 40-digit SHAs")
   }
+
   let request = read_review_request(ctx, args.request)
   let caller = @request.read_caller_id(env)
   let project = request.project_id.unwrap_or("")
@@ -114,11 +117,14 @@ async fn record_review_finding_in(
       "\{project}\n\{request.task_id}",
     ),
   )
+
   if @jsonio.field(launch.state.unwrap_or(Json::null()), "threadId") !=
     Json::string(caller) {
     @failure.fail("review-record requires the worker registered by launch")
   }
+
   let directory = review_directory(env, request, caller)
+
   @store.with_lock(directory, "autonomy", () => {
     let records = @store.read_records(directory)
     if records.pending is Some(_) {
@@ -126,6 +132,7 @@ async fn record_review_finding_in(
         "review request is pending; resolve it before recording a finding",
       )
     }
+
     let state = records.state.unwrap_or(Json::null())
     let candidate = @jsonio.field(state, "candidate")
     guard @jsonio.field(state, "reviewer") is String(reviewer) &&
@@ -147,12 +154,15 @@ async fn record_review_finding_in(
       "worker": Json::string(caller),
       "reviewer": Json::string(reviewer),
     }
+
     let events = match @store.read_json_or_null(path) {
       Null => []
       Array(items) => items.copy()
       _ => @failure.fail("findings record is not an array")
     }
+
     let mut prior = false
+
     for item in events {
       guard item is Object(old) &&
         old.get("event") is Some(String(event)) &&
@@ -167,12 +177,14 @@ async fn record_review_finding_in(
         old.get("reviewer") is Some(String(named_reviewer)) else {
         @failure.fail("findings record contains an invalid event")
       }
+
       if event == args.event {
         for key, value in expected {
           if old.get(key) != Some(value) {
             @failure.fail("event already exists with different fields")
           }
         }
+
         // A previous write may have reached the file but failed its directory sync, so a retry must make the retained list durable too.
         @store.save_json(path, Json::array(events), exclusive=false)
         return Json::object({
@@ -180,6 +192,7 @@ async fn record_review_finding_in(
           "path": Json::string(path),
         })
       }
+
       if finding == args.finding &&
         head == args.head &&
         base == args.base &&
@@ -187,11 +200,13 @@ async fn record_review_finding_in(
         prior = true
       }
     }
+
     if !prior && !(args.head == current_head && args.base == current_base) {
       @failure.fail(
         "base and head are not the current review or a recorded finding",
       )
     }
+
     expected["at"] = Json::string(@store.now_iso())
     events.push(Json::object(expected))
     @store.save_json(path, Json::array(events), exclusive=false)

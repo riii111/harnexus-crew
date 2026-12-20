@@ -35,9 +35,11 @@ class SessionCommands(ScenarioAsserts, unittest.TestCase):
             result = jsonvalue.loads(first["stdout"])
             with open(result["path"], encoding="utf-8") as saved:
                 events = jsonvalue.loads(saved.read())
+
             return [launched, reviewed, first, retry, conflict, events]
 
         launched, reviewed, first, retry, conflict, events = observed(with_rig(fields, body))["result"]
+
         self.assertEqual([0, 0, 0, 0, 1], codes([launched, reviewed, first, retry, conflict]))
         self.assertTrue(first["stdout"]["recorded"])
         self.assertFalse(retry["stdout"]["recorded"])

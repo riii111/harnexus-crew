@@ -31,14 +31,17 @@ async test "records only explicit finding states, deduplicates retries and rejec
     }
     let ctx = rig.context([])
     let first = record_review_finding_in(ctx, args)
+
     assert_eq(@jsonio.field(first, "recorded"), Json::boolean(true))
     let again = record_review_finding_in(ctx, args)
+
     assert_eq(@jsonio.field(again, "recorded"), Json::boolean(false))
     let path = @jsonio.as_text(@jsonio.field(first, "path"))
     let saved = match read_state(path) {
       Array(items) => items[0]
       _ => abort("expected finding events")
     }
+
     assert_eq(@jsonio.field(saved, "decision"), Json::string("accepted"))
     assert_eq(@jsonio.field(saved, "resolution"), Json::string("unknown"))
     assert_true(
@@ -83,6 +86,7 @@ async test "records only explicit finding states, deduplicates retries and rejec
       event: "event-2",
       resolution: "resolved",
     })
+
     assert_eq(@jsonio.field(resolved, "recorded"), Json::boolean(true))
     @store.save_json(
       "\{rig.review_dir()}/state.json",
@@ -98,17 +102,21 @@ async test "records only explicit finding states, deduplicates retries and rejec
       exclusive=false,
     )
     let replay = record_review_finding_in(ctx, args)
+
     assert_eq(@jsonio.field(replay, "recorded"), Json::boolean(false))
     let newer = record_review_finding_in(ctx, {
       ..args,
       event: "event-3",
       base: HEAD_2,
     })
+
     assert_eq(@jsonio.field(newer, "recorded"), Json::boolean(true))
+
     let history = match read_state(path) {
       Array(items) => items
       _ => abort("expected finding events")
     }
+
     assert_eq(@jsonio.field(history[0], "base"), Json::string(BASE))
     assert_eq(@jsonio.field(history[2], "base"), Json::string(HEAD_2))
     assert_true(
@@ -137,6 +145,7 @@ async test "requires the registered worker and a confirmed review" {
       resolution: "unresolved",
     }
     let ctx = rig.context([])
+
     assert_true(
       @apptestkit.failure_of(() => record_review_finding_in(ctx, args)).contains(
         "registered by launch",
@@ -147,6 +156,7 @@ async test "requires the registered worker and a confirmed review" {
       { "threadId": "w1" },
       exclusive=false,
     )
+
     assert_true(
       @apptestkit.failure_of(() => record_review_finding_in(ctx, args)).contains(
         "no confirmed review",
