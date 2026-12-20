@@ -1,0 +1,15 @@
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/share/failure",
+  "riii111/harnexus-crew/share/jsonio",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": true,
+)
+
+supported_targets = "+native"
