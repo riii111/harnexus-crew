@@ -1,0 +1,18 @@
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/share/failure",
+  "riii111/harnexus-crew/share/jsonio",
+  "riii111/harnexus-crew/share/sys",
+  "riii111/harnexus-crew/app/workflow/supervision/pull_request",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": true,
+  "native-stub": [ "access.c" ],
+)
+
+supported_targets = "+native"
