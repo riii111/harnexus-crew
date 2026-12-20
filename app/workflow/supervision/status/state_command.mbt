@@ -266,6 +266,7 @@ fn show_session(
   }
 
   if kind == "review" {
+    shown["requestedAt"] = selected.get("requestedAt").unwrap_or(Json::null())
     shown["round"] = selected.get("autonomyReturnRound").unwrap_or(Json::null())
     shown["prUrl"] = candidate.get("prUrl").unwrap_or(Json::null())
     shown["documentRefs"] = candidate

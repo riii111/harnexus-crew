@@ -216,6 +216,10 @@ harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/
 | `history`            | `unavailable`             | 送達履歴を取得できない                                                       |
 | `history`            | `coverage_unknown`        | 送達履歴の確認が途切れている                                                 |
 | `independent_review` | `version_changed`         | 最新の独立レビューの対象版がPRの現行版と異なり、現行版のレビューの記録がない |
+| `independent_review` | `request_missing`・`request_unconfirmed` | 依頼がないか、依頼時刻・担当・対象版・ターン完了を確認できない |
+| `independent_review` | `return_unconfirmed` | 返却を確認できない。返却状況を照合する |
+| `independent_review` | `metrics_unavailable`・`verdict_missing` | 記録ファイルを読めないか、今回の判定が見つからない |
+| `independent_review` | `invalid_verdict`・`ambiguous_verdict`・`verdict_version_mismatch` | 判定の形式・一意性・対象版のいずれかを確認できない |
 | `pr_review`          | `unavailable`             | PRのレビュー提出を取得できない                                               |
 | `pr_review`          | `approved_outdated`       | 承認の対象コミットがPRの現行版と異なる                                       |
 | `pr_review`          | `approved_commit_unknown` | 承認の対象コミットが分からない                                               |
@@ -267,10 +271,19 @@ harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/
 | `matchesHead`         | 対象版がPRの現行版と同じか。PRを取得できなければ `null`                       |
 | `return`              | `returnDelivery` の `status`                                                  |
 | `returnConfirmed`     | [停滞通知を抑える条件](#レビュー結果の返却の判定)を満たすか                   |
-| `verdict`             | 常に `not_recorded`。合否はCrewの記録になく、レビュー担当のスレッドで確かめる |
+| `worker`・`reviewer` | 作業担当とレビュー担当のスレッドID |
+| `requestedAt`・`requestConfirmed`・`turn` | 依頼時刻（Unixミリ秒）、担当への引き継ぎが確定したか、レビュー担当のターンの状態 |
+| `verdict` | `lgtm`（合格）、`changes`（修正依頼）、`pending`（保留）、`not_recorded`（照合不能） |
+| `source`・`at` | 判定の根拠への参照と記録時刻（Unixミリ秒）。照合不能なら `null` |
 | `documentRefs`        | 依頼時の資料の参照。旧版のCrewの依頼では `null`                               |
 | `unreadableDocuments` | この端末の絶対パスのうち読めない資料。URLは確かめない                         |
 | `impact`              | 依頼に書かれた[影響の調査結果と条件](#影響の調査結果と条件)                   |
+
+`monitor list` は `$XDG_STATE_HOME/review-metrics/reviews.jsonl`（未設定時は `~/.local/state/review-metrics/reviews.jsonl`）を読み取る。
+PRのリポジトリ、管理元（`documentRefs` の先頭）、タスクID、レビュー担当が一致する記録のうち、依頼時刻より後で一覧取得開始時までの判定が1件で、根拠の識別子に重複がない場合に照合する。
+依頼のbase・headと判定のbase・headが一致し、PRの現行headも同じで、返却が処理済みか、履歴にない返却を手動で確認済みの場合に判定を表示する。
+依頼時刻がない旧版の記録や照合不能な判定は、必要な原文を確認する。
+返却の確認だけでは合格を示さない。判定は通知や停滞の判定には使わない。
 
 依頼にPRのURLがあれば、そのPRの現行版だけで根拠と条件を照合する。
 対象版を確認できないときは、`gaps` にそのPRと `version_unknown` を示す。
