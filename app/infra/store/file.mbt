@@ -42,21 +42,37 @@ pub fn read_text_if_exists(path : String) -> String? raise FileFailed {
 
 ///|
 pub fn read_regular_text(path : String) -> String raise FileFailed {
+  read_regular_file(path, open_read)
+}
+
+///|
+fn read_regular_file(path : String, how : Int32) -> String raise FileFailed {
   let message = "cannot read \{path}"
-  let fd = check(open_path(path, open_read), Read, path, message)
+  let fd = open_regular_file(path, how, Read, message)
+  decode_text(read_and_close(fd, path, message))
+}
+
+///|
+fn open_regular_file(
+  path : String,
+  how : Int32,
+  action : FileAction,
+  message : String,
+) -> Int32 raise FileFailed {
+  let fd = check(open_path(path, how), action, path, message)
   let kind = fd_kind_raw(fd)
   // Reading a FIFO or a device could wait forever, so only a regular file is read.
   if kind != kind_file {
     ignore(close_raw(fd))
 
     if kind < 0 {
-      raise failure(Read, path, -kind, message)
+      raise failure(action, path, -kind, message)
     }
 
-    raise FileFailed(action=Read, path~, code=None, message~)
+    raise FileFailed(action~, path~, code=None, message~)
   }
 
-  decode_text(read_and_close(fd, path, message))
+  fd
 }
 
 ///|
