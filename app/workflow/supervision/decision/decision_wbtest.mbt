@@ -46,6 +46,9 @@ test "stall threshold and opaque progress tokens" {
   let quoted = check(null, 0, worker("\"a\""))
 
   assert_eq(check(quoted.decision, 3601, worker(" \"a\"")).findings, [])
+  let unrelated = check(null, 0, worker("[1, 2]"))
+
+  assert_eq(check(unrelated.decision, 3601, worker("[1,2]")).findings, [])
 }
 
 ///|

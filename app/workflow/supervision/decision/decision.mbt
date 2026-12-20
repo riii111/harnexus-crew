@@ -89,7 +89,21 @@ fn same_progress(previous : String, progress : String, review~ : Bool) -> Bool {
     return base == b && head == h && same_progress(old, next, review=false)
   }
 
-  left == right
+  match left {
+    [
+      String(_),
+      String("inProgress" | "completed" | "failed" | "interrupted"),
+      _,
+    ] => !review && left == right
+    [
+      String(_),
+      String("OPEN" | "CLOSED" | "MERGED"),
+      String(_),
+      Object(_),
+      Object(_),
+    ] => !review && left == right
+    _ => false
+  }
 }
 
 ///|
