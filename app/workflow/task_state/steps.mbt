@@ -31,6 +31,17 @@ fn Rows::session(
   }
 
   let review = @jsonio.field(target, "review")
+  if turn is String("completed") &&
+    step is Implementation &&
+    !issues.contains("crew_pending") &&
+    !issues.contains("binding_unconfirmed") {
+    self.add(
+      Some(name),
+      CompletionConfirmationNeeded,
+      Json::object(fields),
+      reason="turn_completed",
+    )
+  }
   if turn is String("completed") && !(review is Null) {
     if @jsonio.field(review, "basis") is String(basis) {
       self.add(

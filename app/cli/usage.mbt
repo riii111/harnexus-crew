@@ -41,7 +41,7 @@ fn usage_line(command : String) -> String {
     "name" => "name --pr PR"
     "watch" => "watch (--status | --link PR)"
     "monitor" =>
-      "monitor (init | list | run) --manifest FILE --state FILE [--actor ACTOR] [--all]"
+      "monitor (init | list | run | accept TASK_ID --worker THREAD_ID) --manifest FILE --state FILE [--actor ACTOR] [--all]"
     "environment" => "environment"
     "check" => "check"
     other => other

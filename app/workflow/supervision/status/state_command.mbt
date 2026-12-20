@@ -260,6 +260,7 @@ fn show_session(
     "reason": selected.get("reason").unwrap_or(Json::null()),
     "refusalOutcome": refusal_outcome,
     "autonomyBound": selection.bound,
+    "recordConflict": Json::boolean(selection.conflict),
     "statePath": Json::string(records.state_path),
     "pendingPath": Json::string(records.pending_path),
     "next": Json::string(next),

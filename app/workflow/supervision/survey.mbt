@@ -100,6 +100,7 @@ fn known_findings(delivery : Json) -> Array[Finding] raise @failure.TaskFailed {
 async fn Monitor::sample(
   self : Monitor,
   manifest : Json,
+  state : Json,
   listing : Bool,
 ) -> Result[Json, String] raise @failure.TaskFailed {
   if listing {
@@ -121,6 +122,10 @@ async fn Monitor::sample(
       parent=self.parent,
       generation=self.generation,
       tasks=self.tasks,
+      acceptances=match @jsonio.field(state, "acceptances") {
+        Null => {}
+        value => value
+      },
       automatic~,
       clock=self.clock,
     ),
@@ -188,14 +193,16 @@ async fn Monitor::report(
 ) -> Report raise @failure.TaskFailed {
   let prior = @jsonio.field(state, "delivery")
   let known = known_findings(prior)
-  let sample = self.sample(manifest, listing) catch {
+  let sample = self.sample(manifest, state, listing) catch {
     error => if listing { Err(error.message()) } else { raise error }
   }
 
   // Keep the diagnostic out of saved findings so a change of cause cannot repeat a notification.
-  let (targets, collection_error) = match sample {
-    Ok(value) => (Some(value), None)
-    Err(message) => (None, Some(message))
+  let (targets, effective_tasks, collection_error) = match sample {
+    Ok({ "targets": targets, "tasks": tasks, .. }) =>
+      (Some(targets), tasks, None)
+    Ok(_) => @failure.fail("invalid collection")
+    Err(message) => (None, self.tasks, Some(message))
   }
 
   let survey = @decision.survey(manifest, state, targets, now, known)
@@ -213,7 +220,7 @@ async fn Monitor::report(
   survey.findings.append(extra)
   let uncertain = @decision.unconfirmed(known, survey.uncertain_targets)
   let board = @task_state.board(
-    self.tasks,
+    effective_tasks,
     survey.targets,
     survey.findings,
     @decision.carried(uncertain, survey.findings),

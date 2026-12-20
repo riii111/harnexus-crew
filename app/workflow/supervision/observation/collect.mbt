@@ -97,6 +97,7 @@ pub async fn collect(
   parent~ : String,
   generation~ : String,
   tasks~ : Json,
+  acceptances~ : Json = {},
   automatic~ : Bool = false,
   clock~ : () -> Double,
 ) -> Json raise @failure.TaskFailed {
@@ -129,7 +130,10 @@ pub async fn collect(
     is { "prs": Array(watches), .. } else {
     @failure.fail("PR watch state unavailable")
   }
-  guard tasks is Object(specs) else { @failure.fail("invalid tasks") }
+  guard tasks is Object(declared) && acceptances is Object(accepted) else {
+    @failure.fail("invalid tasks or acceptances")
+  }
+  let specs = declared.copy()
   let groups : Map[String, Array[Json]] = Map([])
 
   for task in specs.keys() {
@@ -148,12 +152,57 @@ pub async fn collect(
     groups[task].push(s)
   }
 
+  for task, group in groups {
+    let launches = group.filter(s => s is { "kind": "launch", .. })
+    if !specs.contains(task) &&
+      launches
+      is [
+        {
+          "threadId": String(worker),
+          "pending": Null,
+          "autonomyBound": True,
+          ..
+        },
+      ] &&
+      !worker.is_empty() {
+      specs[task] = {
+        "worker": Json::string(worker),
+        "acknowledged": false,
+        "prs": [],
+        "prsKnown": false,
+      }
+    }
+    if accepted.get(task) is Some(receipt) &&
+      specs.get(task) is Some(Object(spec)) {
+      let copy = spec.copy()
+      if receipt is { "worker": String(worker), .. } &&
+        field(Json::object(spec), "worker") == Json::string(worker) &&
+        launches
+        is [
+          {
+            "threadId": String(actual),
+            "pending": Null,
+            "autonomyBound": True,
+            ..
+          },
+        ] &&
+        actual == worker {
+        copy["acknowledged"] = Json::boolean(true)
+      } else {
+        copy["acceptanceConflict"] = Json::boolean(true)
+      }
+      specs[task] = Json::object(copy)
+    }
+  }
+
   let targets : Map[String, Json] = Map([])
 
   for task, group in groups {
-    let spec = field(tasks, task)
+    let spec = field(Json::object(specs), task)
     if scope_error(group, spec) is Some(reason) {
       targets["scope:\{task}"] = { "issues": [Json::string(reason)] }
+    } else if field(spec, "acceptanceConflict") is True {
+      targets["scope:\{task}"] = { "issues": ["acceptance_mismatch"] }
     } else if field(spec, "acknowledged") is False {
       observe_prs(source, task, spec, watches, targets)
     }
@@ -168,10 +217,20 @@ pub async fn collect(
     }
   }
 
+  for task, group in groups {
+    let spec = field(Json::object(specs), task)
+    if !targets.contains("scope:\{task}") &&
+      field(spec, "prsKnown") != Json::boolean(true) &&
+      field(spec, "acknowledged") is False &&
+      !group.is_empty() {
+      targets["scope:\{task}"] = { "issues": ["prs_unconfirmed"] }
+    }
+  }
+
   if field(require_parent(run, observer, parent, generation), "repositories") !=
     repos {
     @failure.fail("authorized repositories changed")
   }
 
-  Json::object(targets)
+  { "tasks": Json::object(specs), "targets": Json::object(targets) }
 }

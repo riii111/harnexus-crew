@@ -21,6 +21,7 @@
 (merge_condition open $owner)
 (merge_condition accepted none)
 (completion report_unconfirmed orchestrator)
+(completion confirmation_needed orchestrator)
 (completion accepted none)
 (follow_up open $owner)
 (follow_up accepted none)

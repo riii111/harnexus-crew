@@ -52,6 +52,7 @@ pub(all) enum MonitorAction {
   Init
   List(String?, Bool)
   Run
+  Accept(String, String)
 }
 
 ///|

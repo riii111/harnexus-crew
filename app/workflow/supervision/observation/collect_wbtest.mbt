@@ -120,14 +120,17 @@ fn fixture(
 
 ///|
 async fn observe(run : Query, tasks : Json) -> Json raise @failure.TaskFailed {
-  collect(
-    run,
-    observer="o",
-    parent="p",
-    generation="g",
-    tasks~,
-    automatic=true,
-    clock=() => 1000.0,
+  field(
+    collect(
+      run,
+      observer="o",
+      parent="p",
+      generation="g",
+      tasks~,
+      automatic=true,
+      clock=() => 1000.0,
+    ),
+    "targets",
   )
 }
 
@@ -186,19 +189,8 @@ async test "partial scope gaps preserve the other worker and CI failure without 
   for
     (group, registration, reason) in [
       ([], spec("other"), "session_missing"),
-      ([other], Json::null(), "task_unregistered"),
       ([other], spec("wrong"), "worker_mismatch"),
       ([other, other], spec("other"), "task_ambiguous"),
-      (
-        [other],
-        {
-          "worker": "other",
-          "prs": [],
-          "acknowledged": false,
-          "prsKnown": false,
-        },
-        "prs_unconfirmed",
-      ),
     ] {
     let tasks : Map[String, Json] = { "team": spec("w") }
 
@@ -219,6 +211,46 @@ async test "partial scope gaps preserve the other worker and CI failure without 
     assert_eq(field(pr, "observedAt"), @json.to_json(1000))
     assert_eq(field(pr, "issues"), [Json::string("ci_failed:\{URL}:h")])
   }
+}
+
+///|
+async test "unregistered confirmed worker remains observable when PRs are unknown" {
+  let result = observe(fixture([launch("team", "w")]), {})
+  assert_eq(field(result, "scope:team"), { "issues": ["prs_unconfirmed"] })
+  assert_true(field(result, "launch:team:w") is { "turn": "completed", .. })
+}
+
+///|
+async test "ambiguous and unconfirmed launches are not discovered" {
+  let pending : Json = {
+    "kind": "launch",
+    "taskId": "team",
+    "threadId": "w",
+    "pending": "sending",
+    "autonomyBound": true,
+  }
+  for sessions in [[launch("team", "w"), launch("team", "w")], [pending]] {
+    let result = observe(fixture(sessions), {})
+    assert_true(field(result, "launch:team:w") is Null)
+    assert_true(field(result, "scope:team") is { "issues": Array(_), .. })
+  }
+}
+
+///|
+async test "acceptance is bound to the current worker" {
+  let result = collect(
+    fixture([launch("team", "w")]),
+    observer="o",
+    parent="p",
+    generation="g",
+    tasks={},
+    acceptances={ "team": { "worker": "other" } },
+    clock=() => 1000.0,
+  )
+  assert_eq(field(field(result, "targets"), "scope:team"), {
+    "issues": ["acceptance_mismatch"],
+  })
+  assert_true(field(field(result, "targets"), "launch:team:w") is Null)
 }
 
 ///|

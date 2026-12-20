@@ -59,6 +59,9 @@ fn scope_error(group : Array[Json], spec : Json) -> String? {
   let seen : Set[String] = Set([])
 
   for s in group {
+    if field(s, "recordConflict") is True {
+      return Some("record_conflict")
+    }
     guard s is { "kind": String(kind), "pending": _, "autonomyBound": _, .. } &&
       (kind == "launch" || kind == "review") else {
       return Some("invalid_session")
@@ -85,10 +88,6 @@ fn scope_error(group : Array[Json], spec : Json) -> String? {
     }
 
     seen.add(id)
-  }
-
-  if field(spec, "prsKnown") != @json.to_json(true) {
-    return Some("prs_unconfirmed")
   }
 
   None

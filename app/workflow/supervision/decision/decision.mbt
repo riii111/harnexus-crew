@@ -205,7 +205,8 @@ pub fn survey(
 
     for key, timer in old {
       if @task_state.subject(key).task_id() is Some(task) &&
-        missing.contains(task) {
+        missing.contains(task) &&
+        !timers.contains(key) {
         timers[key] = timer
       }
     }
