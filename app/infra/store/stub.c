@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -19,7 +20,9 @@
 enum {
   OPEN_READ = 0,
   OPEN_CREATE_EXCLUSIVE = 1,
+  OPEN_LOCK = 2,
   OPEN_DIRECTORY = 3,
+  OPEN_READ_NOFOLLOW = 4,
 };
 
 enum {
@@ -48,6 +51,12 @@ int32_t harnexus_store_open(moonbit_bytes_t path, int32_t how) {
   case OPEN_CREATE_EXCLUSIVE:
     flags = O_WRONLY | O_CREAT | O_EXCL;
     break;
+  case OPEN_LOCK:
+    flags = O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+    break;
+  case OPEN_READ_NOFOLLOW:
+    flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+    break;
   case OPEN_DIRECTORY:
     flags = O_RDONLY;
     break;
@@ -61,6 +70,15 @@ int32_t harnexus_store_open(moonbit_bytes_t path, int32_t how) {
     if (errno != EINTR)
       return -errno;
   }
+}
+
+MOONBIT_FFI_EXPORT
+int32_t harnexus_store_try_flock(int32_t fd) {
+  while (flock(fd, LOCK_EX | LOCK_NB) < 0) {
+    if (errno != EINTR)
+      return -errno;
+  }
+  return 0;
 }
 
 // A close interrupted by a signal still releases the descriptor, so it is not retried.
