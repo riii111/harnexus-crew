@@ -1,131 +1,118 @@
 ///|
-test "an explicit local names the app that runs it" {
-  inspect(
-    detected([("HARNEXUS_EXECUTION_ENV", "local")]),
-    content="{\"environment\":\"local\",\"source\":\"explicit\",\"app\":\"codex\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
-  )
-
-  inspect(
-    detected([
-      ("HARNEXUS_EXECUTION_ENV", "local"),
-      ("CODEX_ENVIRONMENT_ID", "e"),
-    ]),
-    content="{\"environment\":\"local\",\"source\":\"explicit\",\"app\":\"codex\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
-  )
-
-  inspect(
-    detected([("HARNEXUS_EXECUTION_ENV", "local"), ("T3CODE_THREAD_ID", "t")]),
-    content="{\"environment\":\"local\",\"source\":\"explicit\",\"app\":\"t3\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
-  )
+test "explicit environment overrides and host selection" {
+  check_detection([
+    (
+      "explicit local",
+      [("HARNEXUS_EXECUTION_ENV", "local")],
+      "{\"environment\":\"local\",\"source\":\"explicit\",\"app\":\"codex\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
+    ),
+    (
+      "explicit local overrides Codex Cloud",
+      [("HARNEXUS_EXECUTION_ENV", "local"), ("CODEX_ENVIRONMENT_ID", "e")],
+      "{\"environment\":\"local\",\"source\":\"explicit\",\"app\":\"codex\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
+    ),
+    (
+      "explicit local keeps T3",
+      [("HARNEXUS_EXECUTION_ENV", "local"), ("T3CODE_THREAD_ID", "t")],
+      "{\"environment\":\"local\",\"source\":\"explicit\",\"app\":\"t3\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
+    ),
+    (
+      "explicit cloud without host",
+      [("HARNEXUS_EXECUTION_ENV", "cloud")],
+      "{\"environment\":\"cloud\",\"source\":\"explicit\",\"host\":null,\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
+    ),
+    (
+      "explicit cloud prefers Codex over Claude",
+      [
+        ("HARNEXUS_EXECUTION_ENV", "cloud"),
+        ("CODEX_ENVIRONMENT_ID", "e"),
+        ("CLAUDE_CODE_REMOTE", "true"),
+      ],
+      "{\"environment\":\"cloud\",\"source\":\"explicit\",\"host\":\"codex\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
+    ),
+    (
+      "explicit cloud on Claude",
+      [("HARNEXUS_EXECUTION_ENV", "cloud"), ("CLAUDE_CODE_REMOTE", "true")],
+      "{\"environment\":\"cloud\",\"source\":\"explicit\",\"host\":\"claude\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
+    ),
+    (
+      "invalid override",
+      [("HARNEXUS_EXECUTION_ENV", "x")],
+      "refused: HARNEXUS_EXECUTION_ENV must be cloud or local, not \"x\"",
+    ),
+  ])
 }
 
 ///|
-test "an explicit cloud names the Cloud host or none" {
-  inspect(
-    detected([("HARNEXUS_EXECUTION_ENV", "cloud")]),
-    content="{\"environment\":\"cloud\",\"source\":\"explicit\",\"host\":null,\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
-  )
-
-  inspect(
-    detected([
-      ("HARNEXUS_EXECUTION_ENV", "cloud"),
-      ("CODEX_ENVIRONMENT_ID", "e"),
-      ("CLAUDE_CODE_REMOTE", "true"),
-    ]),
-    content="{\"environment\":\"cloud\",\"source\":\"explicit\",\"host\":\"codex\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
-  )
-
-  inspect(
-    detected([
-      ("HARNEXUS_EXECUTION_ENV", "cloud"),
-      ("CLAUDE_CODE_REMOTE", "true"),
-    ]),
-    content="{\"environment\":\"cloud\",\"source\":\"explicit\",\"host\":\"claude\",\"note\":\"set by HARNEXUS_EXECUTION_ENV\"}",
-  )
+test "environment markers determine the host without exposing their values" {
+  check_detection([
+    (
+      "Codex ID value stays private",
+      [("CODEX_ENVIRONMENT_ID", "secret")],
+      "{\"environment\":\"cloud\",\"source\":\"CODEX_ENVIRONMENT_ID\",\"host\":\"codex\",\"note\":\"CODEX_ENVIRONMENT_ID is an observed variable of Codex Cloud tasks, not a documented guarantee; set HARNEXUS_EXECUTION_ENV=cloud|local to decide explicitly\"}",
+    ),
+    (
+      "Claude marker is true",
+      [("CLAUDE_CODE_REMOTE", "true")],
+      "{\"environment\":\"cloud\",\"source\":\"CLAUDE_CODE_REMOTE\",\"host\":\"claude\",\"note\":\"CLAUDE_CODE_REMOTE is set in Claude Code cloud sessions\"}",
+    ),
+    (
+      "Codex wins over Claude",
+      [("CODEX_ENVIRONMENT_ID", "e"), ("CLAUDE_CODE_REMOTE", "true")],
+      "{\"environment\":\"cloud\",\"source\":\"CODEX_ENVIRONMENT_ID\",\"host\":\"codex\",\"note\":\"CODEX_ENVIRONMENT_ID is an observed variable of Codex Cloud tasks, not a documented guarantee; set HARNEXUS_EXECUTION_ENV=cloud|local to decide explicitly\"}",
+    ),
+    (
+      "T3 thread selects local",
+      [("T3CODE_THREAD_ID", "t")],
+      "{\"environment\":\"local\",\"source\":\"T3CODE_THREAD_ID\",\"app\":\"t3\",\"note\":\"T3 Code sets T3CODE_THREAD_ID for its agents and the commands they run\"}",
+    ),
+    (
+      "Claude takes precedence over socket",
+      [("CLAUDE_CODE_REMOTE", "true"), ("HOME", "/h")],
+      "{\"environment\":\"cloud\",\"source\":\"CLAUDE_CODE_REMOTE\",\"host\":\"claude\",\"note\":\"CLAUDE_CODE_REMOTE is set in Claude Code cloud sessions\"}",
+    ),
+    (
+      "numeric marker is not true",
+      [("CLAUDE_CODE_REMOTE", "1"), ("HOME", "/h")],
+      "ask /h/.local/state/harnexus/call.sock",
+    ),
+  ])
 }
 
 ///|
-test "a Cloud variable names the Cloud without printing its value" {
-  inspect(
-    detected([("CODEX_ENVIRONMENT_ID", "secret")]),
-    content="{\"environment\":\"cloud\",\"source\":\"CODEX_ENVIRONMENT_ID\",\"host\":\"codex\",\"note\":\"CODEX_ENVIRONMENT_ID is an observed variable of Codex Cloud tasks, not a documented guarantee; set HARNEXUS_EXECUTION_ENV=cloud|local to decide explicitly\"}",
-  )
-
-  inspect(
-    detected([("CLAUDE_CODE_REMOTE", "true")]),
-    content="{\"environment\":\"cloud\",\"source\":\"CLAUDE_CODE_REMOTE\",\"host\":\"claude\",\"note\":\"CLAUDE_CODE_REMOTE is set in Claude Code cloud sessions\"}",
-  )
+test "socket discovery when the environment is unknown" {
+  check_detection([
+    (
+      "default socket",
+      [("HOME", "/h")],
+      "ask /h/.local/state/harnexus/call.sock",
+    ),
+    (
+      "absolute socket",
+      [("HARNEXUS_CALL_SOCKET", "/s/c.sock")],
+      "ask /s/c.sock",
+    ),
+    ("relative socket", [("HARNEXUS_CALL_SOCKET", "rel")], "nothing to ask"),
+    (
+      "empty markers are ignored",
+      [
+        ("HARNEXUS_EXECUTION_ENV", ""),
+        ("CODEX_ENVIRONMENT_ID", ""),
+        ("T3CODE_THREAD_ID", ""),
+        ("HOME", "/h"),
+      ],
+      "ask /h/.local/state/harnexus/call.sock",
+    ),
+  ])
 }
 
 ///|
-test "the Codex Cloud variable wins over the Claude Code one" {
-  inspect(
-    detected([("CODEX_ENVIRONMENT_ID", "e"), ("CLAUDE_CODE_REMOTE", "true")]),
-    content="{\"environment\":\"cloud\",\"source\":\"CODEX_ENVIRONMENT_ID\",\"host\":\"codex\",\"note\":\"CODEX_ENVIRONMENT_ID is an observed variable of Codex Cloud tasks, not a documented guarantee; set HARNEXUS_EXECUTION_ENV=cloud|local to decide explicitly\"}",
-  )
-}
-
-///|
-test "T3 Code is local without asking the socket" {
-  inspect(
-    detected([("T3CODE_THREAD_ID", "t")]),
-    content="{\"environment\":\"local\",\"source\":\"T3CODE_THREAD_ID\",\"app\":\"t3\",\"note\":\"T3 Code sets T3CODE_THREAD_ID for its agents and the commands they run\"}",
-  )
-}
-
-///|
-test "an environment that declares nothing asks the call socket at its default path" {
-  inspect(
-    detected([("HOME", "/h")]),
-    content="ask /h/.local/state/harnexus/call.sock",
-  )
-}
-
-///|
-test "an environment that declares nothing asks the call socket HARNEXUS_CALL_SOCKET gives" {
-  inspect(
-    detected([("HARNEXUS_CALL_SOCKET", "/s/c.sock")]),
-    content="ask /s/c.sock",
-  )
-}
-
-///|
-test "an environment with a relative HARNEXUS_CALL_SOCKET has nothing to ask" {
-  inspect(detected([("HARNEXUS_CALL_SOCKET", "rel")]), content="nothing to ask")
-}
-
-///|
-test "empty declaring variables count as unset and the call socket is asked" {
-  inspect(
-    detected([
-      ("HARNEXUS_EXECUTION_ENV", ""),
-      ("CODEX_ENVIRONMENT_ID", ""),
-      ("T3CODE_THREAD_ID", ""),
-      ("HOME", "/h"),
-    ]),
-    content="ask /h/.local/state/harnexus/call.sock",
-  )
-}
-
-///|
-test "a value other than cloud or local is refused" {
-  inspect(
-    detected([("HARNEXUS_EXECUTION_ENV", "x")]),
-    content="refused: HARNEXUS_EXECUTION_ENV must be cloud or local, not \"x\"",
-  )
-}
-
-///|
-test "CLAUDE_CODE_REMOTE declares the Cloud only when it is true" {
-  inspect(
-    detected([("CLAUDE_CODE_REMOTE", "true"), ("HOME", "/h")]),
-    content="{\"environment\":\"cloud\",\"source\":\"CLAUDE_CODE_REMOTE\",\"host\":\"claude\",\"note\":\"CLAUDE_CODE_REMOTE is set in Claude Code cloud sessions\"}",
-  )
-
-  inspect(
-    detected([("CLAUDE_CODE_REMOTE", "1"), ("HOME", "/h")]),
-    content="ask /h/.local/state/harnexus/call.sock",
-  )
+fn check_detection(
+  rows : Array[(String, Array[(String, String)], String)],
+) -> Unit raise {
+  for (label, input, expected) in rows {
+    assert_eq(detected(input), expected, msg=label)
+  }
 }
 
 ///|

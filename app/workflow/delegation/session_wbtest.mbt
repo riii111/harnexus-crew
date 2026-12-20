@@ -1,19 +1,5 @@
 ///|
-async test "a run that finds a pending record by another run stops before the app is called" {
-  with_rig("s-5", [done("w1")], rig => {
-    let path = rig.write_launch_file()
-    rig.another_run_writes_pending()
-
-    assert_eq(
-      rig.launch_failure(path),
-      "another harnexus-crew run is sending; inspect \{rig.launch_dir()}/pending.json",
-    )
-    assert_eq(rig.calls.length(), 0)
-  })
-}
-
-///|
-async test "a run that finds a pending record by another run leaves that record in place" {
+async test "a concurrent pending record is preserved and blocks delivery" {
   with_rig("s-5k", [done("w1")], rig => {
     let path = rig.write_launch_file()
     rig.another_run_writes_pending()
@@ -27,22 +13,12 @@ async test "a run that finds a pending record by another run leaves that record 
       show(read_state("\{rig.launch_dir()}/pending.json")),
       "{\"status\":\"sending\",\"tool\":\"create_thread\"}",
     )
-  })
-}
-
-///|
-async test "a run whose state was written by another run in between sends nothing" {
-  with_rig("s-6", [done("w1")], rig => {
-    let path = rig.write_launch_file()
-    rig.another_run_writes_state()
-
-    assert_eq(rig.launch_failure(path), STATE_CHANGED)
     assert_eq(rig.calls.length(), 0)
   })
 }
 
 ///|
-async test "a run whose state was written by another run in between releases its record" {
+async test "an intervening state change cancels delivery and releases our record" {
   with_rig("s-6r", [done("w1")], rig => {
     let path = rig.write_launch_file()
     rig.another_run_writes_state()
@@ -50,6 +26,7 @@ async test "a run whose state was written by another run in between releases its
     assert_eq(rig.launch_failure(path), STATE_CHANGED)
 
     assert_false(exists("\{rig.launch_dir()}/pending.json"))
+    assert_eq(rig.calls.length(), 0)
   })
 }
 
@@ -172,23 +149,14 @@ async test "a confirmed answer that cannot be recorded keeps the record with the
 }
 
 ///|
-async test "a review refuses a changed base branch" {
-  with_rig("s-16", [done("r1"), done("r1")], rig => {
-    let (_, other) = rig.moved_review()
+async test "only an explicit base update changes which branch the review accepts" {
+  with_rig("s-16u", [done("r1"), done("r1")], rig => {
+    let (path, other) = rig.moved_review()
 
     assert_eq(rig.review_failure(other), BASE_CHANGED)
+
     assert_eq(rig.calls.length(), 1)
     assert_false(exists("\{rig.review_dir()}/pending.json"))
-  })
-}
-
-///|
-async test "a review takes a changed base branch once the base is updated" {
-  with_rig("s-16u", [done("r1"), done("r1")], rig => {
-    let (_, other) = rig.moved_review()
-
-    assert_eq(rig.review_failure(other), BASE_CHANGED)
-
     ignore(
       review_in(
         rig.context([]),
@@ -207,30 +175,12 @@ async test "a review takes a changed base branch once the base is updated" {
       show(@jsonio.field(@jsonio.field(kept, "candidate"), "baseBranch")),
       "\"other\"",
     )
-  })
-}
-
-///|
-async test "once the base is updated the previous base branch counts as a change in its turn" {
-  with_rig("s-16p", [done("r1"), done("r1")], rig => {
-    let (path, other) = rig.moved_review()
-
-    assert_eq(rig.review_failure(other), BASE_CHANGED)
-
-    ignore(
-      review_in(
-        rig.context([]),
-        review_args(other, extra=["--update-base"]),
-        rig.review_cloud(),
-      ),
-    )
-
     assert_eq(rig.review_failure(path), BASE_CHANGED)
   })
 }
 
 ///|
-async test "a review in T3 Code creates the reviewer thread in a review project of its own" {
+async test "a T3 review uses its own project, model without thinking and T3 prompt" {
   with_rig("s-16t", [done("t3-r1")], rig => {
     rig.t3_review()
 
@@ -241,26 +191,8 @@ async test "a review in T3 Code creates the reviewer thread in a review project 
       show(@jsonio.field(Json::object(args), "target")),
       "{\"type\":\"project\",\"projectId\":\"\{rig.root}/review-home\",\"environment\":{\"type\":\"local\"}}",
     )
-  })
-}
-
-///|
-async test "a review in T3 Code names a model but no thinking level" {
-  with_rig("s-16n", [done("t3-r1")], rig => {
-    rig.t3_review()
-
-    let (_, _, args) = rig.calls[0]
-
     assert_true(args.contains("model"))
     assert_false(args.contains("thinking"))
-  })
-}
-
-///|
-async test "a review in T3 Code addresses its prompt to T3" {
-  with_rig("s-16a", [done("t3-r1")], rig => {
-    rig.t3_review()
-
     assert_eq(rig.prompts, ["reviewer:T3"])
   })
 }
@@ -340,18 +272,6 @@ async test "a recorded session that has no project differs from one that names i
 }
 
 ///|
-async test "a review answered by another thread than the recorded reviewer is refused" {
-  with_rig("s-17", [done("r1"), done("r2")], rig => {
-    let path = rig.reviewed_once()
-
-    assert_eq(
-      rig.review_failure(path),
-      "review session must keep the same reviewer",
-    )
-  })
-}
-
-///|
 async test "a review answered by another thread than the recorded reviewer is kept as unknown with its thread" {
   with_rig("s-17k", [done("r1"), done("r2")], rig => {
     let path = rig.reviewed_once()
@@ -385,9 +305,7 @@ const BASE_CHANGED : String = "baseBranch changed; use --update-base after integ
 
 ///|
 async fn Rig::launch_failure(self : Rig, path : String) -> String {
-  @apptestkit.failure_of(() => {
-    ignore(launch_in(self.context([]), launch_args(path)))
-  })
+  @apptestkit.failure_of(() => launch_in(self.context([]), launch_args(path)))
 }
 
 ///|
@@ -397,7 +315,7 @@ async fn Rig::review_failure(
   env~ : Array[(String, String)] = [],
 ) -> String {
   @apptestkit.failure_of(() => {
-    ignore(review_in(self.context(env), review_args(path), self.review_cloud()))
+    review_in(self.context(env), review_args(path), self.review_cloud())
   })
 }
 
@@ -529,7 +447,7 @@ async test "resolve refuses a busy send and accepts a fresh decision after relea
       write_text(pending, Json::object(record).stringify())
       let token = @store.acquire(lock, "test")
       let start = @async.now()
-      let failure = @apptestkit.failure_of(() => ignore(resolve_in(ctx, args)))
+      let failure = @apptestkit.failure_of(() => resolve_in(ctx, args))
       let elapsed = @async.now() - start
       @store.release(lock, token)
 

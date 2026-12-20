@@ -1,6 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "riii111/harnexus-crew/share/os/testkit"
 
+import {
+  "moonbitlang/core/async/raw_fd",
+}
+
 // Values
 pub fn accept(Int32) -> Int32? raise Errno
 
@@ -26,6 +30,8 @@ pub fn open_fds() -> Int32
 
 pub fn pid() -> Int32
 
+pub async fn read_request(@raw_fd.RawFdStream) -> String?
+
 pub fn remove_file(String) -> Unit
 
 pub async fn remove_tree(String) -> Unit
@@ -39,6 +45,8 @@ pub async fn serial(async () -> Unit) -> Unit
 pub fn temp_base() -> String
 
 pub async fn[T] timed(async () -> T) -> (T, Int32)
+
+pub async fn with_server(String, async (@raw_fd.RawFdStream) -> Unit, async (String) -> Unit) -> Unit
 
 // Errors
 pub suberror Errno {

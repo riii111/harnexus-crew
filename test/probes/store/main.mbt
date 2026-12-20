@@ -14,7 +14,7 @@ async fn main {
     "read" => read_text(args)
     "read-regular" => read_regular(args)
     "save-json" => save_record(args)
-    _ => object([("error", Json::string("unknown command \{command}"))])
+    _ => { "error": "unknown command \{command}" }
   }
 
   emit(line)
@@ -36,12 +36,7 @@ async fn acquire_and_hold(args : Array[String]) -> Json {
     let to = now_millis_json()
     @storage.release(arg(args, 2), token)
 
-    object([
-      ("ok", Json::boolean(true)),
-      ("token", Json::string(token)),
-      ("from", from),
-      ("to", to),
-    ])
+    { "ok": true, "token": Json::string(token), "from": from, "to": to }
   } catch {
     failed => refused(failed.message())
   }
@@ -52,10 +47,10 @@ async fn acquire_and_hold(args : Array[String]) -> Json {
 async fn hold(args : Array[String]) -> Json {
   try {
     let token = @storage.acquire(arg(args, 2), arg(args, 3))
-    emit(object([("ok", Json::boolean(true)), ("token", Json::string(token))]))
+    emit({ "ok": true, "token": Json::string(token) })
     @async.sleep(600000)
 
-    object([("ok", Json::boolean(true))])
+    { "ok": true }
   } catch {
     failed => refused(failed.message())
   }
@@ -90,7 +85,7 @@ async fn create_exclusive(args : Array[String]) -> Json {
 
   try {
     let created = @storage.write_exclusive(arg(args, 2), content)
-    object([("created", Json::boolean(created))])
+    { "created": Json::boolean(created) }
   } catch {
     failed => refused(failed.user_message())
   }
@@ -114,7 +109,7 @@ async fn write_in_loop(args : Array[String]) -> Json {
       @async.pause()
     }
 
-    object([("writes", Json::number(writes.to_double()))])
+    { "writes": Json::number(writes.to_double()) }
   } catch {
     failed => refused(failed.user_message())
   }
@@ -142,7 +137,7 @@ async fn count_under_lock(args : Array[String]) -> Json {
       )
     }
 
-    object([("ok", Json::boolean(true))])
+    { "ok": true }
   } catch {
     failed => refused(failed.message())
   }
@@ -152,8 +147,8 @@ async fn count_under_lock(args : Array[String]) -> Json {
 fn read_text(args : Array[String]) -> Json {
   try {
     match @storage.read_text_if_exists(arg(args, 2)) {
-      Some(text) => object([("text", Json::string(text))])
-      None => object([("text", Json::null())])
+      Some(text) => { "text": Json::string(text) }
+      None => { "text": Json::null() }
     }
   } catch {
     failed => refused(failed.user_message())
@@ -162,7 +157,7 @@ fn read_text(args : Array[String]) -> Json {
 
 ///|
 fn read_regular(args : Array[String]) -> Json {
-  object([("text", Json::string(@storage.read_regular_text(arg(args, 2))))]) catch {
+  { "text": Json::string(@storage.read_regular_text(arg(args, 2))) } catch {
     failed => refused(failed.user_message())
   }
 }
@@ -182,7 +177,7 @@ fn save_record(args : Array[String]) -> Json {
       data,
       exclusive=arg(args, 4) == "exclusive",
     )
-    object([("ok", Json::boolean(true))])
+    { "ok": true }
   } catch {
     failed => refused(failed.message())
   }
@@ -245,7 +240,7 @@ fn object(members : Array[(String, Json)]) -> Json {
 
 ///|
 fn refused(message : String) -> Json {
-  object([("ok", Json::boolean(false)), ("message", Json::string(message))])
+  { "ok": false, "message": Json::string(message) }
 }
 
 ///|

@@ -9,7 +9,11 @@ import {
 // Values
 pub fn env_of(Array[(String, String)]) -> @environment.Env
 
-pub async fn failure_of(async () -> Unit raise @failure.TaskFailed) -> String
+pub async fn[T] failure_of(async () -> T raise @failure.TaskFailed) -> String
+
+pub fn socket_path(String) -> String
+
+pub async fn with_bridge(String, (String) -> String?, async (String, Array[String]) -> Unit) -> Unit
 
 pub async fn with_fake_cli(String, mock~ : String, stand_ins~ : Array[String], async (FakeCli) -> Unit) -> Unit
 

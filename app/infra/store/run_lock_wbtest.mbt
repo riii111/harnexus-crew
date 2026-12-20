@@ -25,24 +25,7 @@ async test "acquire writes the pid, token and start time of the holder" {
 }
 
 ///|
-async test "acquire names the lock and the marker of a dead taker when it refuses" {
-  in_scratch(directory => {
-    let lock = lock_in(directory)
-    let marker = "\{lock}.reap"
-    write_lock(lock, dead_pid, "dead")
-    write_atomic(marker, "{\"pid\":\{dead_pid.to_int() + 1}}")
-
-    let message = task_failure(() => ignore(acquire(lock, "review")))
-
-    assert_eq(
-      message,
-      "a run that was taking over this session died before it finished, and left \{lock} and \{marker}. Once every review and question process for this session has stopped, remove \{marker}, then run again",
-    )
-  })
-}
-
-///|
-async test "acquire leaves a dead taker's marker and the lock for the owner to clear" {
+async test "acquire names and preserves the dead taker's marker and lock" {
   in_scratch(directory => {
     let lock = lock_in(directory)
     let marker = "\{lock}.reap"
@@ -52,7 +35,10 @@ async test "acquire leaves a dead taker's marker and the lock for the owner to c
 
     let message = task_failure(() => ignore(acquire(lock, "review")))
 
-    assert_true(message != "")
+    assert_eq(
+      message,
+      "a run that was taking over this session died before it finished, and left \{lock} and \{marker}. Once every review and question process for this session has stopped, remove \{marker}, then run again",
+    )
     assert_eq(read_lock_token(lock), "dead")
     assert_eq(read_text(marker), marker_content)
   })

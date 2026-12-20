@@ -12,8 +12,6 @@ import {
 
 import {
   "moonbitlang/core/async",
-  "moonbitlang/core/async/raw_fd",
-  "moonbitlang/core/encoding/utf8",
   "riii111/harnexus-crew/test/testkit" @app_testkit,
   "riii111/harnexus-crew/share/os/testkit",
 } for "wbtest"

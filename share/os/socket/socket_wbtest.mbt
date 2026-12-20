@@ -1,25 +1,21 @@
 ///|
 async test "S1 a round trip returns the answer without its newline" {
-  @testkit.serial(() => {
-    with_server("s1", answer, path => {
-      let reply = exchange_line(path, "{\"x\":1}", 1000)
+  with_server("s1", answer, path => {
+    let reply = exchange_line(path, "{\"x\":1}", 1000)
 
-      assert_eq(reply, echoed_reply)
-    })
+    assert_eq(reply, echoed_reply)
   })
 }
 
 ///|
 async test "a round trip leaves no descriptor open" {
-  @testkit.serial(() => {
-    with_server("s1-fds", answer, path => {
-      let before = @testkit.open_fds()
+  with_server("s1-fds", answer, path => {
+    let before = @testkit.open_fds()
 
-      let reply = exchange_line(path, "{\"x\":1}", 1000)
+    let reply = exchange_line(path, "{\"x\":1}", 1000)
 
-      assert_eq(reply, echoed_reply)
-      assert_eq(@testkit.open_fds(), before)
-    })
+    assert_eq(reply, echoed_reply)
+    assert_eq(@testkit.open_fds(), before)
   })
 }
 
@@ -50,34 +46,30 @@ async test "a missing socket leaves no descriptor open" {
 
 ///|
 async test "S3 a server that never answers leaves the line unknown at the deadline" {
-  @testkit.serial(() => {
-    with_server("s3", stay_silent, path => {
-      let (result, elapsed) = @testkit.timed(() => {
-        describe_exchange(path, "{\"x\":1}", 1000)
-      })
-
-      assert_eq(result, "unknown ETIMEDOUT")
-      @testkit.assert_between(elapsed, 800, 1600)
+  with_server("s3", stay_silent, path => {
+    let (result, elapsed) = @testkit.timed(() => {
+      describe_exchange(path, "{\"x\":1}", 1000)
     })
+
+    assert_eq(result, "unknown ETIMEDOUT")
+    @testkit.assert_between(elapsed, 800, 1600)
   })
 }
 
 ///|
 async test "a server that never answers leaves no descriptor open on the client" {
-  @testkit.serial(() => {
-    with_server("s3-fds", stay_silent, path => {
-      let opened = Ref(-1)
+  with_server("s3-fds", stay_silent, path => {
+    let opened = Ref(-1)
 
-      let result = describe_exchange(
-        path,
-        "{\"x\":1}",
-        1000,
-        connect=tracked_connect(path, opened),
-      )
+    let result = describe_exchange(
+      path,
+      "{\"x\":1}",
+      1000,
+      connect=tracked_connect(path, opened),
+    )
 
-      assert_eq(result, "unknown ETIMEDOUT")
-      assert_closed(opened.val)
-    })
+    assert_eq(result, "unknown ETIMEDOUT")
+    assert_closed(opened.val)
   })
 }
 
@@ -100,10 +92,14 @@ async test "S5 an empty line only probes: the server sees a connection and no by
     let seen = Ref(-1)
 
     // Everything the server receives until the client closes, so a stray newline would show.
-    with_server("s5", stream => seen.val = stream.read_all().length(), path => {
-      assert_eq(exchange_line(path, "", 1000), "")
-      @async.sleep(100)
-    })
+    @testkit.with_server(
+      socket_path("s5"),
+      stream => seen.val = stream.read_all().length(),
+      path => {
+        assert_eq(exchange_line(path, "", 1000), "")
+        @async.sleep(100)
+      },
+    )
 
     assert_eq(seen.val, 0)
   })
@@ -182,178 +178,158 @@ async test "C2 injected: a connect that keeps answering EAGAIN leaves no descrip
 
 ///|
 async test "C3 injected: a connect that answers EAGAIN 20 times then succeeds is made once" {
-  @testkit.serial(() => {
-    with_server("c3", answer, path => {
-      let attempts = Ref(0)
-      let target = @sys.c_string(path).unwrap()
+  with_server("c3", answer, path => {
+    let attempts = Ref(0)
+    let target = @sys.c_string(path).unwrap()
 
-      let reply = exchange_with(path, "{\"x\":1}", 1000, fd => {
-        attempts.val += 1
+    let reply = exchange_with(path, "{\"x\":1}", 1000, fd => {
+      attempts.val += 1
 
-        if attempts.val <= 20 {
-          @testkit.eagain()
-        } else {
-          connect_once(fd, target)
-        }
-      })
-
-      assert_eq(reply, echoed_reply)
-      assert_eq(attempts.val, 21)
+      if attempts.val <= 20 {
+        @testkit.eagain()
+      } else {
+        connect_once(fd, target)
+      }
     })
+
+    assert_eq(reply, echoed_reply)
+    assert_eq(attempts.val, 21)
   })
 }
 
 ///|
 async test "C4 injected: connect, write and read share one deadline" {
-  @testkit.serial(() => {
-    with_server("c4", drip_answer, path => {
-      let attempts = Ref(0)
-      let connected_at = Ref(-1)
-      let started = @async.now()
-      let target = @sys.c_string(path).unwrap()
+  with_server("c4", drip_answer, path => {
+    let attempts = Ref(0)
+    let connected_at = Ref(-1)
+    let started = @async.now()
+    let target = @sys.c_string(path).unwrap()
 
-      let (result, elapsed) = @testkit.timed(() => {
-        describe_exchange(path, "{\"x\":1}", 1000, connect=fd => {
-          attempts.val += 1
+    let (result, elapsed) = @testkit.timed(() => {
+      describe_exchange(path, "{\"x\":1}", 1000, connect=fd => {
+        attempts.val += 1
 
-          if attempts.val <= 50 {
-            return @testkit.eagain()
-          }
+        if attempts.val <= 50 {
+          return @testkit.eagain()
+        }
 
-          let errno = connect_once(fd, target)
-          if errno == 0 {
-            connected_at.val = (@async.now() - started).to_int()
-          }
+        let errno = connect_once(fd, target)
+        if errno == 0 {
+          connected_at.val = (@async.now() - started).to_int()
+        }
 
-          errno
-        })
+        errno
       })
-
-      assert_eq(result, "unknown ETIMEDOUT")
-      @testkit.assert_between(elapsed, 800, 1600)
-      @testkit.assert_between(connected_at.val, 400, 800)
     })
+
+    assert_eq(result, "unknown ETIMEDOUT")
+    @testkit.assert_between(elapsed, 800, 1600)
+    @testkit.assert_between(connected_at.val, 400, 800)
   })
 }
 
 ///|
 async test "C5 a slow answer past the deadline is unknown" {
-  @testkit.serial(() => {
-    with_server("c5", drip_answer, path => {
-      let (result, elapsed) = @testkit.timed(() => {
-        describe_exchange(path, "{\"x\":1}", 1000)
-      })
-
-      assert_eq(result, "unknown ETIMEDOUT")
-      @testkit.assert_between(elapsed, 800, 1600)
+  with_server("c5", drip_answer, path => {
+    let (result, elapsed) = @testkit.timed(() => {
+      describe_exchange(path, "{\"x\":1}", 1000)
     })
+
+    assert_eq(result, "unknown ETIMEDOUT")
+    @testkit.assert_between(elapsed, 800, 1600)
   })
 }
 
 ///|
 async test "C6 a peer that never reads leaves a large request unknown at the deadline" {
-  @testkit.serial(() => {
-    with_server("c6", never_read, path => {
-      let line = String::make(4 * 1024 * 1024, 'x')
+  with_server("c6", never_read, path => {
+    let line = String::make(4 * 1024 * 1024, 'x')
 
-      let (result, elapsed) = @testkit.timed(() => {
-        describe_exchange(path, line, 1000)
-      })
-
-      assert_eq(result, "unknown ETIMEDOUT")
-      @testkit.assert_between(elapsed, 800, 1600)
+    let (result, elapsed) = @testkit.timed(() => {
+      describe_exchange(path, line, 1000)
     })
+
+    assert_eq(result, "unknown ETIMEDOUT")
+    @testkit.assert_between(elapsed, 800, 1600)
   })
 }
 
 ///|
 async test "a peer that never reads leaves no descriptor open on the client" {
-  @testkit.serial(() => {
-    with_server("c6-fds", never_read, path => {
-      let opened = Ref(-1)
-      let line = String::make(4 * 1024 * 1024, 'x')
+  with_server("c6-fds", never_read, path => {
+    let opened = Ref(-1)
+    let line = String::make(4 * 1024 * 1024, 'x')
 
-      let result = describe_exchange(
-        path,
-        line,
-        1000,
-        connect=tracked_connect(path, opened),
-      )
+    let result = describe_exchange(
+      path,
+      line,
+      1000,
+      connect=tracked_connect(path, opened),
+    )
 
-      assert_eq(result, "unknown ETIMEDOUT")
-      assert_closed(opened.val)
-    })
+    assert_eq(result, "unknown ETIMEDOUT")
+    assert_closed(opened.val)
   })
 }
 
 ///|
 async test "cancelling an exchange closes its descriptor" {
-  @testkit.serial(() => {
-    with_server("cancel", stay_silent, path => {
-      let opened = Ref(-1)
-      let connect = tracked_connect(path, opened)
+  with_server("cancel", stay_silent, path => {
+    let opened = Ref(-1)
+    let connect = tracked_connect(path, opened)
 
-      let finished = @async.with_timeout_opt(100, () => {
-        exchange_with(path, "{\"x\":1}", 30000, connect)
-      })
-
-      assert_eq(finished, None)
-      assert_closed(opened.val)
+    let finished = @async.with_timeout_opt(100, () => {
+      exchange_with(path, "{\"x\":1}", 30000, connect)
     })
+
+    assert_eq(finished, None)
+    assert_closed(opened.val)
   })
 }
 
 ///|
 async test "a character split across two writes is read whole" {
-  @testkit.serial(() => {
-    with_server(
-      "utf8-split",
-      stream => {
-        ignore(read_request(stream))
-        stream.write(b"\xe3\x81")
-        @async.sleep(100)
-        stream.write(b"\x82\n")
-      },
-      path => assert_eq(exchange_line(path, "x", 1000), "あ"),
-    )
-  })
+  with_server(
+    "utf8-split",
+    stream => {
+      ignore(@testkit.read_request(stream))
+      stream.write(b"\xe3\x81")
+      @async.sleep(100)
+      stream.write(b"\x82\n")
+    },
+    path => assert_eq(exchange_line(path, "x", 1000), "あ"),
+  )
 }
 
 ///|
 async test "bad bytes in an answer become U+FFFD" {
-  @testkit.serial(() => {
-    with_server(
-      "utf8-bad",
-      stream => {
-        ignore(read_request(stream))
-        stream.write(b"\xff\xe3\x41\n")
-      },
-      path => assert_eq(exchange_line(path, "x", 1000), "\u{fffd}\u{fffd}A"),
-    )
-  })
+  with_server(
+    "utf8-bad",
+    stream => {
+      ignore(@testkit.read_request(stream))
+      stream.write(b"\xff\xe3\x41\n")
+    },
+    path => assert_eq(exchange_line(path, "x", 1000), "\u{fffd}\u{fffd}A"),
+  )
 }
 
 ///|
 async test "a peer that closes without answering is an empty answer" {
-  @testkit.serial(() => {
-    with_server("closes", stream => ignore(read_request(stream)), path => {
-      assert_eq(exchange_line(path, "x", 1000), "")
-    })
+  with_server("closes", stream => ignore(@testkit.read_request(stream)), path => {
+    assert_eq(exchange_line(path, "x", 1000), "")
   })
 }
 
 ///|
 async test "trailing white space of an answer is trimmed the way JavaScript trims" {
-  @testkit.serial(() => {
-    with_server(
-      "trim",
-      stream => {
-        ignore(read_request(stream))
-        stream.write(@utf8.encode("{\"a\":1}\u{a0}\u{3000} \r\n\u{2028}\t"))
-      },
-      path => assert_eq(exchange_line(path, "x", 1000), "{\"a\":1}"),
-    )
-  })
+  with_server(
+    "trim",
+    stream => {
+      ignore(@testkit.read_request(stream))
+      stream.write(@utf8.encode("{\"a\":1}\u{a0}\u{3000} \r\n\u{2028}\t"))
+    },
+    path => assert_eq(exchange_line(path, "x", 1000), "{\"a\":1}"),
+  )
 }
 
 ///|
@@ -415,49 +391,8 @@ fn socket_path(name : String) -> String {
 }
 
 ///|
-/// A server socket that accepts, removed with the test.
-/// `handle` runs once for each accepted connection.
-async fn with_server(
-  name : String,
-  handle : async (@raw_fd.RawFdStream) -> Unit,
-  body : async (String) -> Unit,
-) -> Unit {
-  let path = socket_path(name)
-  let listener = @testkit.listen(path)
-  defer {
-    @testkit.close_fd(listener)
-    @testkit.remove_file(path)
-  }
-
-  @async.with_task_group(group => {
-    group.spawn_bg(no_wait=true, () => {
-      while true {
-        match @testkit.accept(listener) {
-          Some(fd) =>
-            group.spawn_bg(no_wait=true, () => {
-              let stream = @raw_fd.RawFdStream(fd)
-              defer stream.close()
-              handle(stream)
-            })
-          None => @async.sleep(5)
-        }
-      }
-    })
-
-    body(path)
-  })
-}
-
-///|
-/// None when the peer closed before sending a line, which differs from a line that is empty.
-async fn read_request(stream : @raw_fd.RawFdStream) -> String? {
-  let line = stream.read_until(b"\n") catch { _ => None }
-  line.map(bytes => @utf8.decode_lossy(bytes))
-}
-
-///|
 async fn answer(stream : @raw_fd.RawFdStream) -> Unit {
-  let line = read_request(stream).unwrap_or("")
+  let line = @testkit.read_request(stream).unwrap_or("")
   stream.write(
     @utf8.encode(
       "{\"outcome\":\"done\",\"echoed\":\{Json::string(line).stringify()},\"text\":\"あい🌙\"}\n",
@@ -467,14 +402,14 @@ async fn answer(stream : @raw_fd.RawFdStream) -> Unit {
 
 ///|
 async fn stay_silent(stream : @raw_fd.RawFdStream) -> Unit {
-  ignore(read_request(stream))
+  ignore(@testkit.read_request(stream))
   @async.sleep(60000)
 }
 
 ///|
 /// Answers in parts spaced so the whole answer arrives later than a one second deadline.
 async fn drip_answer(stream : @raw_fd.RawFdStream) -> Unit {
-  ignore(read_request(stream))
+  ignore(@testkit.read_request(stream))
 
   for i in 0..<5 {
     @async.sleep(300)
@@ -561,4 +496,13 @@ async fn exchange_failure(path : String) -> (String, String) {
   } noraise {
     _ => fail("expected a failure")
   }
+}
+
+///|
+async fn with_server(
+  name : String,
+  handle : async (@raw_fd.RawFdStream) -> Unit,
+  body : async (String) -> Unit,
+) -> Unit {
+  @testkit.serial(() => @testkit.with_server(socket_path(name), handle, body))
 }

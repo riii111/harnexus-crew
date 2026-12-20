@@ -1,44 +1,134 @@
 ///|
-test "an option value follows after a space or an equals sign" {
-  inspect(
-    describe_parse("launch", ["--request", "a"]),
-    content="launch request=a model=(none) thinking=(none)",
-  )
-
-  inspect(
-    describe_parse("launch", ["--request=a=b", "--model", "-"]),
-    content="launch request=a=b model=- thinking=(none)",
-  )
+test "option values, repetition and termination" {
+  check_commands([
+    (
+      "launch",
+      ["--request", "a"],
+      "launch request=a model=(none) thinking=(none)",
+    ),
+    (
+      "launch",
+      ["--request=a=b", "--model", "-"],
+      "launch request=a=b model=- thinking=(none)",
+    ),
+    (
+      "launch",
+      ["--request", "a", "--request", "b", "--request="],
+      "launch request= model=(none) thinking=(none)",
+    ),
+    ("check", ["--"], "check"),
+    (
+      "launch",
+      ["--request", "a", "--"],
+      "launch request=a model=(none) thinking=(none)",
+    ),
+    (
+      "launch",
+      ["--request=--x"],
+      "launch request=--x model=(none) thinking=(none)",
+    ),
+    (
+      "launch",
+      ["--request"],
+      "usage: Option '--request <value>' argument missing",
+    ),
+  ])
 }
 
 ///|
-test "the last occurrence of a repeated option wins" {
-  inspect(
-    describe_parse("launch", ["--request", "a", "--request", "b", "--request="]),
-    content="launch request= model=(none) thinking=(none)",
-  )
+test "help takes precedence over a missing request but not a bad option" {
+  check_commands([
+    ("launch", ["-h"], "help"),
+    ("launch", ["--help"], "help"),
+    ("launch", ["--help", "--nope"], "usage: Unknown option '--nope'"),
+    ("launch", ["-hh"], "usage: Unknown option '-hh'"),
+    ("launch", ["-h", "--nope"], "usage: Unknown option '--nope'"),
+  ])
 }
 
 ///|
-test "help wins over a missing option" {
-  inspect(describe_parse("launch", ["-h"]), content="help")
-
-  inspect(describe_parse("launch", ["--help"]), content="help")
+test "review and resolve accept only compatible options" {
+  check_commands([
+    (
+      "review",
+      ["--request", "a", "--ask", "q", "--model", "m"],
+      "usage: --ask takes none of --update-base, --recover, --model, --thinking and --retry-refused",
+    ),
+    (
+      "review",
+      ["--request", "a", "--recover=discard", "--update-base"],
+      "review request=a update_base=true discard=true ask=(none)",
+    ),
+    (
+      "review",
+      ["--request", "a", "--recover", "other"],
+      "usage: --recover must be one of discard",
+    ),
+    ("review", ["--ask", "q"], "usage: --request is required"),
+    (
+      "resolve",
+      ["--request", "a", "--not-sent", "--thread-id", "t"],
+      "resolve request=a sent=false thread=t",
+    ),
+  ])
 }
 
 ///|
-test "help does not win over a bad option" {
-  inspect(describe_parse("launch", ["-h"]), content="help")
+test "watch accumulates pull requests only in dry runs and allows a single mode" {
+  check_commands([
+    (
+      "watch",
+      ["--dry-run", "--pr", "1", "--pr=2"],
+      "watch dry_run=true prs=1,2 release=(none) status=false sender=false link=(none)",
+    ),
+    ("watch", ["--pr", "1"], "usage: --pr is only for --dry-run"),
+    (
+      "watch",
+      ["--status", "--sender"],
+      "usage: use only one of --dry-run, --release, --status, --sender and --link",
+    ),
+    (
+      "watch",
+      [],
+      "watch dry_run=false prs= release=(none) status=false sender=false link=(none)",
+    ),
+  ])
+}
 
-  inspect(
-    describe_parse("launch", ["-hh"]),
-    content="usage: Unknown option '-hh'",
-  )
+///|
+test "the command determines which options are required" {
+  check_commands([
+    (
+      "cloud",
+      ["--prompt-file", "p", "--project", "x"],
+      "cloud link=(none) prompt_file=p project=x",
+    ),
+    ("launch", [], "usage: --request is required"),
+    ("name", [], "usage: --pr is required"),
+    ("name", ["--pr", "1"], "name pr=1"),
+    ("state", [], "state all"),
+    ("environment", [], "environment"),
+  ])
+}
 
-  inspect(
-    describe_parse("launch", ["-h", "--nope"]),
-    content="usage: Unknown option '--nope'",
-  )
+///|
+test "Unicode is preserved in option names and values" {
+  check_commands([
+    ("check", ["--\u{1F600}=1"], "usage: Unknown option '--\u{1F600}'"),
+    ("check", ["--\u{E9}=1"], "usage: Unknown option '--\u{E9}'"),
+    ("name", ["--pr=\u{1F600}\u{E9}"], "name pr=\u{1F600}\u{E9}"),
+  ])
+}
+
+///|
+fn check_commands(rows : Array[(String, Array[String], String)]) -> Unit raise {
+  for (command, args, expected) in rows {
+    assert_eq(
+      describe_parse(command, args),
+      expected,
+      msg=command + " " + args.join(" "),
+    )
+  }
 }
 
 ///|
@@ -75,16 +165,6 @@ test "a stray argument is refused" {
 }
 
 ///|
-test "a lone double dash ends the options" {
-  inspect(describe_parse("check", ["--"]), content="check")
-
-  inspect(
-    describe_parse("launch", ["--request", "a", "--"]),
-    content="launch request=a model=(none) thinking=(none)",
-  )
-}
-
-///|
 test "an argument after a lone double dash is refused as a stray argument" {
   inspect(describe_parse("check", ["--"]), content="check")
 
@@ -108,22 +188,6 @@ test "a value that looks like an option is ambiguous" {
       msg=value,
     )
   }
-}
-
-///|
-test "a value that starts with a dash is taken after an equals sign" {
-  inspect(
-    describe_parse("launch", ["--request=--x"]),
-    content="launch request=--x model=(none) thinking=(none)",
-  )
-}
-
-///|
-test "a missing option value is named" {
-  inspect(
-    describe_parse("launch", ["--request"]),
-    content="usage: Option '--request <value>' argument missing",
-  )
 }
 
 ///|
@@ -179,37 +243,6 @@ test "a flag takes no value" {
 }
 
 ///|
-test "a question to the reviewer conflicts with the other review options" {
-  inspect(
-    describe_parse("review", ["--request", "a", "--ask", "q", "--model", "m"]),
-    content="usage: --ask takes none of --update-base, --recover, --model, --thinking and --retry-refused",
-  )
-}
-
-///|
-test "review recovers only by discarding" {
-  inspect(
-    describe_parse("review", [
-      "--request", "a", "--recover=discard", "--update-base",
-    ]),
-    content="review request=a update_base=true discard=true ask=(none)",
-  )
-
-  inspect(
-    describe_parse("review", ["--request", "a", "--recover", "other"]),
-    content="usage: --recover must be one of discard",
-  )
-}
-
-///|
-test "a review needs --request even when it asks a question" {
-  inspect(
-    describe_parse("review", ["--ask", "q"]),
-    content="usage: --request is required",
-  )
-}
-
-///|
 test "resolve refuses neither or both of sent and not-sent" {
   let both = ["--request", "a", "--sent", "--not-sent"]
   let neither = ["--request", "a"]
@@ -224,48 +257,6 @@ test "resolve refuses neither or both of sent and not-sent" {
 }
 
 ///|
-test "resolve with not-sent keeps the thread id" {
-  inspect(
-    describe_parse("resolve", [
-      "--request", "a", "--not-sent", "--thread-id", "t",
-    ]),
-    content="resolve request=a sent=false thread=t",
-  )
-}
-
-///|
-test "watch keeps every pr" {
-  inspect(
-    describe_parse("watch", ["--dry-run", "--pr", "1", "--pr=2"]),
-    content="watch dry_run=true prs=1,2 release=(none) status=false sender=false link=(none)",
-  )
-}
-
-///|
-test "watch takes --pr only with --dry-run" {
-  inspect(
-    describe_parse("watch", ["--pr", "1"]),
-    content="usage: --pr is only for --dry-run",
-  )
-}
-
-///|
-test "watch allows only one mode" {
-  inspect(
-    describe_parse("watch", ["--status", "--sender"]),
-    content="usage: use only one of --dry-run, --release, --status, --sender and --link",
-  )
-}
-
-///|
-test "watch without options takes no mode" {
-  inspect(
-    describe_parse("watch", []),
-    content="watch dry_run=false prs= release=(none) status=false sender=false link=(none)",
-  )
-}
-
-///|
 test "cloud refuses neither or both of link and prompt file" {
   let neither = []
   let both = ["--link", "s", "--prompt-file", "p"]
@@ -277,54 +268,6 @@ test "cloud refuses neither or both of link and prompt file" {
       msg=argv.join(" "),
     )
   }
-}
-
-///|
-test "cloud takes a prompt file with a project" {
-  inspect(
-    describe_parse("cloud", ["--prompt-file", "p", "--project", "x"]),
-    content="cloud link=(none) prompt_file=p project=x",
-  )
-}
-
-///|
-test "a missing required option is named" {
-  inspect(describe_parse("launch", []), content="usage: --request is required")
-
-  inspect(describe_parse("name", []), content="usage: --pr is required")
-}
-
-///|
-test "name takes its required option" {
-  inspect(describe_parse("name", ["--pr", "1"]), content="name pr=1")
-}
-
-///|
-test "state and environment take no option" {
-  inspect(describe_parse("state", []), content="state all")
-
-  inspect(describe_parse("environment", []), content="environment")
-}
-
-///|
-test "an unknown option name is cut at the first equals sign by code unit" {
-  inspect(
-    describe_parse("check", ["--\u{1F600}=1"]),
-    content="usage: Unknown option '--\u{1F600}'",
-  )
-
-  inspect(
-    describe_parse("check", ["--\u{E9}=1"]),
-    content="usage: Unknown option '--\u{E9}'",
-  )
-}
-
-///|
-test "a value after the first equals sign keeps its non-ASCII characters" {
-  inspect(
-    describe_parse("name", ["--pr=\u{1F600}\u{E9}"]),
-    content="name pr=\u{1F600}\u{E9}",
-  )
 }
 
 ///|
