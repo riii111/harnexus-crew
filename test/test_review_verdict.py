@@ -32,7 +32,7 @@ class ReviewVerdict(unittest.TestCase):
                         base=candidate["base"], head=candidate["head"], source=source, verdict=verdict,
                         at=time.time_ns() // 1000000, body="private findings")
 
-        def check(*records, expected="not_recorded"):
+        def check(*records, expected="not_recorded", reason="verdict_missing"):
             ledger.write_text("".join(json.dumps(record) + "\n" for record in records))
             listed = monitor.run("list")
             review, = listed["evidence"][0]["independentReviews"]
@@ -41,7 +41,7 @@ class ReviewVerdict(unittest.TestCase):
 
             if expected == "not_recorded":
                 self.assertIsNone(review["source"])
-                self.assertTrue(any(g["scope"] == "independent_review" for g in listed["gaps"]))
+                self.assertIn(reason, [g["reason"] for g in listed["gaps"] if g["scope"] == "independent_review"])
 
             return review
 
@@ -58,17 +58,18 @@ class ReviewVerdict(unittest.TestCase):
                          (2, "w1", "r1", "second", passed["at"]))
         self.assertEqual(check(changes)["return"], "processed")
         check(changes, dict(passed, at=changes["at"]))
-        check(changes, passed, dict(passed, verdict="pending"))
+        check(changes, passed, dict(passed, verdict="pending"), reason="ambiguous_verdict")
         check(changes, dict(passed, verdict="pending"), expected="pending")
-        check(changes, dict(passed, source="first"))
+        check(changes, dict(passed, source="first"), reason="ambiguous_verdict")
+        check(changes, dict(passed, verdict="other"), reason="invalid_verdict")
 
-        for key in ("manager", "task", "repo", "reviewer", "verdict"):
+        for key in ("manager", "task", "repo", "reviewer"):
             check(changes, dict(passed, **{key: "other"}))
 
         history = monitor.env.pop("TEST_HISTORY")
-        check(changes, passed)
+        check(changes, passed, reason="return_unconfirmed")
         monitor.env["TEST_HISTORY"] = history
-        check(changes, dict(passed, base="b" * 40))
+        check(changes, dict(passed, base="b" * 40), reason="verdict_version_mismatch")
         monitor.env["TEST_HEAD"] = "c" * 40
-        check(changes, passed)
+        check(changes, passed, reason="version_changed")
         self.assertFalse(monitor.events.exists())
