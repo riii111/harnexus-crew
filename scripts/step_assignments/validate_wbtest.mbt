@@ -11,3 +11,23 @@ test "assignment rows are unique flat triples with valid actors" {
     assert_true(result is None, msg=row)
   }
 }
+
+///|
+test "formatting aligns columns and separates steps without reordering rows" {
+  let rows = parse(
+    "(ci pending ci)\n(ci failed worker)\n(handoff unconfirmed orchestrator)",
+  )
+  let formatted = format_assignments(rows)
+
+  assert_eq(
+    formatted,
+    (
+      #|(ci       pending      ci)
+      #|(ci       failed       worker)
+      #|
+      #|(handoff  unconfirmed  orchestrator)
+      #|
+    ),
+  )
+  assert_eq(format_assignments(parse(formatted)), formatted)
+}

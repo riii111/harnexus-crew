@@ -17,7 +17,11 @@ fn parse(source : String) -> Array[Row] raise {
     // Keep assignments as flat data. Observation predicates belong in MoonBit.
     guard line.has_prefix("(") &&
       line.has_suffix(")") &&
-      line[1:line.length() - 1].split(" ").collect() is [s, t, a] else {
+      line[1:line.length() - 1]
+      .split(" ")
+      .filter(word => !word.is_empty())
+      .collect()
+      is [s, t, a] else {
       fail("expected three symbols: \{line}")
     }
     let (step, status, actor) = (s.to_owned(), t.to_owned(), a.to_owned())

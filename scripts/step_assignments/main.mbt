@@ -112,12 +112,39 @@ fn readme(rows : Array[Row], original : String) -> String raise {
 }
 
 ///|
+fn format_assignments(rows : Array[Row]) -> String {
+  let mut step_width = 0
+  let mut status_width = 0
+
+  for row in rows {
+    step_width = step_width.max(row.step.length())
+    status_width = status_width.max(row.status.length())
+  }
+
+  let lines = []
+
+  for i, row in rows {
+    if i > 0 && rows[i - 1].step != row.step {
+      lines.push("")
+    }
+
+    let step = row.step + " ".repeat(step_width + 2 - row.step.length())
+    let status = row.status + " ".repeat(status_width + 2 - row.status.length())
+    lines.push("(\{step}\{status}\{row.actor})")
+  }
+
+  lines.join("\n") + "\n"
+}
+
+///|
 fn generate(check : Bool) -> Unit raise {
   let dir = "app/workflow/task_state/step_assignments"
-  let rows = parse(@store.read_regular_text("\{dir}/assignments.sexp"))
+  let source = "\{dir}/assignments.sexp"
+  let rows = parse(@store.read_regular_text(source))
   let original = @store.read_regular_text("README.md")
   for
     (path, content) in [
+      (source, format_assignments(rows)),
       ("\{dir}/assignment.generated.mbt", runtime(rows)),
       ("README.md", readme(rows, original)),
     ] {
