@@ -4,7 +4,7 @@ PRの監視をpr-wakeへ渡す層。
 監視の常駐処理、LaunchAgent、pr-wakeの保存状態には触れない。
 
 公開する関数は `call(env, args)` と `run_watch_engine(env, which~)`。
-`watch` の操作選択とPR URLの判定は `app/workflow/watch` が持つ。
+`watch` の操作選択とPR URLの判定は `app/workflow/supervision/watch` が持つ。
 
 `call` は `name` と `watch --link` の共通処理から `["link", pr]` で使う。自律 worker のときは、その前後に `["status", "--json"]` で監視先を照合する。
 返す値は、pr-wakeが標準出力に書いたJSONオブジェクト。

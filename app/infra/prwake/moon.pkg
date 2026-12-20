@@ -12,7 +12,7 @@ import {
 import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
-  "riii111/harnexus-crew/app/testkit" @app_testkit,
+  "riii111/harnexus-crew/test/testkit" @app_testkit,
   "riii111/harnexus-crew/share/os/testkit",
 } for "wbtest"
 

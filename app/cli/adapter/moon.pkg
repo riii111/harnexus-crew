@@ -5,7 +5,7 @@ import {
   "riii111/harnexus-crew/app/cli/args",
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/infra/store",
-  "riii111/harnexus-crew/app/workflow/adapter" @delivery,
+  "riii111/harnexus-crew/app/workflow/delegation/adapter" @delivery,
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/run",
   "riii111/harnexus-crew/share/text",

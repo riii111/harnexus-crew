@@ -1,0 +1,20 @@
+import {
+  "riii111/harnexus-crew/app/infra/bridge",
+  "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/app/infra/prwake",
+  "riii111/harnexus-crew/app/workflow",
+  "riii111/harnexus-crew/app/workflow/delegation/request",
+  "riii111/harnexus-crew/share/failure",
+  "riii111/harnexus-crew/share/text",
+}
+
+import {
+  "moonbitlang/core/async",
+  "riii111/harnexus-crew/test/testkit" @app_testkit,
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": true,
+)
+
+supported_targets = "+native"

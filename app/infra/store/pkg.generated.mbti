@@ -13,6 +13,8 @@ pub fn is_directory(String) -> Bool
 
 pub fn is_file(String) -> Bool
 
+pub fn is_readable(String) -> Bool
+
 pub fn list_directory_if_exists(String) -> Array[String]? raise FileFailed
 
 pub fn new_uuid() -> String

@@ -79,4 +79,4 @@ python3 -m unittest discover -s test # 1つのプロセスで順に動かす
 ## 既知の差
 
 - 起動時にカレントディレクトリを読めないとき、TS版は例外で終わり、Native版は `cannot read the current directory` で失敗する。この診断は期待値に含めていない。
-- 応答待ちの要求が残ったまま `adapter serve` の入力が閉じると、TS版は40秒以上止まってロックを残す。Native版は、要求が終わるのを待って終了する。この条件は、TSと一致した事例に数えていない。`test_adapter.py` と `app/workflow/adapter` の試験が、Native版の挙動を確かめる。
+- 応答待ちの要求が残ったまま `adapter serve` の入力が閉じると、TS版は40秒以上止まってロックを残す。Native版は、要求が終わるのを待って終了する。この条件は、TSと一致した事例に数えていない。`test_adapter.py` と `app/workflow/delegation/adapter` の試験が、Native版の挙動を確かめる。
