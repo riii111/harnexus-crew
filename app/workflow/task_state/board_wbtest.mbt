@@ -141,6 +141,7 @@ test "another PR holding the old head cannot satisfy the named request" {
     )
     let on_other = array(@jsonio.field(evidence[1], "independentReviews"))
     let changed = gaps.any(g => g is { "reason": "version_changed", .. })
+
     if pr is Null {
       assert_false(on_other.is_empty())
       assert_false(changed)
@@ -260,6 +261,7 @@ test "a completed review without a return record still needs confirmation" {
   }
   let result = board({ "t": {} }, Some({ "review:t:r": review }), [], [])
   let row = array(@jsonio.field(result, "rows"))[0]
+
   assert_eq(@jsonio.field(row, "step"), "review_return")
   assert_eq(@jsonio.field(row, "status"), "unconfirmed")
   assert_eq(@jsonio.field(row, "actor"), "orchestrator")

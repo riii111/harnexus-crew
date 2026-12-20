@@ -114,7 +114,7 @@ pub fn board(
     overall[name] = indexed[name].overall(accepted)
 
     if accepted {
-      rows.add(Some(name), Completion, Accepted, { "task": name })
+      rows.add(Some(name), CompletionAccepted, { "task": name })
     }
   }
 
@@ -128,7 +128,7 @@ pub fn board(
       Session(name, step, _) => {
         rows.session(name, step, key, target)
 
-        if step == IndependentReview &&
+        if step is IndependentReview &&
           !(@jsonio.field(target, "version") is Null) {
           let task = indexed[name]
           let review = Review::new(name, key, target, task.heads)

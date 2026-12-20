@@ -3,7 +3,6 @@ package "riii111/harnexus-crew/app/workflow/task_state"
 
 import {
   "moonbitlang/core/json",
-  "riii111/harnexus-crew/app/workflow/task_state/rules",
   "riii111/harnexus-crew/share/failure",
 }
 
@@ -15,8 +14,13 @@ pub fn subject(String) -> Subject
 // Errors
 
 // Types and methods
+pub(all) enum SessionKind {
+  Implementation
+  IndependentReview
+}
+
 pub(all) enum Subject {
-  Session(String, @rules.Step, String)
+  Session(String, SessionKind, String)
   Pull(String, String)
   Scope(String)
   Other

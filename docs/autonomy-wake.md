@@ -21,6 +21,8 @@ Observerを許可しても定期実行は始まらない。
 
 更新したチェックアウトでの `python3 -m scripts.autonomy_wake` は、すべての引数を `harnexus-crew monitor` に渡す移行用の入口である。
 旧コマンドを使い続ける間は、作業ディレクトリをそのチェックアウトのルートにし、定期実行の `PATH` に `monitor` 対応版のCrewを置く。
+すべてのジョブが新コマンドに切り替われば、旧コマンドの入口を廃止できる。
+旧版の進捗記録を読み替える処理は、旧版で監視を始めたすべての世代が終了するまで残す。
 
 ## 対象の指定
 
@@ -137,7 +139,8 @@ harnexus-crew monitor run --manifest /absolute/manifest.json --state /absolute/s
 一部だけ継続を確認でき、残りを観測できない場合は、それぞれに新しいイベントIDを割り当て、確認できた分を送り、未確認分を保留する。
 結果不明や送信途中の終了では同じ事象を自動再送せず、別の事象は別に届ける。
 元のイベントの `done` を履歴で確認するか、照合済みの識別子を `resolvedEvents` に追加すると保留を解消する。
-出力の `coverage: incomplete`、不明な配送、コマンドの失敗は従来のheartbeatで調べる。
+`run` は、対象・進捗・委任の紐付け・PR・必須CI・送達履歴のいずれかを確認できない場合や、送達の保留が残る場合に `coverage: incomplete` を返す。
+`incomplete` やコマンドの失敗は従来のheartbeatで調べる。
 `coverage: observed` はその回の取得結果であり、親のturn開始や通知の受理を保証しない。
 
 macOSではLaunchAgentの `StartInterval` を1800秒にして `run` を定期実行できる。
@@ -162,6 +165,7 @@ LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認で�
 観測と[工程別の判定](#工程別の判定)は `run` と共通で、`run` の出力の `rows` も同じ行を示す。
 `list` は通知も再送も状態ファイルの更新もせず、ロックも取らないため、定期実行中でも照会できる。
 停滞は、状態ファイルに残る前回の `run` の観測と比べて判定する。
+`list` は初回の観測や着目点の記録漏れも `gaps` に含めるため、`run` と `coverage` が異なることがある。
 
 ```sh
 harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/state.json --actor orchestrator
@@ -176,7 +180,7 @@ harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/
 | -------------------- | ------------------------------------------------------------------ |
 | `observedAt`         | 今回の観測時刻をUnix秒で示す                                       |
 | `previousObservedAt` | 停滞の判定に使った前回の観測時刻。前回の観測がなければ `null`      |
-| `coverage`           | 取得できなかった範囲や行があれば `incomplete`、なければ `observed` |
+| `coverage`           | 絞り込み前に `gaps` または `unobservable` の内訳があれば `incomplete`、なければ `observed` |
 | `gaps`               | 取得または判定できなかった範囲                                     |
 | `tasks`              | タスクごとの全体の状態                                             |
 | `rows`               | 行                                                                 |
@@ -333,12 +337,13 @@ Crewはその内容を依頼回・基点・対象版とともに記録し、`sta
 条件は、受理されるまで次の行として一覧に残る。
 PRの終了でも `acknowledged` でも消えない。
 `acknowledged` のタスクは全体の状態が `finished` のまま、未受理の条件の行だけを示す。
+未受理の間は条件の `owner` が担当する。
 
-| `step`            | `status`   | `actor`        | 根拠                             |
-| ----------------- | ---------- | -------------- | -------------------------------- |
-| `merge_condition` | `open`     | 条件の `owner` | マージ前の条件が受理されていない |
-| `follow_up`       | `open`     | 条件の `owner` | マージ後の対応が受理されていない |
-| 上の2つ           | `accepted` | `none`         | IDが `acceptedConditions` にある |
+| `step`            | `status`   | 根拠                             |
+| ----------------- | ---------- | -------------------------------- |
+| `merge_condition` | `open`     | マージ前の条件が受理されていない |
+| `follow_up`       | `open`     | マージ後の対応が受理されていない |
+| 上の2つ           | `accepted` | IDが `acceptedConditions` にある |
 
 行の `refs` は、条件のID、`trigger`、`done`、参照、記録した対象版 `recordedFor`、それが現行版か `current` を持つ。
 `current` は、PRを観測していなければ `null` である。
@@ -366,25 +371,26 @@ PRの終了でも `acknowledged` でも消えない。
 | `unknown`  | 上のいずれも確かめられない                                       |
 
 工程ごとの行は次の根拠で決まる。
+各行の担当は[工程・状況・担当の対応表](../README.md#task-states)を参照。
 
-| `step`               | `status`             | `actor`        | 根拠                                                      |
-| -------------------- | -------------------- | -------------- | --------------------------------------------------------- |
-| `handoff`            | `pending`            | `orchestrator` | Crewの操作に未確定の記録がある                            |
-| `handoff`            | `unconfirmed`        | `orchestrator` | 委任の紐付けを確認できない                                |
-| `implementation`     | `working`            | `worker`       | 引き継ぎを確認でき、workerの最新ターンが実行中            |
-| `independent_review` | `requested`          | `reviewer`     | 引き継ぎを確認でき、reviewerの最新ターンが実行中          |
-| `review_return`      | `unconfirmed`        | `orchestrator` | reviewerの応答が終わり、停滞通知を抑える条件を満たさない  |
-| `review_return`      | `processed`          | `none`         | [停滞通知を抑える条件](#レビュー結果の返却の判定)を満たす |
-| `review_threads`     | `unresolved`         | `unknown`      | PRに未解決スレッドがある。`count` はスレッド数            |
-| `conflict`           | `conflicting`        | `worker`       | PRに競合がある                                            |
-| `ci`                 | `pending`            | `ci`           | 対象版の必須検査が待機中か実行中。`count` はその数        |
-| `ci`                 | `failed`             | `worker`       | 対象版の必須検査が失敗した。`count` はその数              |
-| `ci`                 | `required_unknown`   | `orchestrator` | 必須検査がなく、成否を判定できない                        |
-| `ci`                 | `passed`             | `none`         | 対象版の必須検査に失敗も保留もない                        |
-| `completion`         | `report_unconfirmed` | `orchestrator` | PRが終了し、親が完了報告を受理していない                  |
-| `completion`         | `accepted`           | `none`         | 親が完了報告を受理した                                    |
+| `step`               | `status`             | 根拠                                                      |
+| -------------------- | -------------------- | --------------------------------------------------------- |
+| `handoff`            | `pending`            | Crewの操作に未確定の記録がある                            |
+| `handoff`            | `unconfirmed`        | 委任の紐付けを確認できない                                |
+| `implementation`     | `working`            | 引き継ぎを確認でき、workerの最新ターンが実行中            |
+| `independent_review` | `requested`          | 引き継ぎを確認でき、reviewerの最新ターンが実行中          |
+| `review_return`      | `unconfirmed`        | reviewerの応答が終わり、停滞通知を抑える条件を満たさない  |
+| `review_return`      | `processed`          | [停滞通知を抑える条件](#レビュー結果の返却の判定)を満たす |
+| `review_threads`     | `unresolved`         | PRに未解決スレッドがある。`count` はスレッド数            |
+| `conflict`           | `conflicting`        | PRに競合がある                                            |
+| `ci`                 | `pending`            | 対象版の必須検査が待機中か実行中。`count` はその数        |
+| `ci`                 | `failed`             | 対象版の必須検査が失敗した。`count` はその数              |
+| `ci`                 | `required_unknown`   | 必須検査がなく、成否を判定できない                        |
+| `ci`                 | `passed`             | 対象版の必須検査に失敗も保留もない                        |
+| `completion`         | `report_unconfirmed` | PRが終了し、親が完了報告を受理していない                  |
+| `completion`         | `accepted`           | 親が完了報告を受理した                                    |
 
-次の例外は工程によらず判定し、いずれも `orchestrator` の番とする。
+担当の進捗や監視に関する例外は次のように判定する。
 
 | `status`       | `step`               | 根拠                                               |
 | -------------- | -------------------- | -------------------------------------------------- |

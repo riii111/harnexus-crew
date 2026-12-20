@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/workflow/task_state/step_assignments"
+
+// Values
+pub fn condition_owner(String) -> ConditionOwner
+
+// Errors
+
+// Types and methods
+pub(all) enum Assignment {
+  HandoffPending
+  HandoffUnconfirmed
+  ImplementationWorking
+  ImplementationStalled
+  ImplementationFailed
+  ImplementationInterrupted
+  ImplementationUnobservable
+  IndependentReviewRequested
+  IndependentReviewStalled
+  IndependentReviewFailed
+  IndependentReviewInterrupted
+  IndependentReviewUnobservable
+  ReviewReturnUnconfirmed
+  ReviewReturnProcessed
+  ReviewThreadsUnresolved
+  ConflictConflicting
+  CiPending
+  CiFailed
+  CiRequiredUnknown
+  CiPassed
+  MergeConditionOpen(ConditionOwner)
+  MergeConditionAccepted
+  CompletionReportUnconfirmed
+  CompletionAccepted
+  FollowUpOpen(ConditionOwner)
+  FollowUpAccepted
+  PrUnobservable
+  AllUnobservable
+}
+pub fn Assignment::row(Self) -> Row
+
+pub(all) enum ConditionOwner {
+  Worker
+  Orchestrator
+  Owner
+  Unknown
+}
+
+pub struct Row {
+  order : Int32
+  step : String
+  status : String
+  actor : String
+}
+
+// Type aliases
+
+// Traits
