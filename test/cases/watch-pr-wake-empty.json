@@ -1,8 +1,0 @@
-{
-  "name": "watch-pr-wake-empty",
-  "kind": "command",
-  "argv": ["watch", "--status"],
-  "commands": {
-    "pr-wake": {}
-  }
-}

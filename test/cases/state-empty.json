@@ -1,8 +1,0 @@
-{
-  "name": "state-empty",
-  "kind": "command",
-  "argv": ["state"],
-  "compare": {
-    "stdout": "exact"
-  }
-}

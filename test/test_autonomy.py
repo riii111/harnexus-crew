@@ -8,6 +8,7 @@ from pathlib import Path
 
 from harness.cases import REPO
 from harness.rig import with_rig
+from recordings import inputs
 
 GEN = "dc15c29c-c304-463b-bdc2-387bb2b667d4"
 # A saved receipt for project/TR1 predating this run; recovery depends on keeping its ID.
@@ -19,7 +20,7 @@ INSTALL = REPO / "scripts" / "link-autonomy-skills.py"
 
 
 def scenario(name, outcomes, body, *, extra_env=None):
-    base = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
+    base = inputs("launch-creates-worker")
     base.update(name=name, argv=[], bridge=None, commands={})
     base["env"] = {"CODEX_THREAD_ID": "caller", "HARNEXUS_CALL_SOCKET": "off", **(extra_env or {})}
 
@@ -134,8 +135,8 @@ class AutonomyLaunch(unittest.TestCase):
 
 class AutonomyReview(unittest.TestCase):
     def test_worker_requests_each_candidate_and_reuses_reviewer(self):
-        launch = json.loads((REPO / "test/cases/launch-creates-worker.json").read_text())
-        review = json.loads((REPO / "test/cases/review-creates-reviewer.json").read_text())
+        launch = inputs("launch-creates-worker")
+        review = inputs("review-creates-reviewer")
         launch.update(name="autonomy-worker-review", argv=[], git=review["git"])
         launch["env"]["FAKE_AUTONOMOUS_WORKER"] = "w1"
         launch["files"].update(review["files"])

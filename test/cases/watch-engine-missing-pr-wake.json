@@ -1,8 +1,0 @@
-{
-  "name": "watch-engine-missing-pr-wake",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["watch"]
-}

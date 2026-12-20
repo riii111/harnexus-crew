@@ -1,8 +1,0 @@
-{
-  "name": "environment-undeclared",
-  "kind": "command",
-  "argv": ["environment"],
-  "compare": {
-    "stdout": "exact"
-  }
-}

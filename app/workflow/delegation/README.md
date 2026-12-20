@@ -53,5 +53,5 @@ Cloudレビューは `taskId`・`workerAI`・`checkout` を、Appのレビュー
 ## 試験
 
 - `moon test` の `delegation`: 模擬のApp・Git・テンプレート・pr-wakeを注入し、実際のファイルへ状態を保存して、送信の順序、排他作成の競合、状態が書き換わった場合、記録を残す失敗、拒否、`resolve`、レビューの継続、`name` を確かめる。
-- `test/cases`: `launch-*`、`resolve-*`、`state-request-*`、`name-*`、`review-*` を、期待値と照らす（stdout・stderr・終了コード・状態・Appへの要求・pr-wakeとT3 CLIの呼び出し）。
+- `test/recordings`: `launch-*`、`resolve-*`、`state-request-*`、`name-*`、`review-*` を、期待値と照らす（stdout・stderr・終了コード・状態・Appへの要求・pr-wakeとT3 CLIの呼び出し）。
 - `test/test_session.py`: 複数の実行にまたがる流れ（結果不明からの再開、レビューの継続、拒否、送信中に死んだ実行、同時起動）を、同じ期待値と照らす。

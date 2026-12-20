@@ -1,5 +1,0 @@
-{
-  "name": "check-no-config",
-  "kind": "command",
-  "argv": ["check"]
-}

@@ -1,5 +1,0 @@
-{
-  "name": "adapter-usage-long-help",
-  "kind": "command",
-  "argv": ["adapter", "--help", "serve"]
-}

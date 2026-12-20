@@ -1,19 +1,18 @@
-"""What a case must do, as recorded under test/expected (see test/README.md).
+"""What a case must do, as recorded under test/recordings (see test/README.md).
 
 A state key made from a path in the sandbox differs on every run, so the recording names the text a key was made from and a token stands where the key was.
 `{{key:N}}` becomes the SHA-256 of keys[N].text, cut to keys[N].length, with <ROOT> read as this run's sandbox root.
 """
 
 import hashlib
-import json
 import re
-from pathlib import Path
+from copy import deepcopy
+
+from recordings import recording
+from recordings.sessions import SCENARIOS
 
 from . import jsonvalue
-from .cases import REPO
 from .normalize import ROOT_MARK
-
-EXPECTED = REPO / "test" / "expected"
 
 
 def load_expanded(group, name, root):
@@ -53,5 +52,10 @@ def key_digest(key, root):
 
 
 def load(group, name):
-    path: Path = EXPECTED / group / f"{name}.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    if group == "scenarios":
+        return deepcopy(SCENARIOS[name])
+
+    if group == "cases":
+        return deepcopy(recording(name))
+
+    raise KeyError(group)

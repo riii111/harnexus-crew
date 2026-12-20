@@ -1,5 +1,0 @@
-{
-  "name": "adapter-usage-serve-bad-id",
-  "kind": "command",
-  "argv": ["adapter", "serve", "--id", "bad id!"]
-}

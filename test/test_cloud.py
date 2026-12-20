@@ -9,7 +9,8 @@ from harness import jsonvalue
 from harness.asserts import ScenarioAsserts
 from harness.cases import REPO
 from harness.processes import make_dead_pid
-from harness.rig import candidate_repository, codes, observed, parsed_or_text, read_recorded, with_rig
+from harness.rig import codes, observed, parsed_or_text, read_recorded, with_rig
+from recordings.given import candidate_repository
 
 
 class CloudReviews(ScenarioAsserts, unittest.TestCase):

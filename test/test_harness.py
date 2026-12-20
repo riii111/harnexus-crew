@@ -4,7 +4,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
@@ -18,6 +17,7 @@ from harness.cases import load_cases, make_case, parse_case, InvalidCase
 from harness.compare import compare
 from harness.execute import observe
 from harness.normalize import normalize
+from recordings import CASES, given, index, inputs, recorded
 
 
 class Harness(unittest.TestCase):
@@ -167,11 +167,50 @@ class BridgeSynchronization(unittest.TestCase):
 
 
 class CasesAndRecordings(unittest.TestCase):
-    def test_every_case_has_a_recording_and_every_recording_has_a_case(self):
-        names = {case.name for case in load_cases()}
-        recorded = {path.stem for path in (expected.EXPECTED / "cases").glob("*.json")}
+    def test_recordings_are_complete_and_isolated(self):
+        cases = load_cases()
+        required = {"keys", "signal", "exitCode", "stdout", "stderr", "requests", "commands", "files"}
 
-        self.assertEqual(names, recorded)
+        self.assertTrue(cases)
+
+        for case in cases:
+            result = expected.load("cases", case.name)
+
+            self.assertEqual(required, set(result), case.name)
+            result["requests"].append("duplicate")
+
+            self.assertNotEqual(result, expected.load("cases", case.name), case.name)
+
+    def test_case_names_must_keep_distinct_unittest_ids(self):
+        with self.assertRaisesRegex(ValueError, "duplicate test method"):
+            index([("a-b", {}, {}), ("a_b", {}, {})])
+
+    def test_profiles_replace_lists_and_keep_the_original_inputs(self):
+        row = given.launch("example", recorded.result(0), argv=["state"], bridge=[], files={"work/in": "{{home}}/x"})
+
+        with patch.dict(CASES, index([row])):
+            fields = inputs("example")
+            fields["files"].clear()
+            result = expected.load("cases", "example")
+
+            self.assertEqual(["state"], fields["argv"])
+            self.assertEqual({"work/in": "<ROOT>/home/x"}, result["files"])
+            self.assertEqual([], result["requests"])
+            self.assertEqual([], result["commands"])
+
+    def test_file_exceptions_can_require_a_change_or_removal(self):
+        files = {"work/old": "unchanged", "config/delete": "removed"}
+        result = recorded.result(0, files={"work/old": "changed", "config/delete": None})
+
+        with patch.dict(CASES, index([given.case("example", result, files=files)])):
+            self.assertEqual({"work/old": "changed"}, expected.load("cases", "example")["files"])
+
+    def test_extra_fields_in_profiles_or_results_are_refused(self):
+        with self.assertRaises(InvalidCase):
+            make_case(name="unexpected", extra=True)
+
+        with self.assertRaises(TypeError):
+            recorded.failed("x", request=[])
 
 
 def stub_case(**overrides):

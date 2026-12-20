@@ -1,8 +1,0 @@
-{
-  "name": "help-environment",
-  "kind": "command",
-  "compare": {
-    "stdout": "exact"
-  },
-  "argv": ["environment", "--help"]
-}

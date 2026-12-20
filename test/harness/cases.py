@@ -1,11 +1,11 @@
-"""Acceptance cases: each file in test/cases describes one run of the CLI and, under test/expected, what it must do."""
+"""Inputs for each isolated CLI invocation."""
 
-import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
+from recordings import CASES, inputs
+
 REPO = Path(__file__).resolve().parents[2]
-CASES = REPO / "test" / "cases"
 
 KINDS = ("command", "session")
 MODES = ("json", "lines", "exact")
@@ -34,20 +34,11 @@ class Case:
 
 
 def load_cases():
-    cases = []
-
-    for path in sorted(CASES.glob("*.json")):
-        case = parse_case(json.loads(path.read_text(encoding="utf-8")))
-        if f"{case.name}.json" != path.name:
-            raise InvalidCase(f"{path.name} must be named after its case, {case.name}")
-
-        cases.append(case)
-
-    return cases
+    return [make_case(name=name, **inputs(name)) for name in sorted(CASES)]
 
 
 def make_case(**fields):
-    """A case built in code, such as a scenario's: it is checked like one read from a file."""
+    """Applies the command defaults before validating a case."""
     base = {"kind": "command", "argv": []}
     return parse_case({**base, **fields})
 
@@ -57,10 +48,7 @@ def parse_case(data):
     _check(isinstance(data, dict), "case", "must be an object")
     name = data.get("name")
     _check(isinstance(name, str) and name != "", "case", "name must be a non-empty string")
-    allowed = {
-        "name", "kind", "argv", "env", "stdin", "steps", "files", "seed",
-        "git", "bridge", "commands", "snapshot", "compare",
-    }
+    allowed = {member.name for member in fields(Case)}
     _check(set(data) <= allowed, name, f"unknown members {sorted(set(data) - allowed)}")
     _check(data.get("kind") in KINDS, name, "kind is unknown")
     _check(_strings(data.get("argv")), name, "argv must be strings")
@@ -98,21 +86,7 @@ def parse_case(data):
     compare = data.get("compare", {})
     _check(set(compare) <= {"stdout", "stderr"} and set(compare.values()) <= set(MODES), name, "compare is invalid")
 
-    return Case(
-        name=name,
-        kind=data["kind"],
-        argv=data["argv"],
-        env=data.get("env", {}),
-        stdin=data.get("stdin", ""),
-        steps=data.get("steps", []),
-        files=data.get("files", {}),
-        seed=data.get("seed", {}),
-        git=data.get("git", []),
-        bridge=data.get("bridge"),
-        commands=data.get("commands", {}),
-        snapshot=data.get("snapshot", list(DEFAULT_SNAPSHOT)),
-        compare=compare,
-    )
+    return Case(**data)
 
 
 def _strings(value):

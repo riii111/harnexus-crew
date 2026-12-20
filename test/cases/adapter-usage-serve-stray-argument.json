@@ -1,5 +1,0 @@
-{
-  "name": "adapter-usage-serve-stray-argument",
-  "kind": "command",
-  "argv": ["adapter", "serve", "--id", "x", "extra"]
-}
