@@ -53,6 +53,9 @@ pub(all) enum MonitorAction {
   List(String?, Bool)
   Run
   Accept(String, String)
+  ReserveDelivery(String)
+  RecordDelivery(String)
+  ListDeliveries(String?)
 }
 
 ///|

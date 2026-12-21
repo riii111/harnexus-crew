@@ -46,6 +46,27 @@ pub async fn monitor(
           }
         })
       })
+    ReserveDelivery(path) =>
+      delivery_record(
+        manifest,
+        input.manifest,
+        input.state,
+        env,
+        run,
+        path,
+        reserve=true,
+      )
+    RecordDelivery(path) =>
+      delivery_record(
+        manifest,
+        input.manifest,
+        input.state,
+        env,
+        run,
+        path,
+        reserve=false,
+      )
+    ListDeliveries(path) => delivery_list(manifest, input.state, env, run, path)
     Accept(task, worker) =>
       @store.with_monitor_state(input.state, state => {
         let monitor = Monitor::new(manifest, state, run, clock)

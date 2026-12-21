@@ -373,6 +373,114 @@ PRの終了でも `acknowledged` でも消えない。
 読めなかった参照と許可外のリポジトリの参照は `unavailable` で示す。
 未受理の条件は通知を起こさないため、統括AIは一覧で確かめる。
 
+### 先行PRのマージ後に着手する条件
+
+統括役は先行PRのマージとマージコミット、後続PRの現在のheadをGitHubで照合する。
+通知は照合の契機であり、マージの証明には使わない。
+Crewは渡された観測値を記録し、GitHubへの照会や担当の起動は行わない。
+後続担当とPRが未確認なら予約できない。
+
+既存レビューに条件がないPRも扱えるよう、manifestの対象タスクに今回の計画を追加する。
+`worker` はCrewが起動を確認できる担当、`prs` は対象PR、`prsKnown` は `true` にする。
+条件IDはタスク内で一意にし、同じ条件の再開時には変えない。
+
+```json
+{
+  "worker": "担当スレッドID",
+  "prsKnown": true,
+  "prs": ["https://github.com/owner/repo/pull/2"],
+  "acknowledged": false,
+  "deliveryConditions": [
+    {
+      "id": "integrate",
+      "upstream": "https://github.com/owner/repo/pull/1",
+      "downstream": "https://github.com/owner/repo/pull/2"
+    }
+  ]
+}
+```
+
+親自身のスレッドから、照合結果をJSONファイルで渡して予約する。
+SHAは小文字の40桁、PRは末尾のない `https://github.com/owner/repo/pull/番号` とする。
+`mergeEvidence` には照合根拠を記す。
+
+```json
+{
+  "eventId": "integrate-reserve-1",
+  "taskId": "task-2",
+  "conditionId": "integrate",
+  "upstream": "https://github.com/owner/repo/pull/1",
+  "mergeState": "MERGED",
+  "mergeCommit": "1111111111111111111111111111111111111111",
+  "mergeEvidence": "GitHubでマージ状態とコミットを確認",
+  "downstream": "https://github.com/owner/repo/pull/2",
+  "head": "2222222222222222222222222222222222222222"
+}
+```
+
+```sh
+harnexus-crew monitor reserve-delivery --manifest manifest.json --state state.json --input reservation.json
+```
+
+先行PR・マージコミット・後続PR・条件IDが同じ予約は一つだけ作られる。
+`recorded: true` は新しい予約の保存を示す。
+`false` は同じイベントの再実行で、担当への再送を許可するものではない。
+同じ条件を別のイベントIDで予約し直すこともできない。
+予約の結果が不明なら一覧と送達履歴を照合する。
+
+担当への送達と結果は別のイベントとして記録する。
+`id` は予約結果のID、`eventId` は変更ごとに一意のID、`evidence` は根拠を表す参照または説明とする。
+同一イベントを再試行するときは入力全体を変えない。
+`reserved`、`started`、`applied`、`accepted` の記録には、統括役が別途確認した現在の版を `observedHead` に指定する。
+
+```json
+{
+  "id": "予約結果のID",
+  "eventId": "integrate-started-1",
+  "action": "started",
+  "head": "2222222222222222222222222222222222222222",
+  "observedHead": "2222222222222222222222222222222222222222",
+  "evidence": "担当の着手を確認"
+}
+```
+
+```sh
+harnexus-crew monitor record-delivery --manifest manifest.json --state state.json --input event.json
+harnexus-crew monitor list-deliveries --manifest manifest.json --state state.json
+```
+
+| 状態 | 意味と次の操作 |
+| --- | --- |
+| `reserved` | 予約済み。担当への送達・着手は未確認 |
+| `delivery_unknown` | 送達不明。履歴を調べ、同じ依頼を重ねて送らない |
+| `not_sent` | 未送達を確認済み。新しいイベントIDで `reserved` に戻せる |
+| `started` | 担当の着手を確認済み |
+| `stopped` | 担当の停止を確認済み。再開時は `started` を記録する |
+| `applied` | 対象の版への反映を確認済み |
+| `accepted` | 統括役が反映結果を受理済み |
+
+`not_sent` や `started` は、送達履歴や担当の実際の状態を確認してから記録する。
+担当がpushして版を更新した場合、`applied` の `sourceHead` に着手時の版、`head` と `observedHead` に反映後の現在の版を指定する。
+統括役はその更新が担当の作業によるものと確認し、`evidence` に根拠を残す。
+`accepted` は直前の `applied` の版だけを受け付ける。
+他者のpushなどでheadが変わっただけでは、以前の結果を新しい版に引き継がない。
+受理後にheadが変わった場合は新しい版で `started` から記録する。
+一覧の `matchesHead` は、現在のheadを渡さなければ `null`（不明）である。
+次のように統括役が現在値をファイルに保存し、`list-deliveries --input heads.json` に渡すと照合できる。
+`false` の場合、過去の `accepted` は現在の版の受理にならない。
+
+```json
+{ "https://github.com/owner/repo/pull/2": "3333333333333333333333333333333333333333" }
+```
+
+この台帳の受理は、レビューに記録された条件の `acceptedConditions` を自動更新しない。
+それぞれの根拠を照合して扱う。
+台帳は親と世代ごとに共通のCrew状態ディレクトリへ保存され、manifestを変更しても記録は残る。
+同じ案件の統括役は同じ `XDG_STATE_HOME` を使う。
+旧版のCrewはこの台帳を参照せず、旧来の手動運用も予約を認識しない。
+導入時は旧運用による担当起動を停止し、関係する統括役全員が新版と同じ状態ディレクトリを使ってから予約を始める。
+旧版に戻す場合は先に未完の予約と送達を照合し、担当が重複しないよう引き継ぐ。
+
 再起動や会話の圧縮の後は、次の順で入力ファイルを見つける。
 
 1. 定期実行の設定から `--manifest` と `--state` の絶対パスを読む。
