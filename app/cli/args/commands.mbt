@@ -97,6 +97,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "actor": Text,
         "all": Flag,
         "worker": Text,
+        "input": Text,
       }
     "watch" => { "status": Flag, "link": Text }
     _ => Map([])
@@ -185,11 +186,24 @@ fn parse_monitor_input(
       }
       Accept(task, require_text(options, "worker"))
     }
-    _ => raise UsageError("expected init, list, run or accept")
+    Some("reserve-delivery") => ReserveDelivery(require_text(options, "input"))
+    Some("record-delivery") => RecordDelivery(require_text(options, "input"))
+    Some("list-deliveries") => ListDeliveries(options.text("input"))
+    _ =>
+      raise UsageError(
+        "expected init, list, run, accept, reserve-delivery, record-delivery or list-deliveries",
+      )
   }
 
   if !(action is Accept(_, _)) && options.text("worker") is Some(_) {
     raise UsageError("--worker requires accept")
+  }
+
+  if !(action is (ReserveDelivery(_) | RecordDelivery(_) | ListDeliveries(_))) &&
+    options.text("input") is Some(_) {
+    raise UsageError(
+      "--input requires reserve-delivery, record-delivery or list-deliveries",
+    )
   }
 
   {
