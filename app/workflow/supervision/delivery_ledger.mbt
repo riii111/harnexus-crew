@@ -120,6 +120,26 @@ fn ledger_url(
 }
 
 ///|
+fn ledger_planned_condition(
+  spec : Json,
+  condition : String,
+  upstream : String,
+  downstream : String,
+) -> Bool {
+  guard @jsonio.field(spec, "deliveryConditions") is Array(conditions) else {
+    return false
+  }
+
+  let matches = conditions.filter(item => {
+    @jsonio.field(item, "id") == Json::string(condition)
+  })
+
+  matches is [{ "upstream": String(before), "downstream": String(after), .. }] &&
+  before.to_lower() == upstream &&
+  after.to_lower() == downstream
+}
+
+///|
 async fn delivery_record(
   manifest : Json,
   manifest_path : String,
@@ -194,26 +214,13 @@ async fn ledger_reserve(
   let downstream = ledger_url(downstream, repositories)
   let spec = @jsonio.field(monitor.tasks, task)
   guard spec
-    is {
-      "worker": String(worker),
-      "prs": Array(prs),
-      "prsKnown": True,
-      "deliveryConditions": Array(conditions),
-      ..
-    } &&
+    is { "worker": String(worker), "prs": Array(prs), "prsKnown": True, .. } &&
     !worker.is_empty() &&
     prs.any(pr => pr is String(url) && url.to_lower() == downstream) else {
     @failure.fail("task owner or downstream PR is not confirmed in the plan")
   }
 
-  let matches = conditions.filter(item => {
-    @jsonio.field(item, "id") == Json::string(condition)
-  })
-
-  if !(matches
-    is [{ "upstream": String(before), "downstream": String(after), .. }] &&
-    before.to_lower() == upstream &&
-    after.to_lower() == downstream) {
+  if !ledger_planned_condition(spec, condition, upstream, downstream) {
     @failure.fail("delivery condition is missing or ambiguous in the plan")
   }
 
@@ -284,6 +291,7 @@ async fn ledger_update(
     is {
       "id": String(id),
       "eventId": String(event),
+      "previousEventId": String(previous_event),
       "action": String(action),
       "head": String(head),
       "evidence": String(evidence),
@@ -291,23 +299,36 @@ async fn ledger_update(
     } &&
     ledger_sha(id, 64) &&
     ledger_identifier(event) &&
+    ledger_identifier(previous_event) &&
     ledger_sha(head, 40) &&
     !evidence.is_empty() else {
     @failure.fail("invalid delivery event")
   }
   let observed = @jsonio.field(request, "observedHead")
 
-  if ["reserved", "started", "applied", "accepted"].contains(action) &&
+  let recovery = match @jsonio.field(request, "recovery") {
+    Null | False => false
+    True if action == "started" => true
+    _ => @failure.fail("invalid recovery flag")
+  }
+
+  if action == "started" && recovery {
+    if !(observed is String(current) && ledger_sha(current, 40)) {
+      @failure.fail("recovery requires the independently observed current head")
+    }
+  } else if ["reserved", "started", "applied", "accepted"].contains(action) &&
     observed != Json::string(head) {
     @failure.fail("action requires the independently observed current head")
   }
 
   let entry : Json = {
     "eventId": Json::string(event),
+    "previousEventId": Json::string(previous_event),
     "action": Json::string(action),
     "head": Json::string(head),
     "observedHead": observed,
     "sourceHead": @jsonio.field(request, "sourceHead"),
+    "recovery": Json::boolean(recovery),
     "evidence": Json::string(evidence),
   }
   let mut index = -1
@@ -339,7 +360,9 @@ async fn ledger_update(
     fields.get("worker") is Some(String(worker)) &&
     fields.get("upstream") is Some(String(upstream)) &&
     fields.get("downstream") is Some(String(downstream)) &&
+    fields.get("conditionId") is Some(String(condition)) &&
     events.last() is Some(previous) &&
+    @jsonio.field(previous, "eventId") == Json::string(previous_event) &&
     @jsonio.field(previous, "action") is String(old) &&
     @jsonio.field(previous, "head") is String(old_head) else {
     @failure.fail("delivery not found or invalid")
@@ -353,6 +376,12 @@ async fn ledger_update(
     prs.any(pr => pr is String(url) && url.to_lower() == downstream) else {
     @failure.fail("task owner or downstream PR changed in the plan")
   }
+
+  if action == "reserved" &&
+    !ledger_planned_condition(spec, condition, upstream, downstream) {
+    @failure.fail("delivery condition is missing or ambiguous in the plan")
+  }
+
   let launch = confirmed_launch(monitor, task, worker)
 
   let permitted = match action {

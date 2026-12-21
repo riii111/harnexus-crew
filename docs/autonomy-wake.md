@@ -429,14 +429,17 @@ harnexus-crew monitor reserve-delivery --manifest manifest.json --state state.js
 予約の結果が不明なら一覧と送達履歴を照合する。
 
 担当への送達と結果は別のイベントとして記録する。
-`id` は予約結果のID、`eventId` は変更ごとに一意のID、`evidence` は根拠を表す参照または説明とする。
+`id` は予約結果のID、`eventId` は変更ごとに一意のID、`previousEventId` は一覧で確認した直前のイベントID、`evidence` は根拠を表す参照または説明とする。
 同一イベントを再試行するときは入力全体を変えない。
+`previousEventId` は根拠を観測したときに対象だったイベントを指定する。
+直前のイベントが変わった場合、古い観測のまま新しいIDへ置き換えず、現在の記録と送達履歴を再照合する。
 `reserved`、`started`、`applied`、`accepted` の記録には、統括役が別途確認した現在の版を `observedHead` に指定する。
 
 ```json
 {
   "id": "予約結果のID",
   "eventId": "integrate-started-1",
+  "previousEventId": "integrate-reserve-1",
   "action": "started",
   "head": "2222222222222222222222222222222222222222",
   "observedHead": "2222222222222222222222222222222222222222",
@@ -460,6 +463,8 @@ harnexus-crew monitor list-deliveries --manifest manifest.json --state state.jso
 | `accepted` | 統括役が反映結果を受理済み |
 
 `not_sent` や `started` は、送達履歴や担当の実際の状態を確認してから記録する。
+統括役の休止中に担当が着手してpushした場合は、着手履歴を確認し、`started` の `head` に着手時の版、`observedHead` に現在の版、`recovery` に `true` を指定する。
+この記録は再送ではない。
 担当がpushして版を更新した場合、`applied` の `sourceHead` に着手時の版、`head` と `observedHead` に反映後の現在の版を指定する。
 統括役はその更新が担当の作業によるものと確認し、`evidence` に根拠を残す。
 `accepted` は直前の `applied` の版だけを受け付ける。

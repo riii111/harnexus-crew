@@ -52,6 +52,7 @@ class DeliveryLedger(unittest.TestCase):
         self.assertEqual(sorted(item["recorded"] for item in created), [False, True])
         self.assertEqual(created[0]["id"], created[1]["id"])
         delivery = created[0]["id"]
+        last_event = "reserve-1"
         self.assertNotEqual(invoke("reserve-delivery", reserve | {"eventId": "another"}).returncode, 0)
         self.assertNotEqual(invoke("reserve-delivery", reserve | {"mergeEvidence": "changed"}).returncode, 0)
 
@@ -60,16 +61,29 @@ class DeliveryLedger(unittest.TestCase):
         monitor.env["TEST_GENERATION"] = GENERATION
 
         def change(event, action, head=HEAD, **extra):
-            return invoke("record-delivery", {"id": delivery, "eventId": event, "action": action,
-                                              "head": head, "evidence": "observed", **extra})
+            nonlocal last_event
+            result = invoke("record-delivery", {"id": delivery, "eventId": event, "action": action,
+                                                "previousEventId": last_event, "head": head,
+                                                "evidence": "observed", **extra})
+
+            if result.returncode == 0 and json.loads(result.stdout)["recorded"]:
+                last_event = event
+
+            return result
 
         self.assertEqual(change("unknown", "delivery_unknown").returncode, 0)
-        repeated = change("unknown", "delivery_unknown")
+        repeated = change("unknown", "delivery_unknown", previousEventId="reserve-1")
         self.assertEqual(repeated.returncode, 0)
         self.assertFalse(json.loads(repeated.stdout)["recorded"])
         self.assertNotEqual(change("retry", "reserved", observedHead=HEAD).returncode, 0)
         self.assertEqual(change("no-send", "not_sent").returncode, 0)
+        spec["deliveryConditions"] = []
+        monitor.manifest.write_text(json.dumps(manifest))
+        self.assertNotEqual(change("retry", "reserved", observedHead=HEAD).returncode, 0)
+        spec["deliveryConditions"] = [{"id": "integrate", "upstream": UPSTREAM, "downstream": PR}]
+        monitor.manifest.write_text(json.dumps(manifest))
         self.assertEqual(change("retry", "reserved", observedHead=HEAD).returncode, 0)
+        self.assertNotEqual(change("late-unsent", "not_sent", previousEventId="reserve-1").returncode, 0)
         self.assertNotEqual(change("start", "started").returncode, 0)
         self.assertEqual(change("start", "started", observedHead=HEAD).returncode, 0)
         self.assertEqual(change("stop", "stopped").returncode, 0)
@@ -93,6 +107,18 @@ class DeliveryLedger(unittest.TestCase):
         request.write_text(json.dumps({PR: pushed}))
         item, = monitor.run("list-deliveries", "--input", str(request))["deliveries"]
         self.assertTrue(item["matchesHead"])
+
+        spec["deliveryConditions"].append({"id": "late", "upstream": UPSTREAM, "downstream": PR})
+        monitor.manifest.write_text(json.dumps(manifest))
+        late_reserve = reserve | {"eventId": "late-reserve", "conditionId": "late"}
+        created = invoke("reserve-delivery", late_reserve)
+        self.assertEqual(created.returncode, 0, created.stderr)
+        delivery = json.loads(created.stdout)["id"]
+        last_event = "late-reserve"
+        self.assertNotEqual(change("late-start", "started", observedHead=NEXT).returncode, 0)
+        self.assertEqual(change("late-start", "started", observedHead=NEXT, recovery=True).returncode, 0)
+        self.assertEqual(change("late-applied", "applied", head=NEXT, observedHead=NEXT, sourceHead=HEAD).returncode, 0)
+        self.assertEqual(change("late-accepted", "accepted", head=NEXT, observedHead=NEXT).returncode, 0)
 
         manifest["generation"] = "other-generation"
         monitor.manifest.write_text(json.dumps(manifest))
