@@ -201,7 +201,9 @@ fn parse_monitor_input(
 
   if !(action is (ReserveDelivery(_) | RecordDelivery(_) | ListDeliveries(_))) &&
     options.text("input") is Some(_) {
-    raise UsageError("--input requires reserve-delivery or record-delivery")
+    raise UsageError(
+      "--input requires reserve-delivery, record-delivery or list-deliveries",
+    )
   }
 
   {
