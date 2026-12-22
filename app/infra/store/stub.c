@@ -292,3 +292,11 @@ void harnexus_store_sha256(moonbit_bytes_t bytes, int32_t len, moonbit_bytes_t d
     digest[i * 4 + 3] = (uint8_t)state[i];
   }
 }
+
+MOONBIT_FFI_EXPORT
+int32_t harnexus_store_copy_mode(moonbit_bytes_t src, int32_t fd) {
+  struct stat info;
+  if (stat((const char *)src, &info) < 0)
+    return -errno;
+  return fchmod(fd, info.st_mode & 0777) < 0 ? -errno : 0;
+}

@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/share/timestamp"
+
+// Values
+pub fn parse(String) -> Double?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

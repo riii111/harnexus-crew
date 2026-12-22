@@ -186,3 +186,7 @@ let open_append : Int32 = 5
 
 ///|
 extern "C" fn flock_raw(fd : Int32) -> Int32 = "harnexus_store_flock"
+
+///|
+#borrow(src)
+extern "C" fn copy_mode_raw(src : Bytes, fd : Int32) -> Int32 = "harnexus_store_copy_mode"

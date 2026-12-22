@@ -32,7 +32,7 @@ fn observation(input : String) -> Observation raise @failure.TaskFailed {
   guard at.length() == 20 &&
     at[10] == 'T' &&
     at[19] == 'Z' &&
-    @text.timestamp_seconds(at) is Some(_) else {
+    @timestamp.parse(at) is Some(_) else {
     @failure.fail("at must be a UTC timestamp to the second")
   }
   guard row.status is ("resolved" | "unresolved") else {

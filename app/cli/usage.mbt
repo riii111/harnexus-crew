@@ -44,6 +44,7 @@ fn usage_line(command : String) -> String {
     "watch" => "watch (--status | --link PR)"
     "monitor" =>
       "monitor (init | list | run | accept TASK_ID --worker THREAD_ID | reserve-delivery --input FILE | record-delivery --input FILE | list-deliveries [--input FILE]) --manifest FILE --state FILE [--actor ACTOR] [--all]"
+    "dispatch-state" => "dispatch-state ITEM"
     "environment" => "environment"
     "check" => "check"
     "record-rework" => "record-rework --input JSONL"

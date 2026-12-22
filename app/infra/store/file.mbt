@@ -47,9 +47,19 @@ pub fn read_regular_text(path : String) -> String raise FileFailed {
 
 ///|
 fn read_regular_file(path : String, how : Int32) -> String raise FileFailed {
+  decode_text(read_bytes(path, how))
+}
+
+///|
+pub fn read_regular_bytes(path : String) -> Bytes raise FileFailed {
+  read_bytes(path, open_read)
+}
+
+///|
+fn read_bytes(path : String, how : Int32) -> Bytes raise FileFailed {
   let message = "cannot read \{path}"
   let fd = open_regular_file(path, how, Read, message)
-  decode_text(read_and_close(fd, path, message))
+  read_and_close(fd, path, message)
 }
 
 ///|
@@ -77,8 +87,12 @@ fn open_regular_file(
 
 ///|
 /// Replaces the file with `content` so that a reader sees either the previous content or all of the new content.
-pub fn write_atomic(path : String, content : String) -> Unit raise FileFailed {
-  replace_file(path, content)
+pub fn write_atomic(
+  path : String,
+  content : String,
+  preserve_mode~ : Bool = false,
+) -> Unit raise FileFailed {
+  replace_file(path, content, preserve_mode)
   sync_parent(path, "wrote")
 }
 
@@ -202,8 +216,12 @@ fn read_and_close(
 }
 
 ///|
-fn replace_file(path : String, content : String) -> Unit raise FileFailed {
-  let temporary = write_temporary(path, content)
+fn replace_file(
+  path : String,
+  content : String,
+  preserve_mode : Bool,
+) -> Unit raise FileFailed {
+  let temporary = write_temporary(path, content, preserve_mode~)
 
   // A reader must never see a half-written file, so the rename happens only after the temporary file is flushed to disk.
   let renamed = rename_path(temporary, path)
@@ -214,13 +232,28 @@ fn replace_file(path : String, content : String) -> Unit raise FileFailed {
 }
 
 ///|
-/// Writes `content` to a new owner-only file beside `path` and flushes it; the file is removed again when that fails.
-fn write_temporary(path : String, content : String) -> String raise FileFailed {
+fn write_temporary(
+  path : String,
+  content : String,
+  preserve_mode~ : Bool = false,
+) -> String raise FileFailed {
   let message = "cannot write \{path}"
   let temporary = new_temporary_path(path)
   let fd = check(open_path(temporary, open_exclusive), Write, path, message)
   let written = write_all_text(fd, content)
-  let synced = if written < 0 { written } else { fsync_raw(fd) }
+  let synced = if written < 0 {
+    written
+  } else if preserve_mode {
+    let result = with_c_path(path, src => copy_mode_raw(src, fd))
+    if result < 0 {
+      result
+    } else {
+      fsync_raw(fd)
+    }
+  } else {
+    fsync_raw(fd)
+  }
+
   let closed = close_raw(fd)
 
   let errno = if written < 0 {

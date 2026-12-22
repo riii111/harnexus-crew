@@ -30,6 +30,9 @@ pub enum Command {
   Monitor(@workflow.MonitorInput)
   Rework(String)
   CloudWorker(@records.CloudAction, String, String)
+  DispatchState(String)
+  DispatchPurpose
+  DispatchCheck
   Environment
   Check
 }

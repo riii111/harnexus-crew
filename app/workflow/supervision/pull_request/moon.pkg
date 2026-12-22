@@ -1,5 +1,5 @@
 import {
-  "riii111/harnexus-crew/share/text",
+  "riii111/harnexus-crew/share/timestamp",
   "moonbitlang/core/json",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/jsonio",
