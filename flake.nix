@@ -41,6 +41,7 @@
               pkgs.moonbit-bin."v0.10.20+65efd5b93+940aa18"
               pkgs.yq-go
               pkgs.python3
+              pkgs.sqlite
               pkgs.lefthook
               pkgs.actionlint
               pkgs.llvmPackages_21.clang-tools

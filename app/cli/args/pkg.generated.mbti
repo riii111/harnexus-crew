@@ -3,6 +3,7 @@ package "riii111/harnexus-crew/app/cli/args"
 
 import {
   "riii111/harnexus-crew/app/workflow",
+  "riii111/harnexus-crew/app/workflow/records",
 }
 
 // Values
@@ -27,6 +28,8 @@ pub enum Command {
   Name(@workflow.NameInput)
   Watch(@workflow.WatchInput)
   Monitor(@workflow.MonitorInput)
+  Rework(String)
+  CloudWorker(@records.CloudAction, String, String)
   DispatchState(String)
   DispatchPurpose
   DispatchCheck

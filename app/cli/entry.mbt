@@ -7,6 +7,8 @@ pub async fn run(
 ) -> @run.CommandRun {
   dispatch(argv, read_env) catch {
     @failure.TaskFailed(message) => failure_run(message)
+    @records.RegistrationConflict(message) =>
+      { code: 2, stdout: "", stderr: "\{message}\n", }
     error => crash_run(error)
   }
 }
@@ -58,12 +60,22 @@ async fn execute(
 
   try {
     let initializing = command is Monitor({ action: Init, .. })
-    if !(command is Environment) && !initializing {
+    let explicit_registry = command is CloudWorker(_, _, _) &&
+      env.get_nonempty("XDG_STATE_HOME") is Some(_)
+
+    if !(command is (Environment | Rework(_))) &&
+      !initializing &&
+      !explicit_registry {
       @workflow.require_home(env)
     }
 
     let result = run_command(command, env)
-    let stdout = if initializing { "" } else { result.stringify() + "\n" }
+    let stdout = match (command, result) {
+      (Rework(_), String(status)) => status + "\n"
+      _ if initializing => ""
+      _ => result.stringify() + "\n"
+    }
+
     { code: 0, stdout, stderr: "", }
   } catch {
     @failure.TaskFailed(message) => failure_run(message)

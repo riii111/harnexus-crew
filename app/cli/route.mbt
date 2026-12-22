@@ -7,6 +7,14 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
   let which = @which.in_env(env)
 
   match command {
+    CloudWorker(action, repo, task) =>
+      @records.cloud_worker(env, action, repo, task)
+    Rework(path) => {
+      let input = @utf8.decode(@stdio.stdin.read_all()) catch {
+        _ => @failure.fail("cannot read observation")
+      }
+      Json::string(@records.record_rework(path, input))
+    }
     DispatchState(path) => @dispatch.state(path, @dispatch.input(), env)
     DispatchPurpose => @dispatch.select(@dispatch.input())
     DispatchCheck => @dispatch.assignments(@dispatch.input())

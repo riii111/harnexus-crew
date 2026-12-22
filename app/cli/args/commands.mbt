@@ -8,6 +8,8 @@ pub enum Command {
   Name(@workflow.NameInput)
   Watch(@workflow.WatchInput)
   Monitor(@workflow.MonitorInput)
+  Rework(String)
+  CloudWorker(@records.CloudAction, String, String)
   DispatchState(String)
   DispatchPurpose
   DispatchCheck
@@ -28,6 +30,7 @@ pub fn command_names() -> Array[String] {
   [
     "launch", "review", "review-record", "state", "resolve", "name", "watch", "monitor",
     "dispatch-state", "dispatch-purpose", "dispatch-check", "environment", "check",
+    "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -37,6 +40,10 @@ pub fn parse_command(
   command : String,
   rest : ArrayView[String],
 ) -> Parsed raise UsageError {
+  if command == "codex-cloud-worker" {
+    return parse_worker(rest)
+  }
+
   let specs = specs_of(command)
   specs["help"] = Flag
   let options = parse_options(
@@ -96,6 +103,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
       { "request": Text, "parent": Text, "generation": Text, "compact": Flag }
     "resolve" =>
       { "request": Text, "sent": Flag, "not-sent": Flag, "thread-id": Text }
+    "record-rework" => { "input": Text }
     "name" => { "pr": Text }
     "monitor" =>
       {
@@ -156,6 +164,7 @@ fn build_command(
       }
     }
     "resolve" => Resolve(parse_resolve_input(options))
+    "record-rework" => Rework(require_text(options, "input"))
     "name" => Name({ pr: require_text(options, "pr"), })
     "monitor" => Monitor(parse_monitor_input(options))
     "watch" => Watch(parse_watch_input(options))
@@ -303,4 +312,38 @@ fn require_text(
     Some(value) => value
     None => raise UsageError("--\{name} is required")
   }
+}
+
+///|
+fn parse_worker(rest : ArrayView[String]) -> Parsed raise UsageError {
+  if rest is ["-h" | "--help"] {
+    return Help
+  }
+
+  guard rest is [action, repo, task, .. args] else {
+    raise UsageError("expected operation, repository and task_id")
+  }
+  guard @records.valid_repo(repo) else {
+    raise UsageError("repository must be owner/repo")
+  }
+  guard task != "" && task.trim() == task else {
+    raise UsageError(
+      "task_id must be nonempty and have no surrounding whitespace",
+    )
+  }
+
+  let operation : @records.CloudAction = match (action, args) {
+    ("get", []) => Get
+    ("prepare", []) => Prepare
+    ("cancel", []) => Cancel
+    ("attach", [id]) => {
+      guard @records.worker_id(id) is Some(uuid) else {
+        raise UsageError("expected a worker UUID")
+      }
+      Attach(uuid)
+    }
+    _ => raise UsageError("invalid worker operation or arguments")
+  }
+
+  Run(CloudWorker(operation, repo, task))
 }

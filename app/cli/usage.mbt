@@ -47,6 +47,9 @@ fn usage_line(command : String) -> String {
     "dispatch-state" => "dispatch-state ITEM"
     "environment" => "environment"
     "check" => "check"
+    "record-rework" => "record-rework --input JSONL"
+    "codex-cloud-worker" =>
+      "codex-cloud-worker (get | prepare | cancel | attach) OWNER/REPO TASK_ID [THREAD_ID]"
     other => other
   }
 }
