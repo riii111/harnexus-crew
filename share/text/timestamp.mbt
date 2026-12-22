@@ -39,7 +39,7 @@ fn offset_seconds(s : String, at : Int32) -> Int32? {
 }
 
 ///|
-fn checked_at(s : String) -> Double? {
+pub fn timestamp_seconds(s : String) -> Double? {
   guard s.length() >= 20 &&
     s[4] == '-' &&
     s[7] == '-' &&

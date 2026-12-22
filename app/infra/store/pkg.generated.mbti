@@ -9,6 +9,8 @@ import {
 // Values
 pub fn acquire(String, String) -> String raise @failure.TaskFailed
 
+pub fn append_if(String, String, (String) -> Bool raise @failure.TaskFailed) -> Bool raise @failure.TaskFailed
+
 pub fn is_directory(String) -> Bool
 
 pub fn is_file(String) -> Bool
@@ -16,6 +18,8 @@ pub fn is_file(String) -> Bool
 pub fn is_readable(String) -> Bool
 
 pub fn list_directory_if_exists(String) -> Array[String]? raise FileFailed
+
+pub fn missing(String) -> Bool raise FileFailed
 
 pub fn new_uuid() -> String
 

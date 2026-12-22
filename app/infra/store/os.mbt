@@ -180,3 +180,9 @@ pub fn is_readable(path : String) -> Bool {
 ///|
 #borrow(path)
 extern "C" fn readable_raw(path : Bytes) -> Int32 = "crew_document_readable"
+
+///|
+let open_append : Int32 = 5
+
+///|
+extern "C" fn flock_raw(fd : Int32) -> Int32 = "harnexus_store_flock"

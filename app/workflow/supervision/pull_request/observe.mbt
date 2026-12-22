@@ -110,7 +110,7 @@ pub async fn pr_observation(
   let pending = @jsonio.field(watch, "pending")
   let follow_up = @jsonio.field(watch, "followUp")
   let fresh = @jsonio.field(watch, "checkedAt") is String(timestamp) &&
-    checked_at(timestamp) is Some(at) &&
+    @text.timestamp_seconds(timestamp) is Some(at) &&
     now >= at &&
     now - at <= 600
 

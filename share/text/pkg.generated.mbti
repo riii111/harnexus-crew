@@ -20,6 +20,8 @@ pub fn js_trim_end(String) -> String
 
 pub fn nonempty(String?) -> String?
 
+pub fn timestamp_seconds(String) -> Double?
+
 // Errors
 
 // Types and methods

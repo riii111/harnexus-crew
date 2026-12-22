@@ -23,6 +23,7 @@ enum {
   OPEN_LOCK = 2,
   OPEN_DIRECTORY = 3,
   OPEN_READ_NOFOLLOW = 4,
+  OPEN_APPEND = 5,
 };
 
 enum {
@@ -57,6 +58,9 @@ int32_t harnexus_store_open(moonbit_bytes_t path, int32_t how) {
   case OPEN_READ_NOFOLLOW:
     flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
     break;
+  case OPEN_APPEND:
+    flags = O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+    break;
   case OPEN_DIRECTORY:
     flags = O_RDONLY;
     break;
@@ -70,6 +74,15 @@ int32_t harnexus_store_open(moonbit_bytes_t path, int32_t how) {
     if (errno != EINTR)
       return -errno;
   }
+}
+
+MOONBIT_FFI_EXPORT
+int32_t harnexus_store_flock(int32_t fd) {
+  while (flock(fd, LOCK_EX) < 0) {
+    if (errno != EINTR)
+      return -errno;
+  }
+  return 0;
 }
 
 MOONBIT_FFI_EXPORT

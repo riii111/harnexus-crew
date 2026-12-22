@@ -46,6 +46,9 @@ fn usage_line(command : String) -> String {
       "monitor (init | list | run | accept TASK_ID --worker THREAD_ID | reserve-delivery --input FILE | record-delivery --input FILE | list-deliveries [--input FILE]) --manifest FILE --state FILE [--actor ACTOR] [--all]"
     "environment" => "environment"
     "check" => "check"
+    "record-rework" => "record-rework --input JSONL"
+    "codex-cloud-worker" =>
+      "codex-cloud-worker (get | prepare | cancel | attach) OWNER/REPO TASK_ID [THREAD_ID]"
     other => other
   }
 }

@@ -96,6 +96,8 @@ Run these commands from a Codex App chat. See the [workflow examples](docs/auton
 | `harnexus-crew review-record --help` | Record a worker’s disposition and resolution of a review finding. |
 | `harnexus-crew state` | List tracked workers and reviews. |
 | `harnexus-crew state --request review.json --compact` | Check a review without printing the last prompt. |
+| `harnexus-crew codex-cloud-worker get OWNER/REPO TASK_ID` | Look up a local Codex Cloud reservation. Use `prepare` to reserve, `attach OWNER/REPO TASK_ID THREAD_ID` to bind a worker or `cancel` to release a pending reservation. Requires `sqlite3` on PATH. |
+| `harnexus-crew record-rework --input FILE` | Read one agent-rework observation from stdin and append it to the JSONL file unless already recorded. |
 | `harnexus-crew watch --link <PR URL>` | Link the PR to this chat via [pr-wake](https://github.com/riii111/pr-wake). |
 | `harnexus-crew watch --status` | Show PR watch status as JSON. |
 

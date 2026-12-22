@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riii111/harnexus-crew/app/workflow/records"
+
+import {
+  "moonbitlang/core/json",
+  "riii111/harnexus-crew/app/infra/environment",
+  "riii111/harnexus-crew/share/failure",
+}
+
+// Values
+pub async fn cloud_worker(@environment.Env, CloudAction, String, String) -> @json.Json
+
+pub fn record_rework(String, String) -> String raise @failure.TaskFailed
+
+pub fn valid_repo(String) -> Bool
+
+pub fn worker_id(String) -> String?
+
+// Errors
+pub suberror RegistrationConflict {
+  RegistrationConflict(String)
+}
+
+// Types and methods
+pub(all) enum CloudAction {
+  Get
+  Prepare
+  Attach(String)
+  Cancel
+}
+
+// Type aliases
+
+// Traits

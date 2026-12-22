@@ -12,13 +12,15 @@ USAGE = {
     "monitor": "  harnexus-crew monitor (init | list | run | accept TASK_ID --worker THREAD_ID | reserve-delivery --input FILE | record-delivery --input FILE | list-deliveries [--input FILE]) --manifest FILE --state FILE [--actor ACTOR] [--all]",
     "environment": "  harnexus-crew environment",
     "check": "  harnexus-crew check",
+    "record-rework": "  harnexus-crew record-rework --input JSONL",
+    "codex-cloud-worker": "  harnexus-crew codex-cloud-worker (get | prepare | cancel | attach) OWNER/REPO TASK_ID [THREAD_ID]",
 }
 ALL = "usage:\n" + "\n".join(USAGE.values()) + "\n"
 FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/issues with the command you ran and its output.\n"
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, review-record, state, resolve, name, watch, monitor, environment, check\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, state, resolve, name, watch, monitor, environment, check, record-rework, codex-cloud-worker\n",
 )
 
 ROWS = [

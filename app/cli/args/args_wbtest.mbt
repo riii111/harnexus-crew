@@ -261,6 +261,8 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(Watch(Status)) => "status"
       Run(Watch(Link(url))) => "link \{url}"
       Run(Monitor(_)) => "monitor"
+      Run(Rework(_)) => "record-rework"
+      Run(CloudWorker(_, _, _)) => "codex-cloud-worker"
       Run(Environment) => "environment"
       Run(Check) => "check"
     }
@@ -297,5 +299,24 @@ test "monitor filters include hidden rows when explicitly requested" {
         "usage:",
       ),
     )
+  }
+}
+
+///|
+test "cloud worker identity is checked before touching the registry" {
+  let id = "96729258-0D86-4771-9F59-6EE4D981EDC5"
+  guard parse_command("codex-cloud-worker", ["attach", "a/b", "TASK", id])
+    is Run(CloudWorker(Attach(uuid), _, _)) else {
+    fail("expected attach")
+  }
+
+  assert_eq(uuid, id.to_lower())
+  for
+    args in [
+      ["get", "repo", "id"],
+      ["prepare", "a/b", " id"],
+      ["attach", "a/b", "id", "invalid"],
+    ] {
+    assert_true(describe_parse("codex-cloud-worker", args).has_prefix("usage:"))
   }
 }
