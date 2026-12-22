@@ -101,6 +101,18 @@ Run these commands from a Codex App chat. See the [workflow examples](docs/auton
 
 Use `harnexus-crew --help` for options and `harnexus-crew environment` to check the current environment.
 
+### Scheduled dispatch
+
+Each command reads JSON from standard input and prints a JSON result. Keep the dispatch lock while updating a ledger item. The caller supplies observations and handles launches and messages.
+
+| Command | Action |
+| --- | --- |
+| `harnexus autonomy list \| harnexus-crew dispatch-check` | Map active assignments to ledger keys and report unresolved issues. |
+| `harnexus-crew dispatch-purpose < candidates.json` | Select eligible keys in priority order, subject to the supplied limit. |
+| `harnexus-crew dispatch-state items/job.yaml < observation.json` | Apply an operation with an offset timestamp and observed facts. Requires Mike Farah’s yq v4. |
+
+For example, `{"operation":"approval","now":"2026-12-18T08:00:00+09:00"}` checks whether a plan is unused and approved. A successful `prepare_launch` writes `requests/job.json` and points the worker to the dispatch instructions in `~/.codex/skills`.
+
 ### Record a review finding
 
 A worker started by `launch` can record its explicit decision and the finding’s resolution after receiving an independent review. Use the same review request and the full base and head SHAs of the review that identified the finding. The finding ID is the ID in that review. Use a new event ID for each change and keep the same event ID and fields when retrying.

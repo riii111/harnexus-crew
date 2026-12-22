@@ -29,6 +29,8 @@ pub fn read_json_or_null(String) -> @json.Json raise @failure.TaskFailed
 
 pub fn read_records(String) -> Records raise @failure.TaskFailed
 
+pub fn read_regular_bytes(String) -> Bytes raise FileFailed
+
 pub fn read_regular_json(String) -> @json.Json raise @failure.TaskFailed
 
 pub fn read_regular_text(String) -> String raise FileFailed
@@ -53,7 +55,7 @@ pub async fn[T] with_lock(String, String, async () -> T raise @failure.TaskFaile
 
 pub async fn[T] with_monitor_state(String, async (@json.Json) -> T raise @failure.TaskFailed) -> T raise @failure.TaskFailed
 
-pub fn write_atomic(String, String) -> Unit raise FileFailed
+pub fn write_atomic(String, String, preserve_mode? : Bool) -> Unit raise FileFailed
 
 pub fn write_exclusive(String, String) -> Bool raise FileFailed
 
