@@ -88,6 +88,9 @@ test "a selection is a checked union in priority order" {
   obj["selection"] = { "keys": ["b", "a"], "count": 2 }
 
   assert_eq(select(data), { "selected": ["a", "b"] })
+  obj["selection"] = { "purposes": ["auth", "pay"], "count": 3 }
+
+  assert_eq(select(data), { "selected": ["a", "b", "c"] })
   obj["selection"] = { "purposes": ["auth", "pay"], "keys": ["a"], "count": 3 }
 
   assert_eq(select(data), { "selected": ["a", "b", "c"] })
