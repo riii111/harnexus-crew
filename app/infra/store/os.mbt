@@ -180,3 +180,7 @@ pub fn is_readable(path : String) -> Bool {
 ///|
 #borrow(path)
 extern "C" fn readable_raw(path : Bytes) -> Int32 = "crew_document_readable"
+
+///|
+#borrow(src)
+extern "C" fn copy_mode_raw(src : Bytes, fd : Int32) -> Int32 = "harnexus_store_copy_mode"

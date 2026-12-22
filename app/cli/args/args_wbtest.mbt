@@ -17,6 +17,10 @@ test "option values, repetition and termination" {
       "launch request= model=(none) thinking=(none)",
     ),
     ("check", ["--"], "check"),
+    ("dispatch-state", ["item.yaml"], "dispatch-state item.yaml"),
+    ("dispatch-state", [], "usage: expected an item path"),
+    ("dispatch-purpose", [], "dispatch-purpose"),
+    ("dispatch-check", [], "dispatch-check"),
     (
       "launch",
       ["--request", "a", "--"],
@@ -262,6 +266,9 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(Watch(Link(url))) => "link \{url}"
       Run(Monitor(_)) => "monitor"
       Run(Environment) => "environment"
+      Run(DispatchState(path)) => "dispatch-state " + path
+      Run(DispatchPurpose) => "dispatch-purpose"
+      Run(DispatchCheck) => "dispatch-check"
       Run(Check) => "check"
     }
   } catch {

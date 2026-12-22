@@ -10,6 +10,9 @@ USAGE = {
     "name": "  harnexus-crew name --pr PR",
     "watch": "  harnexus-crew watch (--status | --link PR)",
     "monitor": "  harnexus-crew monitor (init | list | run | accept TASK_ID --worker THREAD_ID | reserve-delivery --input FILE | record-delivery --input FILE | list-deliveries [--input FILE]) --manifest FILE --state FILE [--actor ACTOR] [--all]",
+    "dispatch-state": "  harnexus-crew dispatch-state ITEM",
+    "dispatch-purpose": "  harnexus-crew dispatch-purpose",
+    "dispatch-check": "  harnexus-crew dispatch-check",
     "environment": "  harnexus-crew environment",
     "check": "  harnexus-crew check",
 }
@@ -18,7 +21,7 @@ FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/i
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, review-record, state, resolve, name, watch, monitor, environment, check\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, environment, check\n",
 )
 
 ROWS = [

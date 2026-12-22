@@ -8,6 +8,9 @@ pub enum Command {
   Name(@workflow.NameInput)
   Watch(@workflow.WatchInput)
   Monitor(@workflow.MonitorInput)
+  DispatchState(String)
+  DispatchPurpose
+  DispatchCheck
   Environment
   Check
 }
@@ -24,7 +27,7 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "review-record", "state", "resolve", "name", "watch", "monitor",
-    "environment", "check",
+    "dispatch-state", "dispatch-purpose", "dispatch-check", "environment", "check",
   ]
 }
 
@@ -36,7 +39,11 @@ pub fn parse_command(
 ) -> Parsed raise UsageError {
   let specs = specs_of(command)
   specs["help"] = Flag
-  let options = parse_options(rest, specs, allow_action=command == "monitor")
+  let options = parse_options(
+    rest,
+    specs,
+    allow_action=command == "monitor" || command == "dispatch-state",
+  )
 
   if options.flag("help") {
     return Help
@@ -152,6 +159,16 @@ fn build_command(
     "name" => Name({ pr: require_text(options, "pr"), })
     "monitor" => Monitor(parse_monitor_input(options))
     "watch" => Watch(parse_watch_input(options))
+    "dispatch-state" => {
+      guard options.action is Some(path) &&
+        path != "" &&
+        options.argument is None else {
+        raise UsageError("expected an item path")
+      }
+      DispatchState(path)
+    }
+    "dispatch-purpose" => DispatchPurpose
+    "dispatch-check" => DispatchCheck
     "environment" => Environment
     _ => Check
   }
