@@ -60,6 +60,18 @@ async test "a command that needs the home fails when HOME is not set" {
 }
 
 ///|
+async test "Cloud worker lookup without HOME requires an explicit state directory" {
+  let argv = ["codex-cloud-worker", "get", "o/r", "task"]
+  let env = homeless_env([("XDG_STATE_HOME", "/nonexistent")])
+  let result = run(argv[:], env)
+
+  assert_eq(result.code, 0)
+  assert_eq(result.stdout, "null\n")
+  assert_eq(run(argv[:], homeless_env([])).code, 1)
+  assert_eq(run(argv[:], homeless_env([("XDG_STATE_HOME", "")])).code, 1)
+}
+
+///|
 async test "adapter help is printed without a home" {
   assert_eq(run(["adapter", "-h"][:], homeless_env([])).code, 0)
 }

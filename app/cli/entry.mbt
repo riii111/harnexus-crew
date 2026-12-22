@@ -60,7 +60,12 @@ async fn execute(
 
   try {
     let initializing = command is Monitor({ action: Init, .. })
-    if !(command is (Environment | Rework(_))) && !initializing {
+    let explicit_registry = command is CloudWorker(_, _, _) &&
+      env.get_nonempty("XDG_STATE_HOME") is Some(_)
+
+    if !(command is (Environment | Rework(_))) &&
+      !initializing &&
+      !explicit_registry {
       @workflow.require_home(env)
     }
 

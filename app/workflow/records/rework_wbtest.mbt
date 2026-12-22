@@ -1,11 +1,11 @@
 ///|
 fn sample(
+  date : String,
   second : String,
   status : String,
   evidence : String,
   incident~ : String = "a",
 ) -> String {
-  let date = @store.now_iso()[:10]
   (
     $|{"case_id":"case","incident_id":"\{incident}","at":"\{date}T00:00:\{second}Z","cause":"ci","action":"ask","status":"\{status}","evidence":"\{evidence}"}
   )
@@ -16,11 +16,12 @@ async test "late resolutions preserve reopened incidents and retries consume no 
   let root = @testkit.scratch("rework")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let path = root + "/log"
-  let first = sample("01", "unresolved", "first")
-  let reopened = sample("03", "unresolved", "reopened")
-  let resolved = sample("02", "resolved", "result")
-  let second = sample("01", "unresolved", "first", incident="b")
-  let fixed = sample("02", "resolved", "result", incident="b")
+  let date = @store.now_iso()[:10].to_owned()
+  let first = sample(date, "01", "unresolved", "first")
+  let reopened = sample(date, "03", "unresolved", "reopened")
+  let resolved = sample(date, "02", "resolved", "result")
+  let second = sample(date, "01", "unresolved", "first", incident="b")
+  let fixed = sample(date, "02", "resolved", "result", incident="b")
   let rows = [first, reopened, resolved, second, fixed]
   for row in rows {
     assert_eq(record_rework(path, row), "recorded")
@@ -28,7 +29,7 @@ async test "late resolutions preserve reopened incidents and retries consume no 
   }
 
   assert_eq(
-    record_rework(path, sample("04", "unresolved", "first", incident="b")),
+    record_rework(path, sample(date, "04", "unresolved", "first", incident="b")),
     "unchanged",
   )
   assert_eq(@store.read_regular_text(path), rows.join("\n") + "\n")
@@ -53,21 +54,18 @@ async test "invalid observations and damaged or conflicting histories are never 
   let root = @testkit.scratch("invalid-rework")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let path = root + "/log"
-  let row = sample("01", "unresolved", "first")
-  let conflict = sample("01", "resolved", "first")
+  let row = sample("2026-02-28", "01", "unresolved", "first")
+  let conflict = sample("2026-02-28", "01", "resolved", "first")
   let initial = row + "\n"
-  let invalid = row.replace(
-    old=@store.now_iso()[:10].to_owned(),
-    new="2026-02-30",
-  )
+  let invalid = sample("2026-02-30", "01", "unresolved", "first")
   for
     (history, input) in [
       (initial, conflict),
       (initial, invalid),
-      (initial, sample("02", "resolved", " ")),
+      (initial, sample("2026-02-28", "02", "resolved", " ")),
       ("{\"broken\":true}\n", row),
       (initial + conflict + "\n", row),
-      (row, sample("03", "resolved", "new")),
+      (row, sample("2026-02-28", "03", "resolved", "new")),
     ] {
     @store.write_atomic(path, history)
 
