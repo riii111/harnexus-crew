@@ -82,6 +82,7 @@ async test "multiple launches retain the one task identity and distinguish allow
     report_sessions(),
     report_records(),
   )
+
   assert_true(
     report
     is {
@@ -122,6 +123,7 @@ async test "missing task records are distinct from empty tasks and failed collec
     "sessions": [],
   }
   let report = report_fixture(report_parents(), empty, Json::empty_object())
+
   assert_true(
     report is { "tasks": [], "coverage": { "parentTasks": "unknown", .. }, .. },
   )
@@ -194,6 +196,7 @@ async test "an archived refusal remains visible alongside another launched task"
     },
   }
   let report = report_fixture(report_parents(), sessions, records)
+
   assert_true(
     report
     is {
@@ -239,6 +242,7 @@ async test "equivalent records are stable and a changed record changes the repor
     report_records(),
   )
   let again = report_fixture(report_parents(), reversed, report_records())
+
   assert_eq(first, again)
   assert_true(first is { "tasks": [{ "updatedAt": Null, .. }], .. })
   let changed : Json = {
@@ -253,6 +257,7 @@ async test "equivalent records are stable and a changed record changes the repor
       "request": { "taskId": "T", "completionTarget": "merge" },
     },
   }
+
   assert_true(
     first != report_fixture(report_parents(), report_sessions(), changed),
   )
@@ -269,6 +274,7 @@ async test "a generation change during collection fails closed" {
       None,
       (_, _) => {
         calls += 1
+
         if calls == 1 {
           report_parents()
         } else {
@@ -286,6 +292,7 @@ async test "a generation change during collection fails closed" {
   ) catch {
     _ => None
   }
+
   assert_true(result is None)
 }
 
@@ -367,6 +374,7 @@ async test "multiple repositories are observed and review evidence cannot replac
       "head": Json::string(input.head),
     },
   )
+
   assert_true(
     result
     is {
@@ -447,6 +455,7 @@ async test "legacy selection keeps unverified mapping out of the migration input
     () => report_records(),
     _ => @failure.fail("unexpected review"),
   )
+
   assert_true(
     result
     is {
@@ -506,6 +515,7 @@ async test "tasks sharing a PR use one observation including an unavailable resu
       "request": { "taskId": "B", "completionTarget": "draft_pr" },
     },
   }
+
   for unavailable in [true, false] {
     let mut overviews = 0
     let result = work_reports_in(
@@ -518,9 +528,11 @@ async test "tasks sharing a PR use one observation including an unavailable resu
           ["harnexus", "autonomy", "list"] => report_parents()
           ["gh-loupe", "pr", "overview", actual] => {
             overviews += 1
+
             if unavailable || overviews > 2 {
               @failure.fail("unavailable")
             }
+
             {
               "schemaVersion": 1,
               "data": {
@@ -562,6 +574,7 @@ async test "tasks sharing a PR use one observation including an unavailable resu
     let second_pr = @jsonio.field(second, "pullRequests")
     assert_eq(first_pr, second_pr)
     assert_eq(overviews, if unavailable { 1 } else { 2 })
+
     if !unavailable {
       assert_true(
         @jsonio.field(first, "observations")

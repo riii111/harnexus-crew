@@ -43,18 +43,21 @@ async fn work_reports_in(
   }
   guard parent is Some(parent) && generation is Some(generation) else {
     let sorted = parents.copy()
+
     sorted.sort_by((a, b) => {
       String::lexical_compare(
         @jsonio.as_text(@jsonio.field(a, "threadId")),
         @jsonio.as_text(@jsonio.field(b, "threadId")),
       )
     })
+
     return {
       "parents": Json::array(sorted),
       "scope": "active",
       "tasks": "not_collected",
     }
   }
+
   guard parents.filter(p => {
       @jsonio.field(p, "threadId") == Json::string(parent) &&
       @jsonio.field(p, "generation") == Json::string(generation)
@@ -62,10 +65,12 @@ async fn work_reports_in(
     is [registration] else {
     @failure.fail("parent or generation is not active")
   }
+
   let repos = match @jsonio.field(registration, "repositories") {
     Array(items) if items.all(i => i is String(_)) => items.map(@jsonio.as_text)
     _ => @failure.fail("authorized repositories unavailable")
   }
+
   let state = read_sessions(parent, generation)
   guard state
     is {
@@ -82,33 +87,41 @@ async fn work_reports_in(
   let tasks : Array[Json] = []
   let groups : Map[String, Array[Json]] = Map([])
   let pr_observations : Map[String, Json] = Map([])
+
   for session in sessions {
     if @jsonio.field(session, "kind") != Json::string("launch") {
       continue
     }
+
     guard @jsonio.field(session, "taskId") is String(id) &&
       !id.trim().is_empty() else {
       @failure.fail("launch task identity unavailable")
     }
+
     if task is Some(wanted) && wanted != id {
       continue
     }
+
     if groups.get(id) is Some(group) {
       group.push(session)
     } else {
       groups[id] = [session]
     }
   }
+
   let ids = groups.keys().collect()
   ids.sort()
+
   for id in ids {
     let group = groups[id]
+
     group.sort_by((a, b) => {
       String::lexical_compare(
         @jsonio.as_text(@jsonio.field(a, "statePath")),
         @jsonio.as_text(@jsonio.field(b, "statePath")),
       )
     })
+
     let prs : Array[Json] = []
     let reviewed : Array[Json] = []
     let urls : Set[String] = Set([])
@@ -116,6 +129,7 @@ async fn work_reports_in(
     let permissions : Array[Json] = []
     let mut title = id
     let mut refused = false
+
     for session in group {
       let path = @jsonio.as_text(@jsonio.field(session, "statePath"))
       let pending_path = @jsonio.as_text(@jsonio.field(session, "pendingPath"))
@@ -131,6 +145,7 @@ async fn work_reports_in(
         refused = true
         let history_path = path[:path.length() - "/state.json".length()].to_owned() +
           "/history.json"
+
         match @jsonio.field(raw, history_path) {
           Array(entries) if entries.length() > 0 =>
             entries[entries.length() - 1]
@@ -139,6 +154,7 @@ async fn work_reports_in(
       } else {
         Json::null()
       }
+
       guard @jsonio.field(record, "parentThreadId") == Json::string(parent) &&
         @jsonio.field(record, "autonomyGeneration") == Json::string(generation) &&
         @jsonio.field(@jsonio.field(record, "request"), "taskId") ==
@@ -151,31 +167,38 @@ async fn work_reports_in(
         if workers.contains(w) {
           @failure.fail("ambiguous worker identity")
         }
+
         workers.add(w)
       }
+
       if group.length() == 1 &&
         @jsonio.field(request, "displayName") is String(name) &&
         !name.trim().is_empty() {
         title = name
       }
+
       permissions.push(@jsonio.field(request, "completionTarget"))
       let reviews = sessions.copy()
+
       reviews.sort_by((a, b) => {
         String::lexical_compare(
           @jsonio.as_text(@jsonio.field(a, "prUrl")),
           @jsonio.as_text(@jsonio.field(b, "prUrl")),
         )
       })
+
       for review in reviews {
         if @jsonio.field(review, "kind") != Json::string("review") ||
           @jsonio.field(review, "taskId") != Json::string(id) ||
           @jsonio.field(review, "workerThreadId") != worker {
           continue
         }
+
         if @jsonio.field(review, "prUrl") is String(url) &&
           !urls.contains(url) &&
           @pull_request.authorized_url(url, repos) {
           urls.add(url)
+
           let observation = match pr_observations.get(url) {
             Some(observed) => observed
             None => {
@@ -186,24 +209,31 @@ async fn work_reports_in(
               observed
             }
           }
+
           let facts = @jsonio.field(observation, "pr")
           let snapshot : Map[String, Json] = Map([])
+
           if @jsonio.field(facts, "state") is String(s) {
             snapshot["state"] = Json::string(s)
           }
+
           if @jsonio.field(facts, "head") is String(h) {
             snapshot["head"] = Json::string(h)
           }
+
           if @jsonio.field(facts, "base") is String(base) {
             snapshot["base"] = Json::string(base)
           }
+
           if @jsonio.field(facts, "mergeState") is String(merge) {
             snapshot["merge"] = Json::string(merge)
           }
+
           let draft = @jsonio.field(facts, "draft")
           if draft is (True | False) {
             snapshot["draft"] = draft
           }
+
           let checks = @jsonio.field(facts, "checks")
           if checks
             is {
@@ -224,11 +254,13 @@ async fn work_reports_in(
               },
             )
           }
+
           prs.push({
             "url": Json::string(url),
             "snapshot": Json::object(snapshot),
           })
           let review_workers : Set[String] = Set([])
+
           for candidate in sessions {
             if @jsonio.field(candidate, "kind") == Json::string("review") &&
               @jsonio.field(candidate, "taskId") == Json::string(id) &&
@@ -237,6 +269,7 @@ async fn work_reports_in(
               review_workers.add(author)
             }
           }
+
           if review_workers.length() == 1 &&
             worker is String(w) &&
             @jsonio.field(facts, "head") is String(head) &&
@@ -265,6 +298,7 @@ async fn work_reports_in(
         }
       }
     }
+
     tasks.push({
       "identity": {
         "parentThreadId": Json::string(parent),
@@ -301,24 +335,30 @@ async fn work_reports_in(
       "observations": Json::array(reviewed),
     })
   }
+
   if task is Some(_) && tasks.is_empty() {
     @failure.fail(
       "task not found in launch records; parent-only tasks are not recorded",
     )
   }
+
   let (selected, unmatched) = report_selection(selection, tasks)
+
   let shown_tasks = if selection is Some(_) {
     tasks.filter(t => selected.any(id => id == @jsonio.field(t, "identity")))
   } else {
     tasks
   }
+
   if read_sessions(parent, generation) != state {
     @failure.fail("crew sessions changed during collection")
   }
+
   let final_list = run(["harnexus", "autonomy", "list"], None)
   if !(final_list is Array(current) && current.contains(registration)) {
     @failure.fail("parent or generation changed during collection")
   }
+
   {
     "version": 1,
     "tasks": Json::array(shown_tasks),
@@ -346,6 +386,7 @@ fn report_selection(
   }
   let seen : Set[String] = Set([])
   let targets : Set[String] = Set([])
+
   for item in items {
     guard item is { "item": String(key), .. } &&
       !key.trim().is_empty() &&
@@ -363,11 +404,13 @@ fn report_selection(
       targets.add(identity_key)
       selected.push(identity)
     }
+
     unmatched.push({
       "reportThread": Json::string(thread),
       "item": Json::string(key),
       "identity": identity,
     })
   }
+
   (selected, unmatched)
 }

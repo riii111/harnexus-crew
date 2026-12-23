@@ -10,6 +10,7 @@ pub async fn report_observation(
   if !authorized_url(url, repositories) {
     @failure.fail("PR is outside the authorized repositories")
   }
+
   let issues : Array[String] = []
   let (_, facts) = observe(run, url, false, issues)
   { "issues": @json.to_json(issues), "pr": facts }

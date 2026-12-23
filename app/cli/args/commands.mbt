@@ -173,6 +173,7 @@ fn build_command(
       let generation = options.text("generation")
       let task = options.text("task-id")
       let selection = options.text("selection")
+
       if (parent is None) != (generation is None) ||
         (task is Some(_) && parent is None) ||
         (selection is Some(_) && parent is None) {
@@ -180,6 +181,7 @@ fn build_command(
           "--parent and --generation are required together for a report",
         )
       }
+
       Reports(parent, generation, task, selection)
     }
     "review-record" =>
