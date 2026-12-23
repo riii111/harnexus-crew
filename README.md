@@ -158,6 +158,9 @@ python3 scripts/link-autonomy-skills.py "${CODEX_HOME:-$HOME/.codex}/skills"
 In that thread, invoke `$autonomy-start` with a goal, permissions and a stopping condition.
 Use `$autonomy-stop` to end the delegation.
 
+For read-only reports without a monitor manifest, use `harnexus-crew reports`.
+The [work report guide](docs/work-reports.md) describes task selection, available evidence and missing records.
+
 For a live task list, follow the [monitoring guide](docs/autonomy-wake.md) to configure the observer and initialize the state file.
 The installed Crew binary runs the monitor without Python or a checkout.
 It uses `harnexus observer progress`, pr-wake and [gh-loupe](https://github.com/riii111/gh-loupe).
