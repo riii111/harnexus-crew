@@ -52,17 +52,22 @@ async fn work_reports_in(
     _,
   ) => None,
 ) -> Json raise @failure.TaskFailed {
-  let registrations = run(["harnexus", "autonomy", "list"], None)
-  guard registrations is Array(parents) &&
-    parents.all(p => {
-      p
-      is { "threadId": String(id), "generation": String(g), "active": True, .. } &&
-      !id.is_empty() &&
-      !g.is_empty()
-    }) else {
-    @failure.fail("autonomy list unavailable")
-  }
   guard parent is Some(parent) && generation is Some(generation) else {
+    let registrations = run(["harnexus", "autonomy", "list"], None)
+    guard registrations is Array(parents) &&
+      parents.all(p => {
+        p
+        is {
+          "threadId": String(id),
+          "generation": String(g),
+          "active": True,
+          ..
+        } &&
+        !id.is_empty() &&
+        !g.is_empty()
+      }) else {
+      @failure.fail("autonomy list unavailable")
+    }
     let sorted = parents.copy()
 
     sorted.sort_by((a, b) => {
@@ -79,12 +84,20 @@ async fn work_reports_in(
     }
   }
 
-  guard parents.filter(p => {
-      @jsonio.field(p, "threadId") == Json::string(parent) &&
-      @jsonio.field(p, "generation") == Json::string(generation)
-    })
-    is [registration] else {
-    @failure.fail("parent or generation is not active")
+  let registration = run(["harnexus", "autonomy", "status", parent], None)
+  guard registration
+    is {
+      "threadId": String(id),
+      "generation": String(g),
+      "active": True
+      | False,
+      ..
+    } &&
+    id == parent &&
+    g == generation &&
+    !id.is_empty() &&
+    !g.is_empty() else {
+    @failure.fail("parent or generation unavailable or changed")
   }
 
   let repos = match @jsonio.field(registration, "repositories") {
@@ -515,8 +528,8 @@ async fn work_reports_in(
     @failure.fail("saved reports changed during collection")
   }
 
-  let final_list = run(["harnexus", "autonomy", "list"], None)
-  if !(final_list is Array(current) && current.contains(registration)) {
+  let final_registration = run(["harnexus", "autonomy", "status", parent], None)
+  if final_registration != registration {
     @failure.fail("parent or generation changed during collection")
   }
 

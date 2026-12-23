@@ -157,7 +157,7 @@ async test "saved research exposes the result and preserves parent assessment ow
     Some("g"),
     Some("T"),
     None,
-    (_, _) => report_parents(),
+    (_, _) => report_registration(),
     (_, _) => sessions,
     () => raw,
     _ => @failure.fail("unexpected review"),
@@ -402,7 +402,7 @@ async test "report collection queries checks for the parent fixed commit and fai
       None,
       (argv, _) => {
         match argv {
-          ["harnexus", "autonomy", "list"] => report_parents()
+          ["harnexus", "autonomy", "status", "p"] => report_registration()
           ["gh-loupe", "pr", "overview", _] =>
             {
               "schemaVersion": 1,

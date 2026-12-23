@@ -162,7 +162,7 @@ async test "parent-only report retains its update time and remains unverified" {
       Some("g"),
       Some("R"),
       None,
-      (_, _) => report_parents(),
+      (_, _) => report_registration(),
       (_, _) => sessions,
       () => Json::empty_object(),
       _ => @failure.fail("unexpected review"),
@@ -213,7 +213,7 @@ async test "task detail ignores unrelated record and launch changes" {
     Some("g"),
     Some("R"),
     None,
-    (_, _) => report_parents(),
+    (_, _) => report_registration(),
     (_, _) => {
       reads += 1
       {
@@ -274,7 +274,7 @@ async test "a parent-only report cannot be displayed after a worker launch appea
       Some("g"),
       Some("T"),
       None,
-      (_, _) => report_parents(),
+      (_, _) => report_registration(),
       (_, _) => sessions,
       () => report_records(),
       _ => @failure.fail("unexpected review"),
@@ -472,7 +472,7 @@ async test "reported and reviewed PR aliases share one observation across tasks"
     None,
     (argv, _) => {
       match argv {
-        ["harnexus", "autonomy", "list"] => report_parents()
+        ["harnexus", "autonomy", "status", "p"] => report_registration()
         ["gh-loupe", "pr", "overview", _] => {
           overviews += 1
           {

@@ -47,6 +47,44 @@ async test "without a request external workers may continue, but a mismatched re
 }
 
 ///|
+async test "continuation requires a clear autonomy lookup and preserves unresolved delivery history" {
+  let item = running()
+  fields(item)["kind"] = "research"
+  fields(item)["attempts"] = [
+    { "result": "launched", "date": "2026-12-17T08:00:00+09:00" },
+    {
+      "result": "continue_sent",
+      "date": "2026-12-17T09:00:00+09:00",
+      "note": "resume ref=old 種類=research",
+    },
+  ]
+
+  with_ledger(item, l => {
+    @store.prepare_directory(@path.dirname(l.request))
+    @store.write_atomic(
+      l.request,
+      "{\"taskId\":\"manual/sample\",\"documentRefs\":[\"/example/task.md\"]}",
+    )
+    let old = reason()
+    fields(old)["ref"] = "old"
+    fields(old)["turn_ended_at"] = "2026-12-17T08:30:00+09:00"
+    let before = @store.read_regular_text(l.path)
+
+    assert_eq(l.run("preview_continue", old), {
+      "result": "confirm_delivery",
+      "last_kind": "research",
+    })
+    l.reject("prepare_continue", {
+      "autonomy_clear": false,
+      "eligible": true,
+      "reasons": [old],
+    })
+
+    assert_eq(@store.read_regular_text(l.path), before)
+  })
+}
+
+///|
 async test "a failed batch keeps both send records but does not change the delivered kind" {
   let item = running()
   fields(item)["kind"] = "research"

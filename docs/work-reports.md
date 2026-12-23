@@ -2,7 +2,7 @@
 
 `harnexus-crew reports` lists active parent registrations from Harnexus. It does not claim that the list includes stopped registrations or every task.
 
-`harnexus-crew reports --parent PARENT --generation GENERATION` returns a version 1 JSON report for the matching active registration. `--task-id TASK` selects one task. A missing task is an error because the available launch records cannot establish that a parent-only task does not exist. Collection fails if the host, identity or launch records cannot be checked, or if the registration changes while collecting.
+`harnexus-crew reports --parent PARENT --generation GENERATION` returns a version 1 JSON report for the matching registration, including one stopped or expired in the same generation. `--task-id TASK` selects one task. A missing task is an error because the available launch records cannot establish that a parent-only task does not exist. Collection fails if the host, identity or launch records cannot be checked, or if the registration changes while collecting. A restarted parent with a different generation cannot be read through the previous generation.
 
 Task identity consists of the parent, generation and task ID. Launches with the same identity across projects are grouped. A launch's permitted target is recorded separately from the completion target: permission to implement or create a draft does not prove what work was requested or completed. If no report was registered, the actual target, claim, validation, questions and completeness of the PR list remain unknown, and `updatedAt` is null. `coverage` identifies those gaps.
 

@@ -18,9 +18,10 @@
    }
    ```
 
-   定時dispatchが同じ仕事を起動しないよう、`issues` には今回担当するIssueをすべて `owner/repo#番号` で指定する。
+   手動登録では定時dispatchが同じ仕事を起動しないよう、`issues` には今回担当するIssueをすべて `owner/repo#番号` で指定する。
    実装先と異なる場合もIssue側のリポジトリを使い、参考資料や担当外の兄弟Issueは含めない。
    Issueのない手動登録は台帳の `manual:名前` を使う。
+   Owner が設定した定時実行では、承認済みの台帳キーと依頼を `scope` に記し、実装先を `repositories` に含める。起動失敗時の占有を残すため、対象を `issues` に一括登録しない。
    合意した期限は UTC の `expiresAt`、ほかの終了条件と確認方法は `scope` に記す。
    返った `threadId` と `active` を確かめる。
    同じ開始依頼なら既存の有効な登録が返る。

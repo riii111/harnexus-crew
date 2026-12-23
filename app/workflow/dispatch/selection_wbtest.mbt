@@ -41,6 +41,35 @@ test "explicit assignments preserve conflicts, skip inactive rows and isolate am
 }
 
 ///|
+test "assignment lookup normalizes recognized keys and keeps ambiguous aliases unresolved" {
+  let rows : Json = [
+    {
+      "active": true,
+      "threadId": "parent",
+      "repositories": ["org/app"],
+      "issues": [
+        "https://github.com/Org/App/issues/7/", "GH:Org/App#7", "  org/app#7  ",
+        "org/app#007", "gh:manual:work", "job alias",
+      ],
+    },
+    {
+      "active": true,
+      "threadId": "other",
+      "repositories": ["org/app"],
+      "issues": ["manual:work"],
+    },
+  ]
+
+  assert_eq(assignments(rows), {
+    "owners": { "gh:org/app#7": ["parent"], "manual:work": ["parent", "other"] },
+    "unresolved": [
+      { "threadId": "parent", "issue": "org/app#007" },
+      { "threadId": "parent", "issue": "job alias" },
+    ],
+  })
+}
+
+///|
 test "default selection stops after the first mixed rank and respects the limit" {
   let candidates : Array[Json] = [
     { "key": "a", "purpose": "auth", "rank": 0 },
