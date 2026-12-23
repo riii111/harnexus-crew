@@ -580,13 +580,9 @@ async test "an autonomous review retries a refused first turn at the same head" 
       assert_true(changed.contains("original request and head"))
       assert_eq(rig.calls.length(), 2)
       rig.head.val = HEAD_1
-      let upgraded = {
-        ..worker,
-        review_protocol: (_, _) => Some({ "reviewProtocol": 1 }),
-      }
       ignore(
         review_autonomously(
-          upgraded,
+          worker,
           path,
           options=autonomy_options + ["--retry-refused"],
         ),
@@ -595,10 +591,7 @@ async test "an autonomous review retries a refused first turn at the same head" 
       assert_eq(rig.calls.length(), 3)
       let first = @jsonio.as_text(value_of(rig.calls[1].2, "eventId"))
 
-      assert_eq(
-        value_of(rig.calls[2].2, "eventId"),
-        Json::string(first + "-retry-1"),
-      )
+      assert_true(@jsonio.as_text(value_of(rig.calls[2].2, "eventId")) != first)
       let retried = recorded_return_event(rig)
       let retried_prompt = @jsonio.as_text(
         @jsonio.field(value_of(rig.calls[2].2, "arguments"), "prompt"),
@@ -882,7 +875,8 @@ async test "structured reviews register before sending and repeat a head with a 
         ..worker,
         review_protocol: (operation, input) => {
           match operation {
-            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-capabilities" =>
+              Some({ "reviewProtocol": 1, "sendProtocol": 1 })
             "review-register" => {
               registrations.push(input.unwrap())
               Some({ "registered": true })
@@ -933,6 +927,27 @@ async test "structured reviews register before sending and repeat a head with a 
 
       assert_eq(registrations.length(), 2)
       assert_eq(rig.calls.length(), 3)
+      let first_prompt = @jsonio.as_text(
+        @jsonio.field(value_of(rig.calls[1].2, "arguments"), "prompt"),
+      )
+      let second = rig.calls[2]
+      let second_prompt = @jsonio.as_text(value_of(second.2, "prompt"))
+
+      assert_eq(second.1, "autonomy_send")
+      assert_eq(value_of(second.2, "generation"), "first")
+      assert_eq(value_of(second.2, "threadId"), "reviewer")
+      assert_eq(
+        value_of(second.2, "eventId"),
+        @jsonio.field(registrations[1], "requestEventId"),
+      )
+      assert_eq(value_of(second.2, "parentThreadId"), Json::null())
+      assert_true(first_prompt.contains("\"reviewId\":\"\{return_id}\""))
+      let second_return = @jsonio.as_text(
+        @jsonio.field(registrations[1], "eventId"),
+      )
+
+      assert_true(second_prompt.contains("\"reviewId\":\"\{second_return}\""))
+      assert_true(second_prompt.contains("autonomy_send"))
       assert_true(
         @jsonio.field(registrations[0], "head") ==
         @jsonio.field(registrations[1], "head"),
@@ -959,7 +974,10 @@ async test "unknown registration cannot fall back after the pending request is r
       ..worker,
       review_protocol: (operation, _) => {
         if operation == "review-capabilities" {
-          Some({ "reviewProtocol": Json::number(protocol.val.to_double()) })
+          Some({
+            "reviewProtocol": Json::number(protocol.val.to_double()),
+            "sendProtocol": 1,
+          })
         } else {
           None
         }
@@ -998,7 +1016,8 @@ async test "a structured first-turn refusal requires an explicit retry" {
         ..rig.context([("CODEX_THREAD_ID", "child")]),
         review_protocol: (op, payload) => {
           match op {
-            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-capabilities" =>
+              Some({ "reviewProtocol": 1, "sendProtocol": 1 })
             "review-register" => {
               registrations.push(payload.unwrap())
               Some({ "registered": true })
@@ -1049,7 +1068,8 @@ async test "a mismatched returned event can only be replaced after delivery is r
         ..rig.context([("CODEX_THREAD_ID", "child")]),
         review_protocol: (op, payload) => {
           match op {
-            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-capabilities" =>
+              Some({ "reviewProtocol": 1, "sendProtocol": 1 })
             "review-register" => {
               registrations.push(payload.unwrap())
               Some({ "registered": true })
@@ -1180,4 +1200,44 @@ test "return recovery rejects missing history and competing receipts" {
   assert_false(check([wrong]))
   assert_false(check([wrong, request, original]))
   assert_false(check([wrong, wrong, request]))
+}
+
+///|
+async test "autonomous launch and review require the send capability" {
+  for
+    capability in [
+      Json::null(),
+      { "reviewProtocol": 1 },
+      { "reviewProtocol": 0, "sendProtocol": 1 },
+    ] {
+    with_rig("send-capability", [done("child"), done("reviewer")], rig => {
+      let parent = rig.context([])
+      let launch = rig.write_launch_file()
+      let unsupported = {
+        ..parent,
+        review_protocol: (_, _) => Some(capability),
+      }
+
+      let failed = @apptestkit.failure_of(() => {
+        launch_in(unsupported, launch_args(launch, extra=autonomy_options))
+      })
+
+      assert_true(failed.contains("capability unavailable"))
+      assert_eq(rig.calls.length(), 0)
+
+      let review = rig.review_child(parent)
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+      let unsupported_worker = {
+        ..worker,
+        review_protocol: (_, _) => Some(capability),
+      }
+
+      let failed = @apptestkit.failure_of(() => {
+        review_autonomously(unsupported_worker, review)
+      })
+
+      assert_true(failed.contains("capability unavailable"))
+      assert_eq(rig.calls.length(), 1)
+    })
+  }
 }

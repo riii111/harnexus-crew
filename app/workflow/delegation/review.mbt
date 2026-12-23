@@ -98,15 +98,10 @@ async fn review_locked(
   verify_previous_structured_findings(ctx, session, args.replace_return)
 
   let offered_protocol = match autonomy {
-    Some(_) =>
-      match (ctx.review_protocol)("review-capabilities", None) {
-        Some({ "reviewProtocol": 0, .. }) => 0
-        Some({ "reviewProtocol": 1, .. }) => 1
-        _ =>
-          @failure.fail(
-            "review protocol capability unavailable; do not fall back",
-          )
-      }
+    Some(_) => {
+      require_send_protocol(ctx)
+      1
+    }
     None => 0
   }
 
@@ -114,18 +109,11 @@ async fn review_locked(
     @failure.fail("structured review capability unavailable; do not fall back")
   }
 
-  let protocol = if args.retry_refused {
-    let original = refused_protocol(session, autonomy)
-    if original == 1 && offered_protocol != 1 {
-      @failure.fail(
-        "structured review capability unavailable; do not fall back",
-      )
-    }
-
-    original
-  } else {
-    offered_protocol
+  if args.retry_refused && refused_protocol(session, autonomy) != 1 {
+    @failure.fail("legacy review retry is unsupported; do not fall back")
   }
+
+  let protocol = offered_protocol
 
   let (candidate, data) = resolve_review_candidate(
     ctx, request, session, args, autonomy, protocol,
@@ -155,11 +143,7 @@ async fn review_locked(
   let prompt = match returning {
     Some((launch, _, event)) =>
       reviewer_guidance(caller, launch.parent, launch.generation, event) +
-      (if protocol == 1 {
-        "返却イベントに review: {base, head, verdict, findingIds, evidence} を含める。verdict は lgtm・changes・pending のいずれか、findingIds は指摘がなければ空配列、evidence は空でない根拠の文字列とする。依頼配送の確定前に not_sent が返った場合は配送の照合後、同じ返却 ID と同じ入力で再試行する。\n"
-      } else {
-        ""
-      }) +
+      "要求 JSON に review: {base, head, verdict, findingIds, evidence} を含める。verdict は lgtm・changes・pending のいずれか、findingIds は指摘がなければ空配列、evidence は空でない根拠の文字列とする。依頼配送の確定前に not_sent が返った場合は配送の照合後、同じファイルと内容で再試行する。\n" +
       (ctx.prompt)(AutonomousReviewer, fields)
     None => (ctx.prompt)(Reviewer, fields)
   }
@@ -174,48 +158,25 @@ async fn review_locked(
 
   let session = match returning {
     Some((launch, round, event)) => {
-      let key = request.session_key(caller)
-      let initial = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
-
-      let id = if protocol == 1 {
-        if session.state is None {
-          check_structured_refusal(
-            session,
-            launch.parent,
-            launch.generation,
-            data,
-            args.retry_refused,
-          )
-        }
-
-        "crew-review-\{@store.sha256_hex("\{event}\nrequest")}"
-      } else {
-        retry_event_id(
+      if session.state is None {
+        check_structured_refusal(
           session,
-          initial,
-          launch.generation,
           launch.parent,
+          launch.generation,
           data,
           args.retry_refused,
         )
       }
 
+      let id = "crew-review-\{@store.sha256_hex("\{event}\nrequest")}"
       let protocol_marker = "\{review_directory(ctx.env, request, caller)}/protocol-\{event}.json"
-      if protocol == 0 && !(@store.read_json_or_null(protocol_marker) is Null) {
-        @failure.fail(
-          "this request previously selected the structured review protocol; do not fall back",
-        )
-      }
-
       records.append(autonomy_metadata(launch.parent, launch.generation, id))
 
       records.push(("requestedAt", Json::number(@env.now().to_double())))
       records.push(("autonomyReturnEventId", Json::string(event)))
       records.push(("autonomyReturnRound", Json::number(round.to_double())))
 
-      if protocol == 1 {
-        records.push(("reviewProtocol", Json::number(1)))
-      }
+      records.push(("reviewProtocol", Json::number(1)))
 
       let gated = gate_ports(
         ctx.ports,
@@ -224,53 +185,49 @@ async fn review_locked(
         parent=launch.parent,
       )
 
-      let registered = if protocol == 1 {
-        let registration : Json = {
-          "parentThreadId": Json::string(launch.parent),
-          "generation": Json::string(launch.generation),
-          "eventId": Json::string(event),
-          "requestEventId": Json::string(id),
-          "workerThreadId": Json::string(caller),
-          "taskId": Json::string(request.task_id),
-          "base": Json::string(candidate.base),
-          "head": Json::string(candidate.head),
-        }
-        {
-          ..gated,
-          call: (from, operation, parameters) => {
-            let marked = try {
-              let prior = @store.read_json_or_null(protocol_marker)
-              if prior is Null {
-                @store.save_json(protocol_marker, registration, exclusive=true)
-              } else if prior != registration {
-                @failure.fail("review protocol marker conflicts with request")
-              }
-
-              true
-            } catch {
-              _ => false
+      let registration : Json = {
+        "parentThreadId": Json::string(launch.parent),
+        "generation": Json::string(launch.generation),
+        "eventId": Json::string(event),
+        "requestEventId": Json::string(id),
+        "workerThreadId": Json::string(caller),
+        "taskId": Json::string(request.task_id),
+        "base": Json::string(candidate.base),
+        "head": Json::string(candidate.head),
+      }
+      let registered = {
+        ..gated,
+        call: (from, operation, parameters) => {
+          let marked = try {
+            let prior = @store.read_json_or_null(protocol_marker)
+            if prior is Null {
+              @store.save_json(protocol_marker, registration, exclusive=true)
+            } else if prior != registration {
+              @failure.fail("review protocol marker conflicts with request")
             }
 
-            if !marked {
-              return @bridge.CallAnswer::failed(
+            true
+          } catch {
+            _ => false
+          }
+
+          if !marked {
+            return @bridge.CallAnswer::failed(
+              Unknown,
+              error="review protocol state unavailable; inspect the original event",
+            )
+          }
+
+          match (ctx.review_protocol)("review-register", Some(registration)) {
+            Some({ "registered": true, .. }) =>
+              (gated.call)(from, operation, parameters)
+            _ =>
+              @bridge.CallAnswer::failed(
                 Unknown,
-                error="review protocol state unavailable; inspect the original event",
+                error="review registration unconfirmed; inspect the original event",
               )
-            }
-
-            match (ctx.review_protocol)("review-register", Some(registration)) {
-              Some({ "registered": true, .. }) =>
-                (gated.call)(from, operation, parameters)
-              _ =>
-                @bridge.CallAnswer::failed(
-                  Unknown,
-                  error="review registration unconfirmed; inspect the original event",
-                )
-            }
-          },
-        }
-      } else {
-        gated
+          }
+        },
       }
 
       { ..session, ports: registered, }
