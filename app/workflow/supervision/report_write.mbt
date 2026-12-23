@@ -7,10 +7,12 @@ pub async fn report_write(
   if report_protocol(env, which~) != 1 {
     @failure.fail("report writing is unsupported by this host")
   }
+
   let caller = match env.get_nonempty("CODEX_THREAD_ID") {
     Some(id) if !id.trim().is_empty() => id
     _ => @failure.fail("report writing requires a thread")
   }
+
   let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
   report_write_in(
     @store.read_regular_json(path),
@@ -69,6 +71,7 @@ async fn report_write_in(
   }
   let repositories = repos.map(@jsonio.as_text)
   let parent_only = worker is Null
+
   if caller == parent {
     if !report_parent_payload(payload, repositories, parent_only) {
       @failure.fail("invalid parent report payload")
@@ -77,6 +80,7 @@ async fn report_write_in(
     report_progress_fields(payload, repositories)) {
     @failure.fail("invalid worker report payload or caller")
   }
+
   let sessions = read_sessions(parent, generation)
   guard sessions
     is {
@@ -89,13 +93,16 @@ async fn report_write_in(
     g == generation else {
     @failure.fail("launch records unavailable")
   }
+
   let launches = items.filter(item => {
     @jsonio.field(item, "kind") == Json::string("launch") &&
     @jsonio.field(item, "taskId") == Json::string(task)
   })
+
   let raw = read_states()
   let initial = report_session_snapshot(sessions, raw, task)
   let mut launch_request = Json::null()
+
   if parent_only {
     if !launches.is_empty() {
       @failure.fail("task has a worker launch")
@@ -117,6 +124,7 @@ async fn report_write_in(
       @failure.fail("worker launch changed")
     }
     launch_request = @jsonio.field(record, "request")
+
     if caller == parent {
       let target = @jsonio.field(payload, "target")
       if !report_target_allowed(target, launch_request) {
@@ -124,6 +132,7 @@ async fn report_write_in(
       }
     }
   }
+
   let listed = run(
     ["harnexus", "autonomy", "report-list"],
     Some({
@@ -134,17 +143,22 @@ async fn report_write_in(
   guard listed is { "records": Array(records), .. } else {
     @failure.fail("saved reports unavailable")
   }
+
   let previous = records.filter(r => {
     @jsonio.field(r, "taskId") == Json::string(task)
   })
+
   if previous.length() > 1 {
     @failure.fail("ambiguous saved report")
   }
+
   if previous is [record] {
     if @jsonio.field(record, "workerThreadId") != worker {
       @failure.fail("report worker changed")
     }
+
     let prior = @jsonio.field(record, "parentPayload")
+
     if caller == parent &&
       !(prior is Null) &&
       (
@@ -153,6 +167,7 @@ async fn report_write_in(
       ) {
       @failure.fail("report goal or target changed")
     }
+
     if caller != parent &&
       (
         !report_parent_payload(prior, repositories, false) ||
@@ -163,6 +178,7 @@ async fn report_write_in(
   } else if caller != parent {
     @failure.fail("parent must register the task first")
   }
+
   if report_session_snapshot(
       read_sessions(parent, generation),
       read_states(),
@@ -171,6 +187,7 @@ async fn report_write_in(
     initial {
     @failure.fail("launch records changed")
   }
+
   let answer = run(["harnexus", "autonomy", "report-write"], Some(input)) catch {
     _ =>
       @failure.fail(
@@ -191,11 +208,13 @@ async fn report_write_in(
   ) catch {
     _ => None
   }
+
   if after != Some(initial) {
     @failure.fail(
       "report saved but assignment is inconsistent or unavailable; inspect the saved report and launch before recovery; do not resend automatically",
     )
   }
+
   answer
 }
 
@@ -236,6 +255,7 @@ fn report_scoped_snapshot(
     @failure.fail("launch records unavailable")
   }
   let selected : Array[Json] = []
+
   for item in items {
     if (
         task is None ||
@@ -244,12 +264,15 @@ fn report_scoped_snapshot(
       (!launch_only || @jsonio.field(item, "kind") == Json::string("launch")) {
       let path = @jsonio.field(item, "statePath")
       let pending = @jsonio.field(item, "pendingPath")
+
       let prefix = match path {
         String(name) if name.has_suffix("/state.json") =>
           name[:name.length() - "state.json".length()].to_owned()
         _ => ""
       }
+
       let related : Map[String, Json] = Map([])
+
       for name, value in records {
         if Json::string(name) == path ||
           Json::string(name) == pending ||
@@ -257,12 +280,15 @@ fn report_scoped_snapshot(
           related[name] = value
         }
       }
+
       selected.push({ "session": item, "records": Json::object(related) })
     }
   }
+
   selected.sort_by((a, b) => {
     String::lexical_compare(a.stringify(), b.stringify())
   })
+
   {
     "parentThreadId": @jsonio.field(sessions, "parentThreadId"),
     "autonomyGeneration": @jsonio.field(sessions, "autonomyGeneration"),

@@ -28,11 +28,13 @@ fn test_report_parent() -> Json {
 ///|
 test "payload rejects caller supplied verification and mismatched ownership" {
   let repos = ["a/b"]
+
   assert_true(report_parent_payload(test_report_parent(), repos, true))
   assert_false(report_parent_payload(test_report_parent(), repos, false))
   guard test_report_progress() is Object(fields) else { abort("fixture") }
   let forged = fields.copy()
   forged["verified"] = true
+
   assert_false(report_progress_fields(Json::object(forged), repos))
   assert_false(report_progress_fields({ "complete": true }, repos))
   assert_false(
@@ -60,6 +62,7 @@ test "questions and progress satisfy the Desk input contract" {
       "options": [{ "text": "A", "recommended": true }, { "text": "B" }],
     },
   ]
+
   assert_true(report_questions(valid))
   let invalid_questions : Array[Json] = [
     {
@@ -84,10 +87,13 @@ test "questions and progress satisfy the Desk input contract" {
       "options": [{ "text": "A", "recommended": null }],
     },
   ]
+
   for question in invalid_questions {
     assert_false(report_questions([question]))
   }
+
   guard test_report_progress() is Object(fields) else { abort("fixture") }
+
   for key in ["progress", "claimed"] {
     let invalid = fields.copy()
     invalid[key] = "  "
@@ -124,6 +130,7 @@ test "parent scope tracks its own session records and ignores another parent" {
     "/one/history.json": [1],
     "/other/state.json": { "n": 1 },
   }
+
   assert_eq(
     report_scoped_snapshot(sessions, first, None),
     report_scoped_snapshot(sessions, other, None),
@@ -163,12 +170,15 @@ async test "parent-only report retains its update time and remains unverified" {
     )
   }
   let first = get(record)
+
   assert_eq(first, get(record))
   guard record is Object(fields) else { abort("fixture") }
   let retried = fields.copy()
   retried["revision"] = 2
+
   assert_eq(first, get(Json::object(retried)))
   retried["updatedAt"] = "2026-12-23T02:00:00Z"
+
   assert_true(first != get(Json::object(retried)))
   assert_true(
     first
@@ -226,6 +236,7 @@ async test "task detail ignores unrelated record and launch changes" {
       ])
     },
   )
+
   assert_true(
     result is { "tasks": [{ "identity": { "taskId": "R", .. }, .. }], .. },
   )
@@ -272,6 +283,7 @@ async test "a parent-only report cannot be displayed after a worker launch appea
   ) catch {
     _ => None
   }
+
   assert_true(result is None)
 }
 
@@ -307,6 +319,7 @@ test "draft verification requires every declared PR and current passing evidence
       "head": Json::string(head),
     },
   }
+
   assert_true(report_verified(parent, progress, [item]))
   assert_false(report_verified(parent, progress, []))
   assert_false(
@@ -336,6 +349,7 @@ test "draft verification requires every declared PR and current passing evidence
     "verdict": "lgtm",
     "head": "wrong",
   }
+
   assert_false(report_verified(parent, progress, [Json::object(changed)]))
 }
 
@@ -350,6 +364,7 @@ test "PR case aliases cannot create duplicates or conflicting heads" {
     "target": "draft_pr",
     "expectedPullRequests": [Json::string(low), Json::string(upper)],
   }
+
   assert_false(report_parent_payload(duplicate, ["a/b"], false))
   guard test_report_progress() is Object(fields) else { abort("fixture") }
   let progress = fields.copy()
@@ -357,8 +372,10 @@ test "PR case aliases cannot create duplicates or conflicting heads" {
   progress["heads"] = Json::object(
     Map::from_array([(low, Json::string(head)), (upper, Json::string(head))]),
   )
+
   assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
   progress["pullRequests"] = [Json::string(low)]
+
   assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
   progress["pullRequests"] = [
     Json::string(low),
@@ -370,6 +387,7 @@ test "PR case aliases cannot create duplicates or conflicting heads" {
       (upper, "1111111111111111111111111111111111111111"),
     ]),
   )
+
   assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
 }
 
@@ -498,6 +516,7 @@ async test "reported and reviewed PR aliases share one observation across tasks"
   guard report is { "tasks": [research, implementation], .. } else {
     abort("missing tasks")
   }
+
   assert_eq(
     @jsonio.field(research, "pullRequests"),
     @jsonio.field(implementation, "pullRequests"),

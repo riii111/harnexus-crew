@@ -18,6 +18,7 @@ fn report_text_array(value : Json) -> Bool {
 fn report_questions(value : Json) -> Bool {
   guard value is Array(items) else { return false }
   let ids : Set[String] = Set([])
+
   for item in items {
     guard report_fields(item, ["id", "recipient", "kind", "text", "options"]) &&
       item
@@ -45,6 +46,7 @@ fn report_questions(value : Json) -> Bool {
     }
     ids.add(id)
   }
+
   true
 }
 
@@ -82,17 +84,22 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
     return false
   }
   let seen : Set[String] = Set([])
+
   for pr in prs {
     let url = @jsonio.as_text(pr).to_lower()
     if seen.contains(url) {
       return false
     }
+
     seen.add(url)
   }
+
   if heads.length() != prs.length() {
     return false
   }
+
   let head_urls : Set[String] = Set([])
+
   for key, head in heads {
     let canonical = key.to_lower()
     if !seen.contains(canonical) ||
@@ -100,8 +107,10 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
       !commit_id(head) {
       return false
     }
+
     head_urls.add(canonical)
   }
+
   true
 }
 
@@ -131,14 +140,18 @@ fn report_parent_payload(
     return false
   }
   let seen : Set[String] = Set([])
+
   for pr in prs {
     let url = @jsonio.as_text(pr).to_lower()
     if seen.contains(url) {
       return false
     }
+
     seen.add(url)
   }
+
   let own = @jsonio.field(value, "selfReport")
+
   if parent_only {
     own is Null || report_progress_fields(own, repositories)
   } else {
@@ -193,23 +206,30 @@ fn report_verified(
     return false
   }
   let expected_urls : Set[String] = Set([])
+
   for url in expected {
     expected_urls.add(@jsonio.as_text(url).to_lower())
   }
+
   let claimed_urls : Set[String] = Set([])
+
   for url in claimed {
     claimed_urls.add(@jsonio.as_text(url).to_lower())
   }
+
   if expected_urls.length() != expected.length() ||
     claimed_urls.length() != claimed.length() ||
     heads.length() != claimed.length() {
     return false
   }
+
   expected.all(url => {
     let canonical = @jsonio.as_text(url).to_lower()
+
     let matches = observed.filter(item => {
       @jsonio.as_text(@jsonio.field(item, "url")).to_lower() == canonical
     })
+
     guard matches is [item] &&
       @jsonio.field(item, "observation")
       is {

@@ -313,6 +313,7 @@ async test "parent report ignores other parents but detects a changed launch rec
           guard report_records() is Object(fields) else { abort("fixture") }
           let copy = fields.copy()
           copy["/other/state.json"] = Json::number(reads.to_double())
+
           if change_target && reads > 1 {
             copy["one"] = {
               "parentThreadId": "p",
@@ -320,6 +321,7 @@ async test "parent report ignores other parents but detects a changed launch rec
               "request": { "taskId": "T", "completionTarget": "merge" },
             }
           }
+
           Json::object(copy)
         },
         _ => @failure.fail("unexpected review"),

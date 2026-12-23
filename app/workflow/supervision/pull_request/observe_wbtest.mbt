@@ -67,6 +67,7 @@ async test "a draft state change during observation is unavailable" {
   ) catch {
     _ => None
   }
+
   assert_true(result is None)
 }
 

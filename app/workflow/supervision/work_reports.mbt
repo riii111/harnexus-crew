@@ -108,6 +108,7 @@ async fn work_reports_in(
   let stored = load_reports(parent, generation)
   let stored_by_task : Map[String, Json] = Map([])
   let stored_ids : Set[String] = Set([])
+
   if stored is Some(records) {
     for record in records {
       if task is Some(wanted) &&
@@ -115,6 +116,7 @@ async fn work_reports_in(
         wanted != actual {
         continue
       }
+
       guard record
         is {
           "taskId": String(id),
@@ -140,11 +142,13 @@ async fn work_reports_in(
         @failure.fail("invalid or ambiguous saved report")
       }
       stored_ids.add(id)
+
       if task is None || task == Some(id) {
         stored_by_task[id] = record
       }
     }
   }
+
   let tasks : Array[Json] = []
   let groups : Map[String, Array[Json]] = Map([])
   let pr_observations : Map[String, Json] = Map([])
@@ -175,6 +179,7 @@ async fn work_reports_in(
       if !(@jsonio.field(record, "workerThreadId") is Null) {
         @failure.fail("saved report worker launch unavailable")
       }
+
       if task is None || task == Some(id) {
         groups[id] = []
       }
@@ -251,6 +256,7 @@ async fn work_reports_in(
       }
 
       permissions.push(@jsonio.field(request, "completionTarget"))
+
       if !(saved_report is Null) &&
         (
           !(@jsonio.field(session, "pending") is Null) ||
@@ -266,6 +272,7 @@ async fn work_reports_in(
         ) {
         @failure.fail("saved report contradicts worker launch")
       }
+
       let reviews = sessions.copy()
 
       reviews.sort_by((a, b) => {
@@ -354,12 +361,14 @@ async fn work_reports_in(
     }
 
     let parent_payload = @jsonio.field(saved_report, "parentPayload")
+
     let progress_payload = if @jsonio.field(saved_report, "workerThreadId")
       is Null {
       @jsonio.field(parent_payload, "selfReport")
     } else {
       @jsonio.field(saved_report, "workerPayload")
     }
+
     if @jsonio.field(parent_payload, "title") is String(saved_title) {
       title = saved_title
     }
@@ -369,6 +378,7 @@ async fn work_reports_in(
         let url = @jsonio.as_text(item).to_lower()
         if !urls.contains(url) {
           urls.add(url)
+
           let observation = match pr_observations.get(url) {
             Some(observed) => observed
             None => {
@@ -379,6 +389,7 @@ async fn work_reports_in(
               observed
             }
           }
+
           prs.push({
             "url": Json::string(url),
             "snapshot": report_pr_snapshot(observation),
@@ -461,6 +472,7 @@ async fn work_reports_in(
     report_scoped_snapshot(state, raw, task) {
     @failure.fail("crew sessions changed during collection")
   }
+
   if report_selected_records(load_reports(parent, generation), task) !=
     report_selected_records(stored, task) {
     @failure.fail("saved reports changed during collection")
@@ -486,18 +498,22 @@ async fn work_reports_in(
 fn report_pr_snapshot(observation : Json) -> Json {
   let facts = @jsonio.field(observation, "pr")
   let snapshot : Map[String, Json] = Map([])
+
   for key in ["state", "head", "base"] {
     if @jsonio.field(facts, key) is String(value) {
       snapshot[key] = Json::string(value)
     }
   }
+
   if @jsonio.field(facts, "mergeState") is String(value) {
     snapshot["merge"] = Json::string(value)
   }
+
   let draft = @jsonio.field(facts, "draft")
   if draft is (True | False) {
     snapshot["draft"] = draft
   }
+
   if @jsonio.field(facts, "checks")
     is {
       "required": Number(required, ..),
@@ -517,6 +533,7 @@ fn report_pr_snapshot(observation : Json) -> Json {
       },
     )
   }
+
   Json::object(snapshot)
 }
 

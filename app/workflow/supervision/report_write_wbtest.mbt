@@ -28,6 +28,7 @@ fn assigned_parent() -> Json {
 ///|
 test "a host write response must identify exactly the next integer revision" {
   let at = "2026-12-23T01:00:00Z"
+
   assert_true(
     report_valid_write_answer(
       { "revision": 1, "updatedAt": Json::string(at) },
@@ -56,6 +57,7 @@ test "a host write response must identify exactly the next integer revision" {
     "{\"revision\":1.0,\"updatedAt\":\"2026-12-23T01:00:00Z\"}",
     preserve_number_repr=true,
   )
+
   assert_false(report_valid_write_answer(fractional, 0))
 }
 
@@ -88,6 +90,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
     },
   }
   let mut writes = 0
+
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
@@ -99,6 +102,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
       _ => @failure.fail("unexpected command")
     }
   }
+
   let saved = report_write_in(
     report_write_input(assigned_parent(), "w"),
     "p",
@@ -106,6 +110,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
     (_, _) => sessions,
     () => records,
   )
+
   assert_true(saved is { "revision": Number(1, ..), .. })
   assert_eq(writes, 1)
   let rejected = Some(
@@ -119,6 +124,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
   ) catch {
     _ => None
   }
+
   assert_true(rejected is None)
   let premature = Some(
     report_write_in(
@@ -131,6 +137,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
   ) catch {
     _ => None
   }
+
   assert_true(premature is None)
   assert_eq(writes, 1)
 }
@@ -159,6 +166,7 @@ async test "worker cannot replace target and a parent cannot change a registered
       "request": { "taskId": "T", "completionTarget": "draft_pr" },
     },
   }
+
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
@@ -175,6 +183,7 @@ async test "worker cannot replace target and a parent cannot change a registered
       _ => @failure.fail("write should not occur")
     }
   }
+
   let forged = Some(
     report_write_in(
       report_write_input(assigned_parent(), "w"),
@@ -186,6 +195,7 @@ async test "worker cannot replace target and a parent cannot change a registered
   ) catch {
     _ => None
   }
+
   assert_true(forged is None)
   let changed : Json = {
     "title": "Task",
@@ -204,6 +214,7 @@ async test "worker cannot replace target and a parent cannot change a registered
   ) catch {
     _ => None
   }
+
   assert_true(invalid is None)
 }
 
@@ -233,6 +244,7 @@ async test "worker update reaches the host and rejects an unknown host outcome" 
   }
   let mut host_ok = true
   let mut sent : Json = null
+
   let run : Query = (argv, payload) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
@@ -248,6 +260,7 @@ async test "worker update reaches the host and rejects an unknown host outcome" 
         }
       ["harnexus", "autonomy", "report-write"] => {
         sent = payload.unwrap_or(Json::null())
+
         if host_ok {
           { "revision": 2, "updatedAt": "2026-12-23T01:00:00Z" }
         } else {
@@ -257,8 +270,10 @@ async test "worker update reaches the host and rejects an unknown host outcome" 
       _ => @failure.fail("unexpected command")
     }
   }
+
   let input = report_write_input(test_report_progress(), "w", revision=1)
   ignore(report_write_in(input, "w", run, (_, _) => sessions, () => states))
+
   assert_eq(sent, input)
   host_ok = false
   let uncertain = Some(
@@ -266,6 +281,7 @@ async test "worker update reaches the host and rejects an unknown host outcome" 
   ) catch {
     _ => None
   }
+
   assert_true(uncertain is None)
 }
 
@@ -282,6 +298,7 @@ async test "a changing launch snapshot stops before host write" {
     "sessions": [{ "kind": "launch", "taskId": "T" }],
   }
   let mut count = 0
+
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
@@ -289,6 +306,7 @@ async test "a changing launch snapshot stops before host write" {
       _ => @failure.fail("write should not occur")
     }
   }
+
   let result = Some(
     report_write_in(
       report_write_input(test_report_parent(), null),
@@ -296,6 +314,7 @@ async test "a changing launch snapshot stops before host write" {
       run,
       (_, _) => {
         count += 1
+
         if count == 1 {
           first
         } else {
@@ -307,6 +326,7 @@ async test "a changing launch snapshot stops before host write" {
   ) catch {
     _ => None
   }
+
   assert_true(result is None)
   assert_eq(count, 2)
 }
@@ -325,6 +345,7 @@ async test "a post-write assignment race is reported as saved without retry" {
   }
   let mut reads = 0
   let mut writes = 0
+
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
@@ -336,6 +357,7 @@ async test "a post-write assignment race is reported as saved without retry" {
       _ => @failure.fail("unexpected command")
     }
   }
+
   let message = try {
     ignore(
       report_write_in(
@@ -344,6 +366,7 @@ async test "a post-write assignment race is reported as saved without retry" {
         run,
         (_, _) => {
           reads += 1
+
           if reads < 3 {
             first
           } else {
@@ -357,6 +380,7 @@ async test "a post-write assignment race is reported as saved without retry" {
   } catch {
     error => error.message()
   }
+
   assert_true(message.contains("report saved but assignment"))
   assert_eq(writes, 1)
 }
@@ -374,6 +398,7 @@ async test "unrelated launch changes do not prevent a report write" {
     "sessions": [{ "kind": "launch", "taskId": "other", "threadId": "w" }],
   }
   let mut reads = 0
+
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
@@ -383,12 +408,14 @@ async test "unrelated launch changes do not prevent a report write" {
       _ => @failure.fail("unexpected command")
     }
   }
+
   let result = report_write_in(
     report_write_input(test_report_parent(), null),
     "p",
     run,
     (_, _) => {
       reads += 1
+
       if reads == 1 {
         first
       } else {
@@ -397,6 +424,7 @@ async test "unrelated launch changes do not prevent a report write" {
     },
     () => Json::empty_object(),
   )
+
   assert_true(result is { "revision": Number(1, ..), .. })
 }
 
@@ -421,6 +449,7 @@ test "the task snapshot detects reassignment and ignores another task" {
     ],
   }
   let raw = Json::empty_object()
+
   assert_true(
     report_session_snapshot(first, raw, "T") !=
     report_session_snapshot(reassigned, raw, "T"),
