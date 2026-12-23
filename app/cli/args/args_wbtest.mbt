@@ -51,6 +51,33 @@ test "help takes precedence over a missing request but not a bad option" {
 }
 
 ///|
+test "reports requires the fixed parent and generation together" {
+  check_commands([
+    ("reports", [], "reports"),
+    (
+      "reports",
+      ["--parent", "p", "--generation", "g", "--task-id", "t"],
+      "reports",
+    ),
+    (
+      "reports",
+      ["--parent", "p"],
+      "usage: --parent and --generation are required together for a report",
+    ),
+    (
+      "reports",
+      ["--task-id", "t"],
+      "usage: --parent and --generation are required together for a report",
+    ),
+    (
+      "reports",
+      ["--selection", "s.json"],
+      "usage: --parent and --generation are required together for a report",
+    ),
+  ])
+}
+
+///|
 test "review validates request and recovery options and resolve keeps the thread ID" {
   check_commands([
     (
@@ -254,6 +281,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(Review(a)) =>
         "review request=\{a.request} update_base=\{a.update_base} discard=\{a.discard_pending} ask=\{show_option(a.ask)}"
       Run(ReviewStatus(_, _, _, _, _)) => "review-status"
+      Run(Reports(_, _, _, _)) => "reports"
       Run(ReviewRecord(_)) => "review-record"
       Run(State(All)) => "state all"
       Run(State(Request(path, compact~))) =>

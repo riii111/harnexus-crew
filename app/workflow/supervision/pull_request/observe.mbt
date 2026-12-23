@@ -2,6 +2,20 @@
 type Query = async (Array[String], Json?) -> Json raise @failure.TaskFailed
 
 ///|
+pub async fn report_observation(
+  run : Query,
+  url : String,
+  repositories : Array[String],
+) -> Json raise @failure.TaskFailed {
+  if !authorized_url(url, repositories) {
+    @failure.fail("PR is outside the authorized repositories")
+  }
+  let issues : Array[String] = []
+  let (_, facts) = observe(run, url, false, issues)
+  { "issues": @json.to_json(issues), "pr": facts }
+}
+
+///|
 fn repository(url : String) -> String? {
   guard url.split("/").collect()
     is ["https:", "", "github.com", owner, repo, "pull", number] &&
