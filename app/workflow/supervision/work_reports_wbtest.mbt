@@ -348,6 +348,7 @@ async test "detail reads stopped and expired registrations only while status rem
         None,
         (_, _) => {
           calls += 1
+
           if calls == 1 {
             first
           } else {
@@ -361,7 +362,9 @@ async test "detail reads stopped and expired registrations only while status rem
     ) catch {
       _ => None
     }
+
     assert_eq(result is Some(_), succeeds)
+
     if result is Some(report) {
       assert_true(
         report is { "tasks": [{ "identity": { "taskId": "T", .. }, .. }], .. },
