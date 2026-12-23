@@ -81,9 +81,14 @@ async fn work_reports_in(
   let raw = read_states()
   let tasks : Array[Json] = []
   let groups : Map[String, Array[Json]] = Map([])
+  let pr_observations : Map[String, Json] = Map([])
   for session in sessions {
-    guard session is { "kind": "launch", "taskId": String(id), .. } else {
+    if @jsonio.field(session, "kind") != Json::string("launch") {
       continue
+    }
+    guard @jsonio.field(session, "taskId") is String(id) &&
+      !id.trim().is_empty() else {
+      @failure.fail("launch task identity unavailable")
     }
     if task is Some(wanted) && wanted != id {
       continue
@@ -110,12 +115,30 @@ async fn work_reports_in(
     let workers : Set[String] = Set([])
     let permissions : Array[Json] = []
     let mut title = id
+    let mut refused = false
     for session in group {
       let path = @jsonio.as_text(@jsonio.field(session, "statePath"))
       let pending_path = @jsonio.as_text(@jsonio.field(session, "pendingPath"))
       let saved = @jsonio.field(raw, path)
       let pending = @jsonio.field(raw, pending_path)
-      let record = if pending is Object(_) { pending } else { saved }
+      let record = if pending is Object(_) {
+        pending
+      } else if saved is Object(_) {
+        saved
+      } else if @jsonio.field(session, "pending") ==
+        Json::string("refusal_archived") &&
+        path.has_suffix("/state.json") {
+        refused = true
+        let history_path = path[:path.length() - "/state.json".length()].to_owned() +
+          "/history.json"
+        match @jsonio.field(raw, history_path) {
+          Array(entries) if entries.length() > 0 =>
+            entries[entries.length() - 1]
+          _ => Json::null()
+        }
+      } else {
+        Json::null()
+      }
       guard @jsonio.field(record, "parentThreadId") == Json::string(parent) &&
         @jsonio.field(record, "autonomyGeneration") == Json::string(generation) &&
         @jsonio.field(@jsonio.field(record, "request"), "taskId") ==
@@ -153,8 +176,15 @@ async fn work_reports_in(
           !urls.contains(url) &&
           @pull_request.authorized_url(url, repos) {
           urls.add(url)
-          let observation = @pull_request.report_observation(run, url, repos) catch {
-            _ => Json::null()
+          let observation = match pr_observations.get(url) {
+            Some(observed) => observed
+            None => {
+              let observed = @pull_request.report_observation(run, url, repos) catch {
+                _ => Json::null()
+              }
+              pr_observations[url] = observed
+              observed
+            }
           }
           let facts = @jsonio.field(observation, "pr")
           let snapshot : Map[String, Json] = Map([])
@@ -247,7 +277,11 @@ async fn work_reports_in(
       "progress": "不明",
       "artifacts": [],
       "validation": [],
-      "blocker": "完了申告と根拠は未記録",
+      "blocker": if refused {
+        "起動拒否の履歴あり。完了申告と根拠は未記録"
+      } else {
+        "完了申告と根拠は未記録"
+      },
       "nextActor": "unknown",
       "updatedAt": null,
       "completion": {

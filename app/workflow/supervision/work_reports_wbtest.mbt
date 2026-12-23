@@ -132,6 +132,16 @@ async test "missing task records are distinct from empty tasks and failed collec
       (report_parents(), report_sessions(), Json::null(), None),
       (
         report_parents(),
+        {
+          "parentThreadId": "p",
+          "autonomyGeneration": "g",
+          "sessions": [{ "kind": "launch", "taskId": null }],
+        },
+        Json::null(),
+        None,
+      ),
+      (
+        report_parents(),
         { "parentThreadId": "other", "autonomyGeneration": "g", "sessions": [] },
         Json::null(),
         None,
@@ -142,6 +152,63 @@ async test "missing task records are distinct from empty tasks and failed collec
     }
     assert_true(result is None)
   }
+}
+
+///|
+async test "an archived refusal remains visible alongside another launched task" {
+  let sessions : Json = {
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
+    "sessions": [
+      {
+        "kind": "launch",
+        "taskId": "A",
+        "threadId": null,
+        "pending": "refusal_archived",
+        "statePath": "/refused/state.json",
+        "pendingPath": "/refused/pending.json",
+      },
+      {
+        "kind": "launch",
+        "taskId": "T",
+        "threadId": "w",
+        "pending": null,
+        "statePath": "one",
+        "pendingPath": "one-pending",
+      },
+    ],
+  }
+  let records : Json = {
+    "/refused/history.json": [
+      {
+        "parentThreadId": "p",
+        "autonomyGeneration": "g",
+        "status": "refused",
+        "request": { "taskId": "A", "completionTarget": "draft_pr" },
+      },
+    ],
+    "one": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": { "taskId": "T", "completionTarget": "draft_pr" },
+    },
+  }
+  let report = report_fixture(report_parents(), sessions, records)
+  assert_true(
+    report
+    is {
+      "tasks": [
+        {
+          "identity": { "taskId": "A", .. },
+          "blocker": "起動拒否の履歴あり。完了申告と根拠は未記録",
+          "completion": { "verified": false, .. },
+          ..
+        },
+        { "identity": { "taskId": "T", .. }, .. },
+      ],
+      ..
+    },
+  )
 }
 
 ///|
@@ -305,14 +372,52 @@ async test "multiple repositories are observed and review evidence cannot replac
     is {
       "tasks": [
         {
-          "pullRequests": [_, _],
-          "observations": [_, _],
+          "pullRequests": [
+            {
+              "url": String(first),
+              "snapshot": { "head": String(first_head), "ci": "CI成功", .. },
+              ..
+            },
+            {
+              "url": String(second),
+              "snapshot": { "head": String(second_head), "ci": "CI成功", .. },
+              ..
+            },
+          ],
+          "observations": [
+            {
+              "url": String(first_observed),
+              "review": {
+                "verdict": "lgtm",
+                "head": String(first_review_head),
+                ..
+              },
+              ..
+            },
+            {
+              "url": String(second_observed),
+              "review": {
+                "verdict": "lgtm",
+                "head": String(second_review_head),
+                ..
+              },
+              ..
+            },
+          ],
           "completion": { "verified": false, .. },
           ..
         },
       ],
       ..
-    },
+    } &&
+    first == urls[0] &&
+    second == urls[1] &&
+    first_observed == first &&
+    second_observed == second &&
+    first_head == head &&
+    second_head == head &&
+    first_review_head == head &&
+    second_review_head == head,
   )
 }
 
@@ -351,4 +456,121 @@ async test "legacy selection keeps unverified mapping out of the migration input
       ..
     },
   )
+}
+
+///|
+async test "tasks sharing a PR use one observation including an unavailable result" {
+  let url = "https://github.com/a/b/pull/1"
+  let head = "0123456789abcdef0123456789abcdef01234567"
+  let sessions : Json = {
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
+    "sessions": [
+      {
+        "kind": "launch",
+        "taskId": "A",
+        "threadId": "w1",
+        "statePath": "one",
+        "pendingPath": "one-pending",
+      },
+      {
+        "kind": "launch",
+        "taskId": "B",
+        "threadId": "w2",
+        "statePath": "two",
+        "pendingPath": "two-pending",
+      },
+      {
+        "kind": "review",
+        "taskId": "A",
+        "workerThreadId": "w1",
+        "prUrl": Json::string(url),
+      },
+      {
+        "kind": "review",
+        "taskId": "B",
+        "workerThreadId": "w2",
+        "prUrl": Json::string(url),
+      },
+    ],
+  }
+  let records : Json = {
+    "one": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": { "taskId": "A", "completionTarget": "draft_pr" },
+    },
+    "two": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": { "taskId": "B", "completionTarget": "draft_pr" },
+    },
+  }
+  for unavailable in [true, false] {
+    let mut overviews = 0
+    let result = work_reports_in(
+      Some("p"),
+      Some("g"),
+      None,
+      None,
+      (argv, _) => {
+        match argv {
+          ["harnexus", "autonomy", "list"] => report_parents()
+          ["gh-loupe", "pr", "overview", actual] => {
+            overviews += 1
+            if unavailable || overviews > 2 {
+              @failure.fail("unavailable")
+            }
+            {
+              "schemaVersion": 1,
+              "data": {
+                "pullRequest": {
+                  "url": Json::string(actual),
+                  "state": "OPEN",
+                  "headRefOid": Json::string(head),
+                  "mergeStateStatus": "CLEAN",
+                  "isDraft": true,
+                },
+                "checks": {
+                  "required": 1,
+                  "passed": 1,
+                  "pending": 0,
+                  "failed": 0,
+                  "all": { "total": 1, "passed": 1, "pending": 0, "failed": 0 },
+                },
+                "reviewThreads": { "unresolved": 0 },
+              },
+            }
+          }
+          ["gh-loupe", "pr", "reviews", _] =>
+            { "schemaVersion": 1, "data": { "reviews": [] } }
+          _ => @failure.fail("unexpected query")
+        }
+      },
+      (_, _) => sessions,
+      () => records,
+      input => {
+        "status": "answered",
+        "verdict": "lgtm",
+        "worker": Json::string(input.worker),
+      },
+    )
+    guard result is { "tasks": [first, second], .. } else {
+      abort("missing tasks")
+    }
+    let first_pr = @jsonio.field(first, "pullRequests")
+    let second_pr = @jsonio.field(second, "pullRequests")
+    assert_eq(first_pr, second_pr)
+    assert_eq(overviews, if unavailable { 1 } else { 2 })
+    if !unavailable {
+      assert_true(
+        @jsonio.field(first, "observations")
+        is [{ "review": { "worker": "w1", .. }, .. }],
+      )
+      assert_true(
+        @jsonio.field(second, "observations")
+        is [{ "review": { "worker": "w2", .. }, .. }],
+      )
+    }
+  }
 }
