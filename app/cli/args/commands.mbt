@@ -6,6 +6,7 @@ pub enum Command {
   ReviewStatus(String, Bool, String, String, String?)
   Reports(String?, String?, String?, String?)
   ReportWrite(String)
+  Desk(String)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
@@ -32,8 +33,9 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "review-record", "review-status", "reports", "report-write",
-    "state", "resolve", "name", "watch", "monitor", "dispatch-state", "dispatch-purpose",
-    "dispatch-check", "environment", "check", "record-rework", "codex-cloud-worker",
+    "desk-get", "desk-register", "desk-send", "desk-status", "state", "resolve",
+    "name", "watch", "monitor", "dispatch-state", "dispatch-purpose", "dispatch-check",
+    "environment", "check", "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -187,6 +189,7 @@ fn build_command(
       Reports(parent, generation, task, selection)
     }
     "report-write" => ReportWrite(require_text(options, "input"))
+    "desk-get" | "desk-register" | "desk-send" | "desk-status" => Desk(command)
     "review-record" =>
       ReviewRecord({
         request: require_text(options, "request"),
