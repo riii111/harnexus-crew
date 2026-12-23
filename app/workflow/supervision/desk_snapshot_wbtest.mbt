@@ -47,25 +47,18 @@ test "snapshot binds person questions to the saved worker and report version" {
   let original = desk_test_snapshot()
   let record = desk_test_record()
   assert_true(desk_snapshot_matches_report("p", original, record))
+  guard original is Object(fields) else { fail("fixture") }
+  let identity_changes : Array[(String, Json)] = [
+    ("taskId", "other"),
+    ("workerThreadId", "other"),
+    ("reportRevision", 3),
+  ]
+  for (key, value) in identity_changes {
+    let copy = fields.copy()
+    copy[key] = value
+    assert_false(desk_snapshot_matches_report("p", Json::object(copy), record))
+  }
   let changes : Array[Json] = [
-    {
-      "taskId": "other",
-      "workerThreadId": "w",
-      "reportRevision": 2,
-      "questions": [],
-    },
-    {
-      "taskId": "T",
-      "workerThreadId": "other",
-      "reportRevision": 2,
-      "questions": [],
-    },
-    {
-      "taskId": "T",
-      "workerThreadId": "w",
-      "reportRevision": 3,
-      "questions": [],
-    },
     {
       "taskId": "T",
       "workerThreadId": "w",

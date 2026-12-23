@@ -595,3 +595,249 @@ async test "a null operation file cannot erase an uncertain operation" {
   assert_true(blocked is None)
   assert_eq(sends, 0)
 }
+
+///|
+async test "a later distinct question can proceed after the old answer is confirmed not sent" {
+  let root = @testkit.scratch("desk-superseded")
+  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
+  let mut version = 1
+  let mut sends = 0
+  let call : Query = (argv, payload) => {
+    match argv {
+      ["autonomy", "desk-capabilities"] =>
+        { "exit": 0, "body": { "deskProtocol": 1 } }
+      ["autonomy", "desk-get"] => {
+        let original = desk_registration()
+        guard original is Object(fields) else { @failure.fail("fixture") }
+        let copy = fields.copy()
+        if version == 2 {
+          copy["revision"] = "v2"
+          copy["reportRevision"] = 3
+          copy["questions"] = [
+            {
+              "id": "q3",
+              "text": "New question",
+              "options": ["C"],
+              "expiresAt": "2099-01-01T00:00:00Z",
+              "consumed": false,
+            },
+          ]
+        }
+        { "exit": 0, "body": Json::object(copy) }
+      }
+      ["autonomy", "report-list"] => {
+        let original = desk_test_record()
+        guard original is Object(fields) else { @failure.fail("fixture") }
+        let copy = fields.copy()
+        if version == 2 {
+          copy["revision"] = 3
+          copy["workerPayload"] = {
+            "questions": [
+              {
+                "id": "q3",
+                "recipient": "person",
+                "kind": "decision",
+                "text": "New question",
+                "options": [{ "text": "C" }],
+              },
+            ],
+          }
+        }
+        { "exit": 0, "body": { "records": [Json::object(copy)] } }
+      }
+      ["autonomy", "desk-status"] => {
+        let event = @jsonio.field(payload.unwrap_or(Json::null()), "eventId")
+        {
+          "exit": 0,
+          "body": {
+            "parentThreadId": "p",
+            "generation": "g",
+            "eventId": event,
+            "outcome": if event == Json::string("old") && sends > 0 {
+              "not_sent"
+            } else if event == Json::string("new") && sends > 1 {
+              "done"
+            } else {
+              "not_recorded"
+            },
+          },
+        }
+      }
+      ["autonomy", "desk-send"] => {
+        sends += 1
+        {
+          "exit": 0,
+          "body": { "outcome": if sends == 1 { "not_sent" } else { "done" } },
+        }
+      }
+      _ => @failure.fail("unexpected call")
+    }
+  }
+  ignore(
+    desk_action_in(
+      "desk-send",
+      desk_send_input("old"),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  )
+  version = 2
+  let old_retry = Some(
+    desk_action_in(
+      "desk-send",
+      desk_send_input("old"),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(old_retry is None)
+  let same_question = desk_send_input("different")
+  guard same_question is Object(fields) else { fail("fixture") }
+  let same_copy = fields.copy()
+  same_copy["revision"] = "v2"
+  same_copy["reportRevision"] = 3
+  let blocked = Some(
+    desk_action_in(
+      "desk-send",
+      Json::object(same_copy),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(blocked is None)
+  let next : Json = {
+    "parentThreadId": "p",
+    "generation": "g",
+    "taskId": "T",
+    "workerThreadId": "w",
+    "revision": "v2",
+    "reportRevision": 3,
+    "eventId": "new",
+    "response": { "kind": "answer", "questionId": "q3", "option": "C" },
+  }
+  let result = desk_action_in(
+    "desk-send",
+    next,
+    None,
+    call,
+    (_, _) => desk_sessions(),
+    () => desk_states(),
+    root,
+    true,
+  )
+  assert_true(result is { "outcome": "done", .. })
+  assert_eq(sends, 2)
+}
+
+///|
+async test "oversized host input is rejected before saving and does not block a valid operation" {
+  let root = @testkit.scratch("desk-input-bounds")
+  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
+  let mut sends = 0
+  let mut outcome = "not_recorded"
+  let call : Query = (argv, payload) => {
+    match argv {
+      ["autonomy", "desk-capabilities"] =>
+        { "exit": 0, "body": { "deskProtocol": 1 } }
+      ["autonomy", "desk-get"] => { "exit": 0, "body": desk_registration() }
+      ["autonomy", "report-list"] =>
+        { "exit": 0, "body": { "records": [desk_test_record()] } }
+      ["autonomy", "desk-status"] =>
+        {
+          "exit": 0,
+          "body": {
+            "parentThreadId": "p",
+            "generation": "g",
+            "eventId": @jsonio.field(payload.unwrap_or(Json::null()), "eventId"),
+            "outcome": Json::string(outcome),
+          },
+        }
+      ["autonomy", "desk-send"] => {
+        sends += 1
+        outcome = "done"
+        { "exit": 0, "body": { "outcome": "done" } }
+      }
+      _ => @failure.fail("unexpected call")
+    }
+  }
+  let original = desk_send_input("one")
+  guard original is Object(fields) else { fail("fixture") }
+  let long_consultation = fields.copy()
+  long_consultation["response"] = {
+    "kind": "consultation",
+    "text": Json::string("a".repeat(64001)),
+  }
+  let oversized = Some(
+    desk_action_in(
+      "desk-send",
+      Json::object(long_consultation),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(oversized is None)
+  let long_id = fields.copy()
+  long_id["eventId"] = Json::string("x".repeat(257))
+  let invalid_id = Some(
+    desk_action_in(
+      "desk-send",
+      Json::object(long_id),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_true(invalid_id is None)
+  assert_true(
+    desk_response_shape({
+      "kind": "consultation",
+      "text": Json::string("a".repeat(64000)),
+    }),
+  )
+  assert_false(
+    desk_response_shape({
+      "kind": "answer",
+      "questionId": Json::string("q".repeat(257)),
+      "option": "A",
+    }),
+  )
+  let result = desk_action_in(
+    "desk-send",
+    original,
+    None,
+    call,
+    (_, _) => desk_sessions(),
+    () => desk_states(),
+    root,
+    true,
+  )
+  assert_true(result is { "outcome": "done", .. })
+  assert_eq(sends, 1)
+}
