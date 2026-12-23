@@ -23,6 +23,7 @@ pub enum Command {
   Launch(@workflow.LaunchInput)
   Review(@workflow.ReviewInput)
   ReviewRecord(@workflow.ReviewRecordInput)
+  ReviewStatus(String, String, String, String?)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)

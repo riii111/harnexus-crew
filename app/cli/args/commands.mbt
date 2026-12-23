@@ -3,6 +3,7 @@ pub enum Command {
   Launch(@workflow.LaunchInput)
   Review(@workflow.ReviewInput)
   ReviewRecord(@workflow.ReviewRecordInput)
+  ReviewStatus(String, String, String, String?)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
@@ -28,9 +29,9 @@ pub enum Parsed {
 /// The commands in the order the usage lists them.
 pub fn command_names() -> Array[String] {
   [
-    "launch", "review", "review-record", "state", "resolve", "name", "watch", "monitor",
-    "dispatch-state", "dispatch-purpose", "dispatch-check", "environment", "check",
-    "record-rework", "codex-cloud-worker",
+    "launch", "review", "review-record", "review-status", "state", "resolve", "name",
+    "watch", "monitor", "dispatch-state", "dispatch-purpose", "dispatch-check", "environment",
+    "check", "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -89,6 +90,8 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "autonomy-generation": Text,
         "retry-refused": Flag,
       }
+    "review-status" =>
+      { "task": Text, "worker": Text, "head": Text, "pr": Text }
     "review-record" =>
       {
         "request": Text,
@@ -134,6 +137,20 @@ fn build_command(
         retry_refused: options.flag("retry-refused"),
       })
     "review" => Review(parse_review_input(options))
+    "review-status" => {
+      let task = require_text(options, "task")
+      let worker = require_text(options, "worker")
+      let head = require_text(options, "head")
+      guard (task.has_prefix("gh:") || task.has_prefix("manual:")) &&
+        !worker.trim().is_empty() &&
+        head.length() == 40 &&
+        head.iter().all(c => c.is_ascii_digit() || (c >= 'a' && c <= 'f')) else {
+        raise UsageError(
+          "expected a task key, worker and full lowercase head SHA",
+        )
+      }
+      ReviewStatus(task, worker, head, options.text("pr"))
+    }
     "review-record" =>
       ReviewRecord({
         request: require_text(options, "request"),
