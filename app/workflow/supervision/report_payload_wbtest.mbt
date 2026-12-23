@@ -161,7 +161,6 @@ async test "parent-only report retains its update time and remains unverified" {
       Some("p"),
       Some("g"),
       Some("R"),
-      None,
       (_, _) => report_registration(),
       (_, _) => sessions,
       () => Json::empty_object(),
@@ -212,7 +211,6 @@ async test "task detail ignores unrelated record and launch changes" {
     Some("p"),
     Some("g"),
     Some("R"),
-    None,
     (_, _) => report_registration(),
     (_, _) => {
       reads += 1
@@ -273,7 +271,6 @@ async test "a parent-only report cannot be displayed after a worker launch appea
       Some("p"),
       Some("g"),
       Some("T"),
-      None,
       (_, _) => report_registration(),
       (_, _) => sessions,
       () => report_records(),
@@ -468,7 +465,6 @@ async test "reported and reviewed PR aliases share one observation across tasks"
   let report = work_reports_in(
     Some("p"),
     Some("g"),
-    None,
     None,
     (argv, _) => {
       match argv {

@@ -36,11 +36,8 @@ fn usage_line(command : String) -> String {
       "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused] [--replace-return EVENT]"
     "review-status" =>
       "review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]"
-    "reports" =>
-      "reports [--parent THREAD --generation ID [--task-id ID] [--selection JSON]]"
+    "reports" => "reports [--parent THREAD --generation ID [--task-id ID]]"
     "report-write" => "report-write --input JSON"
-    "desk-get" | "desk-register" | "desk-send" | "desk-status" =>
-      command + " < JSON"
     "review-record" =>
       "review-record --request REQUEST --event ID [--review-event ID] --finding ID --base SHA --head SHA --decision accepted|rejected|deferred|unknown --resolution resolved|unresolved|unknown\n    For structured reviews, obtain the return ID from state --request and pass it as --review-event; keep the original finding ID, return ID, base and head for later updates. Before the next review, register undecided findings with unknown.\n    Use a new event ID for each change; retry with the same ID and fields. Use unknown for missing values."
     "state" =>

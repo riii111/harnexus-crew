@@ -83,7 +83,7 @@ pub async fn state(
     let value = parse(convert(env, source, yaml=false))
     let before = value.stringify()
     let item = Item::new(value, required(request, "now"))
-    response["result"] = item.apply(op, facts, request_path, response)
+    response["result"] = item.apply(op, facts)
     let updated = value.stringify()
     if updated == before {
       if op == "reconcile" && response["result"] == "changed" {

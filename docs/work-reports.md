@@ -45,23 +45,3 @@ The following optional fields extend the parent and progress payloads above. The
 - **Merge:** The parent supplies a nonempty `expectedPullRequests` and `expectedHeads`, an object mapping each URL to its full head SHA. The progress payload reports exactly those URLs and heads. Crew observes each authorized PR and verifies every one is `MERGED` at the specified head. The merge commit is a separate GitHub value and is not substituted for the PR head. A parent-only task still requires the GitHub observations.
 
 For all targets, a completion claim is required. Missing, changed, unavailable, duplicated or conflicting evidence remains unverified. The result only describes the stated target and does not grant authority or establish coordinator acceptance. Case variants of the same repository or PR URL are treated as one identity; commit IDs are full lowercase SHAs.
-
-For an isolated comparison with the old morning report, use a fictitious implementation task with a clean worker checkout, a commit created during the worker turn, and a completed `朝報結果` containing that commit and `tests.status: "passed"`. The old Desk implementation check can mark it verified using the checkout/reflog and the reported test evidence. In the common report, register the same goal and SHA in `implementationTarget` and report them in `implementation`: without a PR and version-bound required CI, the result remains unverified. Adding a fictitious PR observation with matching successful required checks changes only the common report's assessment. The two results intentionally differ because the old test result is self-reported. Do not use a real checkout or task for this comparison.
-
-## Selected morning report
-
-`--selection FILE` takes a JSON object with the selected old `reportThread` and `items`. Each item has an `item` key and may explicitly include an `identity` object containing `parentThreadId`, `generation` and `taskId`. Only explicitly selected identities are displayed; entries without an identity are reported as unmatched. The caller selects entries using the original plan, decision notes and approval history, not issue similarity or all active delegations.
-
-```json
-{
-  "reportThread": "old-report-thread",
-  "items": [
-    {"item": "manual:one", "identity": {"parentThreadId": "p", "generation": "g", "taskId": "t"}},
-    {"item": "manual:two"}
-  ]
-}
-```
-
-The supplied identity limits display but does not establish a trustworthy migration mapping. Until the original launch or handoff records can be verified, every selected old item appears in `coverage.legacyUnmatched` and `legacyMappings` is empty. Its existing Desk view remains the source for old read state and drafts.
-
-Legacy mappings still require independently verified launch or handoff records. Recording and reading reports neither sends a question nor starts a scheduled task.

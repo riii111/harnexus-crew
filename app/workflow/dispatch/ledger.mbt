@@ -186,8 +186,6 @@ fn Item::apply(
   self : Item,
   op : String,
   facts : Json,
-  request_path : String,
-  response : Map[String, Json],
 ) -> Json raise @failure.TaskFailed {
   match op {
     "approval" => self.approval()
@@ -210,8 +208,6 @@ fn Item::apply(
     "prepare_launch" => self.launch(facts)
     "launch_denied" => self.denied(facts)
     "reconcile" => self.reconcile(facts)
-    "continue" | "preview_continue" | "prepare_continue" =>
-      self.continuation(op, facts, request_path, response)
     _ => @failure.fail("unknown operation")
   }
 }

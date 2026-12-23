@@ -156,7 +156,6 @@ async test "saved research exposes the result and preserves parent assessment ow
     Some("p"),
     Some("g"),
     Some("T"),
-    None,
     (_, _) => report_registration(),
     (_, _) => sessions,
     () => raw,
@@ -399,7 +398,6 @@ async test "report collection queries checks for the parent fixed commit and fai
       Some("p"),
       Some("g"),
       Some("T"),
-      None,
       (argv, _) => {
         match argv {
           ["harnexus", "autonomy", "status", "p"] => report_registration()

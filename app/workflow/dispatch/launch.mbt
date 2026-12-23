@@ -111,7 +111,6 @@ fn Item::request(
   }
 
   guard !refs.is_empty() else { @failure.fail("missing task reference") }
-  refs.push("\{skills}/task-dispatch/references/morning-result.md")
 
   if kind == "research" {
     refs.push("\{skills}/task-worker/references/research.md")
@@ -119,4 +118,26 @@ fn Item::request(
 
   data["documentRefs"] = Json(refs)
   Json::object(data)
+}
+
+///|
+fn tokens(s : String) -> Array[String] {
+  let out = []
+  let mut start = 0
+
+  for i in 0..<s.length() {
+    if @text.is_space(s[i].to_int()) {
+      if i > start {
+        out.push(s[start:i].to_owned())
+      }
+
+      start = i + 1
+    }
+  }
+
+  if start < s.length() {
+    out.push(s[start:].to_owned())
+  }
+
+  out
 }
