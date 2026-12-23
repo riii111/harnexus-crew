@@ -39,6 +39,11 @@ if sys.argv[1:] == ["autonomy", "history", "parent"]:
     print(os.environ["TEST_HISTORY"])
 elif sys.argv[1:] == ["autonomy", "review-status"]:
     json.load(sys.stdin)
+    if os.environ.get("TEST_VERDICT_FAILURE"):
+        sys.exit(1)
+    if os.environ.get("TEST_CHANGE_STATE"):
+        with open(os.environ["TEST_CHANGE_STATE"], "w") as state:
+            state.write(os.environ["TEST_CHANGED_RECORD"])
     print(os.environ["TEST_VERDICT"])
 else:
     request = json.load(sys.stdin)
@@ -160,6 +165,39 @@ else:
 
         self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
         self.assertEqual(self.query(pr=None, task=task, option="--task-id")["verdict"], "lgtm")
+        # Real continuations may have no userMessage, or no accessible turn history.
+        self.thread["turns"][0]["items"] = [{"type": "functionCallOutput", "output": "sent"}]
+
+        self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.thread = {"error": "history unavailable"}
+
+        self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.record["sent"]["tool"] = "create_thread"
+
+        self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.record["sent"]["tool"] = "send_message_to_thread"
+        self.record["sent"]["answer"]["result"]["structuredContent"]["threadId"] = "other"
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        self.record["sent"]["answer"]["result"]["structuredContent"]["threadId"] = REVIEWER
+        self.env["TEST_VERDICT_FAILURE"] = "1"
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        del self.env["TEST_VERDICT_FAILURE"]
+        self.env["TEST_VERDICT"] = json.dumps(dict(returned, verdict="not_recorded"))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        self.env["TEST_VERDICT"] = json.dumps(returned)
+        self.env["TEST_CHANGE_STATE"] = str(self.state / "state.json")
+        self.env["TEST_CHANGED_RECORD"] = json.dumps(dict(self.record, autonomyEventId="new-request"))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        del self.env["TEST_CHANGE_STATE"]
+        del self.env["TEST_CHANGED_RECORD"]
+        (self.state / "pending.json").write_text(json.dumps({"candidate": self.record["candidate"]}))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        (self.state / "pending.json").unlink()
         self.env["TEST_VERDICT"] = json.dumps(dict(returned, requestEventId="request-1"))
 
         self.assertEqual(self.query(pr=None)["verdict"], "unknown")

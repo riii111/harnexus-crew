@@ -557,28 +557,6 @@ pub async fn review_status(
     return unknown()
   }
 
-  let acknowledged_turn = match rs_contents(sent_answer) {
-    Some(content) => rs_text(content, "turnId")
-    None => None
-  }
-
-  let (status, answer) = rs_turn(env, which, author, prompt, acknowledged_turn)
-  // A new request may have replaced the one whose delivery was just observed.
-  let current = rs_matches(@status.state_command(env), input)
-  guard current is [fresh] &&
-    fresh.path == matched.path &&
-    fresh.state == matched.state &&
-    fresh.pending == matched.pending &&
-    fresh.findings == matched.findings else {
-    return unknown()
-  }
-
-  if status != "answered" {
-    return rs_result(input, status, "unknown", reviewer, base)
-  }
-
-  guard answer is Some((text, turn)) else { return unknown() }
-
   if !(rs_field(matched.state, "reviewProtocol") is Null) {
     if rs_field(matched.state, "reviewProtocol") != Json::number(1) {
       return rs_result(input, "answered", "unknown", reviewer, base)
@@ -588,6 +566,7 @@ pub async fn review_status(
     let result = structured_result(run, matched, @env.now().to_double())
     let latest = rs_matches(@status.state_command(env), input)
     if !(latest is [fresh] &&
+      fresh.path == matched.path &&
       fresh.state == matched.state &&
       fresh.pending == matched.pending &&
       fresh.findings == matched.findings) {
@@ -614,6 +593,28 @@ pub async fn review_status(
         )
     }
   }
+
+  let acknowledged_turn = match rs_contents(sent_answer) {
+    Some(content) => rs_text(content, "turnId")
+    None => None
+  }
+
+  let (status, answer) = rs_turn(env, which, author, prompt, acknowledged_turn)
+  // A new request may have replaced the one whose delivery was just observed.
+  let current = rs_matches(@status.state_command(env), input)
+  guard current is [fresh] &&
+    fresh.path == matched.path &&
+    fresh.state == matched.state &&
+    fresh.pending == matched.pending &&
+    fresh.findings == matched.findings else {
+    return unknown()
+  }
+
+  if status != "answered" {
+    return rs_result(input, status, "unknown", reviewer, base)
+  }
+
+  guard answer is Some((text, turn)) else { return unknown() }
 
   if !text.contains(comparison) || !text.contains(input.head) {
     return unknown()
