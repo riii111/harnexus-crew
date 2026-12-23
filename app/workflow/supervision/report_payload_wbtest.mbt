@@ -360,6 +360,10 @@ test "PR case aliases cannot create duplicates or conflicting heads" {
   assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
   progress["pullRequests"] = [Json::string(low)]
   assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
+  progress["pullRequests"] = [
+    Json::string(low),
+    "https://github.com/a/b/pull/2",
+  ]
   progress["heads"] = Json::object(
     Map::from_array([
       (low, Json::string(head)),
