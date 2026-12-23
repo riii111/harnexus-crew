@@ -12,6 +12,7 @@ test "research requires the assigned worker result and the parent's matching ass
     },
   }
   let progress : Json = { "complete": true, "researchResult": result }
+
   assert_true(
     @jsonio.field(
       report_goal_assessment(parent, progress, "worker", []),
@@ -26,22 +27,60 @@ test "research requires the assigned worker result and the parent's matching ass
     )
     is True,
   )
+  let negative : Json = {
+    "goal": "Choose",
+    "target": "research",
+    "researchAssessment": {
+      "goal": "Choose",
+      "result": result,
+      "verdict": "unconfirmed",
+      "reason": "comparison incomplete",
+    },
+  }
+  let assessment = report_goal_assessment(negative, progress, "worker", [])
+
+  assert_true(
+    assessment
+    is {
+      "verified": False,
+      "reason": "親が調査結果を未確認と評価しました",
+      "evidence": {
+        "assessment": { "reason": "comparison incomplete", .. },
+        ..
+      },
+      ..
+    },
+  )
+  let missing = report_goal_assessment(
+    { "goal": "Choose", "target": "research" },
+    progress,
+    "worker",
+    [],
+  )
+
+  assert_true(
+    missing
+    is { "verified": False, "reason": "親の評価がありません", .. },
+  )
   let changed : Json = {
     "complete": true,
     "researchResult": { "conclusion": "B", "evidence": ["comparison"] },
   }
-  assert_false(
-    @jsonio.field(
-      report_goal_assessment(parent, changed, "worker", []),
-      "verified",
-    )
-    is True,
+
+  assert_true(
+    report_goal_assessment(parent, changed, "worker", [])
+    is {
+      "verified": False,
+      "reason": "親の評価と現在の目標または調査結果が一致しません",
+      ..
+    },
   )
   let other_goal : Json = {
     "goal": "Other",
     "target": "research",
     "researchAssessment": @jsonio.field(parent, "researchAssessment"),
   }
+
   assert_false(
     @jsonio.field(
       report_goal_assessment(other_goal, progress, "worker", []),
@@ -77,8 +116,10 @@ async test "saved research exposes the result and preserves parent assessment ow
       "reason": "compared",
     },
   }
+
   assert_true(report_progress_fields(progress, ["a/b"]))
   worker["researchAssessment"] = @jsonio.field(parent, "researchAssessment")
+
   assert_false(report_progress_fields(Json::object(worker), ["a/b"]))
   let record : Json = {
     "taskId": "T",
@@ -122,6 +163,7 @@ async test "saved research exposes the result and preserves parent assessment ow
     _ => @failure.fail("unexpected review"),
     load_reports=(_, _) => Some([record]),
   )
+
   assert_true(
     report
     is {
@@ -170,6 +212,7 @@ test "implementation requires the parent target, worker commit and observed requ
       },
     },
   }
+
   assert_true(
     @jsonio.field(
       report_goal_assessment(parent, progress, "worker", [item]),
@@ -184,6 +227,7 @@ test "implementation requires the parent target, worker commit and observed requ
     )
     is True,
   )
+
   for checks in [[], [{ "state": "SKIPPED" }], [{ "state": "FAILURE" }]] {
     let bad : Json = {
       "url": Json::string(url),
@@ -206,21 +250,79 @@ test "implementation requires the parent target, worker commit and observed requ
       is True,
     )
   }
-  let wrong : Json = {
-    "url": Json::string(url),
-    "observation": {
-      "pr": {
-        "head": "1111111111111111111111111111111111111111",
-        "checks": { "required": 1, "passed": 1, "pending": 0, "failed": 0 },
-      },
-    },
+
+  guard item is Object(item_fields) else { abort("fixture") }
+  let wrong_observation = item_fields.copy()
+  wrong_observation["observation"] = {
+    "pr": { "head": "1111111111111111111111111111111111111111" },
   }
+
   assert_false(
     @jsonio.field(
-      report_goal_assessment(parent, progress, "worker", [wrong]),
+      report_goal_assessment(parent, progress, "worker", [
+        Json::object(wrong_observation),
+      ]),
       "verified",
     )
     is True,
+  )
+  let wrong_checks = item_fields.copy()
+  wrong_checks["fixedChecks"] = {
+    "schemaVersion": 1,
+    "data": {
+      "head": "1111111111111111111111111111111111111111",
+      "status": "passed",
+      "requiredStatus": "confirmed",
+      "checks": [{ "state": "SUCCESS" }],
+    },
+  }
+
+  assert_false(
+    @jsonio.field(
+      report_goal_assessment(parent, progress, "worker", [
+        Json::object(wrong_checks),
+      ]),
+      "verified",
+    )
+    is True,
+  )
+  guard progress is Object(progress_fields) else { abort("fixture") }
+  let different = progress_fields.copy()
+  different["implementation"] = {
+    "repository": "a/b",
+    "head": "1111111111111111111111111111111111111111",
+  }
+  let mismatch = report_goal_assessment(
+    parent,
+    Json::object(different),
+    "worker",
+    [item],
+  )
+
+  assert_true(
+    mismatch
+    is {
+      "verified": False,
+      "reason": "親の指定と担当が報告したリポジトリまたはコミットが一致しません",
+      "evidence": {
+        "reported": { "head": "1111111111111111111111111111111111111111", .. },
+        ..
+      },
+      ..
+    },
+  )
+  let without_pr : Json = {
+    "target": "implementation",
+    "implementationTarget": { "repository": "a/b", "head": Json::string(sha) },
+  }
+
+  assert_true(
+    report_goal_assessment(without_pr, progress, "worker", [])
+    is {
+      "verified": False,
+      "reason": "指定コミットに結び付く検証結果がありません",
+      ..
+    },
   )
   assert_false(
     report_implementation(
@@ -290,6 +392,7 @@ async test "report collection queries checks for the parent fixed commit and fai
       "request": { "taskId": "T", "completionTarget": "implementation" },
     },
   }
+
   for available in [true, false] {
     let mut fixed_queries = 0
     let report = work_reports_in(
@@ -336,9 +439,11 @@ async test "report collection queries checks for the parent fixed commit and fai
             "5",
           ] if actual == url && head == sha => {
             fixed_queries += 1
+
             if !available {
               @failure.fail("unavailable")
             }
+
             {
               "schemaVersion": 1,
               "data": {
@@ -385,6 +490,7 @@ test "merge requires the complete parent and worker PR sets at the observed merg
     "url": Json::string(url),
     "observation": { "pr": { "state": "MERGED", "head": Json::string(sha) } },
   }
+
   assert_true(
     @jsonio.field(
       report_goal_assessment(parent, progress, null, [item]),
@@ -410,6 +516,7 @@ test "merge requires the complete parent and worker PR sets at the observed merg
     "url": Json::string(url),
     "observation": { "pr": { "state": "OPEN", "head": Json::string(sha) } },
   }
+
   assert_false(
     @jsonio.field(
       report_goal_assessment(parent, progress, null, [open]),
@@ -426,6 +533,7 @@ test "merge requires the complete parent and worker PR sets at the observed merg
       },
     },
   }
+
   assert_false(
     @jsonio.field(
       report_goal_assessment(parent, progress, null, [changed]),
