@@ -50,6 +50,7 @@ pub(all) struct ResolveInput {
 
 pub(all) struct ReviewInput {
   autonomy_generation : String?
+  replace_return : String?
   request : String
   model : String?
   thinking : String?
@@ -62,6 +63,7 @@ pub(all) struct ReviewInput {
 pub(all) struct ReviewRecordInput {
   request : String
   event : String
+  review_event : String?
   finding : String
   base : String
   head : String

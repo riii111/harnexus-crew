@@ -18,6 +18,8 @@ pub async fn read_autonomy_history(@environment.Env, String?, String) -> @json.J
 
 pub async fn recover_child(@environment.Env, String?, Map[String, @json.Json]) -> CallAnswer noraise
 
+pub async fn review_protocol_command(@environment.Env, String?, String, @json.Json?) -> @json.Json? noraise
+
 // Errors
 
 // Types and methods

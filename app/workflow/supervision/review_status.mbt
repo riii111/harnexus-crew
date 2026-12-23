@@ -1,6 +1,7 @@
 ///|
 pub(all) struct ReviewStatusInput {
   task : String
+  raw_id : Bool
   worker : String
   head : String
   pr : String?
@@ -78,6 +79,7 @@ fn rs_result(
   verdict : String,
   reviewer : String?,
   base : String?,
+  reason~ : String? = None,
 ) -> Json {
   let nullable = (v : String?) => {
     match v {
@@ -86,7 +88,7 @@ fn rs_result(
     }
   }
 
-  {
+  let result : Map[String, Json] = {
     "status": Json::string(status),
     "verdict": Json::string(verdict),
     "reviewer": nullable(reviewer),
@@ -96,6 +98,12 @@ fn rs_result(
     "task": Json::string(input.task),
     "pr": nullable(input.pr),
   }
+
+  if reason is Some(reason) {
+    result["reason"] = Json::string(reason)
+  }
+
+  Json::object(result)
 }
 
 ///|
@@ -352,7 +360,11 @@ fn rs_matches(states : Json, input : ReviewStatusInput) -> Array[ReviewMatch] {
       rs_field(pending, "candidate")
     }
 
-    if !rs_task(input.task, candidate) ||
+    if !(if input.raw_id {
+        rs_field(candidate, "taskId") == Json::string(input.task)
+      } else {
+        rs_task(input.task, candidate)
+      }) ||
       rs_field(candidate, "workerChatId") != Json::string(input.worker) ||
       rs_field(candidate, "head") != Json::string(input.head) ||
       !(rs_text(candidate, "base") is Some(base) &&
@@ -565,9 +577,45 @@ pub async fn review_status(
     return rs_result(input, status, "unknown", reviewer, base)
   }
 
-  guard answer is Some((text, turn)) &&
-    text.contains(comparison) &&
-    text.contains(input.head) else {
+  guard answer is Some((text, turn)) else { return unknown() }
+
+  if !(rs_field(matched.state, "reviewProtocol") is Null) {
+    if rs_field(matched.state, "reviewProtocol") != Json::number(1) {
+      return rs_result(input, "answered", "unknown", reviewer, base)
+    }
+
+    let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
+    let result = structured_result(run, matched, @env.now().to_double())
+    let latest = rs_matches(@status.state_command(env), input)
+    if !(latest is [fresh] &&
+      fresh.state == matched.state &&
+      fresh.pending == matched.pending &&
+      fresh.findings == matched.findings) {
+      return unknown()
+    }
+
+    return match result {
+      Ok(record) =>
+        rs_result(
+          input,
+          "answered",
+          @jsonio.as_text(rs_field(record, "verdict")),
+          reviewer,
+          base,
+        )
+      Err(reason) =>
+        rs_result(
+          input,
+          "answered",
+          "unknown",
+          reviewer,
+          base,
+          reason=Some(reason),
+        )
+    }
+  }
+
+  if !text.contains(comparison) || !text.contains(input.head) {
     return unknown()
   }
 

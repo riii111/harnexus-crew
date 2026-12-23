@@ -20,6 +20,7 @@ pub async fn run_command(@environment.Env, Array[String], @json.Json?, which~ : 
 // Types and methods
 pub(all) struct ReviewStatusInput {
   task : String
+  raw_id : Bool
   worker : String
   head : String
   pr : String?

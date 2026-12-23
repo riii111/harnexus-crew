@@ -73,3 +73,42 @@ class ReviewVerdict(unittest.TestCase):
         monitor.env["TEST_HEAD"] = "c" * 40
         check(changes, passed, reason="version_changed")
         self.assertFalse(monitor.events.exists())
+
+    def test_structured_verdict_is_shared_and_does_not_need_metrics(self):
+        def exercise(rig):
+            monitor = Monitor(rig)
+            monitor.run("init")
+            root = Path(monitor.env["XDG_STATE_HOME"])
+            state, = root.glob("harnexus-crew/review/*/state.json")
+            saved = json.loads(state.read_text())
+            saved["reviewProtocol"] = 1
+            state.write_text(json.dumps(saved))
+            candidate = saved["candidate"]
+            event = saved["autonomyReturnEventId"]
+            receipt = {"generation": GENERATION, "caller": "r1", "kind": "event",
+                       "eventId": event, "outcome": "done"}
+            monitor.env.update(TEST_HEAD=candidate["head"], TEST_HISTORY=json.dumps([receipt]), TEST_TURN="completed")
+            returned = {"parentThreadId": "caller", "generation": GENERATION, "eventId": event,
+                        "requestEventId": saved["autonomyEventId"], "workerThreadId": "w1",
+                        "reviewerThreadId": "r1", "taskId": "TR1", "base": candidate["base"],
+                        "head": candidate["head"], "verdict": "lgtm", "findingIds": [],
+                        "evidence": "checked", "deliveryOutcome": "done", "at": time.time_ns() // 1000000}
+            monitor.env["TEST_VERDICT"] = json.dumps(returned)
+
+            def verdict():
+                listed = monitor.run("list")
+                review, = listed["evidence"][0]["independentReviews"]
+                return review["verdict"]
+
+            self.assertEqual(verdict(), "lgtm")
+            monitor.env["TEST_VERDICT"] = json.dumps(dict(returned, findingIds=["B1"]))
+            self.assertEqual(verdict(), "not_recorded")
+            monitor.env["TEST_VERDICT"] = json.dumps(dict(returned, requestEventId="old-request"))
+            self.assertEqual(verdict(), "not_recorded")
+            monitor.env["TEST_VERDICT"] = json.dumps(returned)
+            monitor.env["TEST_HISTORY"] = "[]"
+            self.assertEqual(verdict(), "lgtm")
+            monitor.env["TEST_VERDICT"] = json.dumps(dict(returned, deliveryOutcome="unknown"))
+            self.assertEqual(verdict(), "not_recorded")
+
+        with_rig(scenario(), exercise)

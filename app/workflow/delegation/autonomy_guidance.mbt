@@ -11,6 +11,7 @@ let worker_return_guidance : String =
   #|レビューは自分のスレッドから harnexus-crew review --request <依頼JSON> --autonomy-generation {generation} で依頼し、修正後も同じ reviewer へ再依頼する。
   #|Cursorでは current_thread_id の結果をこのコマンドだけの CODEX_THREAD_ID に渡す。CLIを使えなければレビューを依頼済みにせず、固定した返却先に状況を報告する。
   #|返った結果の送信元と base・head を harnexus-crew state --request <依頼JSON> と照合し、現在の HEAD が固定 head と一致することも確かめる。
+  #|state の reviewProtocol が 1 の場合、判定はホストに保存される。指摘を review-record に記録するときは state の autonomyReturnEventId を --review-event に渡す。判定のための review-metrics record は不要。
   #|PRを作ったら（後から親に頼まれて作った場合も）、自分のスレッドから harnexus-crew name --pr <PRのURL> を一度だけ実行し、レビュー指摘をこのスレッドで受ける。Cursorでは review と同じく CODEX_THREAD_ID を渡す。
   #|結果の watched が空のとき、warning があるとき、実行に失敗したときは指摘が届かないので、その内容を親への完了報告に含める。
   #|届いた指摘は委任された範囲の修正と同じ reviewer への再依頼にだけ使い、親へは転送しない。範囲外の修正や PR への返信はせず、親に相談する。

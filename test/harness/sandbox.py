@@ -181,6 +181,7 @@ def _write_shims(bin_dir, case):
         with open(path, "w", encoding="utf-8") as script:
             script.write(
                 '#!/bin/sh\n'
+                'if [ "$1" = autonomy ] && [ "$2" = review-capabilities ]; then echo \'{"reviewProtocol":0}\'; exit; fi\n'
                 'if [ "$1" = autonomy ] && [ "$2" = history ] && [ -n "${FAKE_AUTONOMY_HISTORY:-}" ]; then\n'
                 '  cat "$FAKE_AUTONOMY_HISTORY"; exit\n'
                 'fi\n'

@@ -10,6 +10,7 @@ pub(all) struct LaunchInput {
 ///|
 pub(all) struct ReviewInput {
   autonomy_generation : String?
+  replace_return : String?
   request : String
   model : String?
   thinking : String?
@@ -69,6 +70,7 @@ pub(all) struct MonitorInput {
 pub(all) struct ReviewRecordInput {
   request : String
   event : String
+  review_event : String?
   finding : String
   base : String
   head : String

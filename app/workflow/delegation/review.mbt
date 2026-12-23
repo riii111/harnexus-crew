@@ -37,6 +37,10 @@ async fn review_in(
   args : @workflow.ReviewInput,
   cloud : async (@workflow.ReviewInput) -> Json raise @failure.TaskFailed,
 ) -> Json raise @failure.TaskFailed {
+  if args.replace_return is Some(_) && args.autonomy_generation is None {
+    @failure.fail("--replace-return requires --autonomy-generation")
+  }
+
   if args.retry_refused && args.autonomy_generation is None {
     @failure.fail("--retry-refused requires --autonomy-generation")
   }
@@ -91,9 +95,40 @@ async fn review_locked(
   let session = open_review_session(ctx.env, ctx.ports, request, caller)
   session.check_idle()
   check_review_generation(session, request.task_id, autonomy)
+  verify_previous_structured_findings(ctx, session, args.replace_return)
+
+  let offered_protocol = match autonomy {
+    Some(_) =>
+      match (ctx.review_protocol)("review-capabilities", None) {
+        Some({ "reviewProtocol": 0, .. }) => 0
+        Some({ "reviewProtocol": 1, .. }) => 1
+        _ =>
+          @failure.fail(
+            "review protocol capability unavailable; do not fall back",
+          )
+      }
+    None => 0
+  }
+
+  if args.replace_return is Some(_) && offered_protocol != 1 {
+    @failure.fail("structured review capability unavailable; do not fall back")
+  }
+
+  let protocol = if args.retry_refused {
+    let original = refused_protocol(session, autonomy)
+    if original == 1 && offered_protocol != 1 {
+      @failure.fail(
+        "structured review capability unavailable; do not fall back",
+      )
+    }
+
+    original
+  } else {
+    offered_protocol
+  }
 
   let (candidate, data) = resolve_review_candidate(
-    ctx, request, session, args, autonomy,
+    ctx, request, session, args, autonomy, protocol,
   )
   let fields = candidate.build_reviewer_fields(
     request.worker_ai.name(),
@@ -120,6 +155,11 @@ async fn review_locked(
   let prompt = match returning {
     Some((launch, _, event)) =>
       reviewer_guidance(caller, launch.parent, launch.generation, event) +
+      (if protocol == 1 {
+        "返却イベントに review: {base, head, verdict, findingIds, evidence} を含める。verdict は lgtm・changes・pending のいずれか、findingIds は指摘がなければ空配列、evidence は空でない根拠の文字列とする。依頼配送の確定前に not_sent が返った場合は配送の照合後、同じ返却 ID と同じ入力で再試行する。\n"
+      } else {
+        ""
+      }) +
       (ctx.prompt)(AutonomousReviewer, fields)
     None => (ctx.prompt)(Reviewer, fields)
   }
@@ -136,29 +176,104 @@ async fn review_locked(
     Some((launch, round, event)) => {
       let key = request.session_key(caller)
       let initial = "crew-review-\{@store.sha256_hex("\{key}\n\{candidate.base}\n\{candidate.head}")}"
-      let id = retry_event_id(
-        session,
-        initial,
-        launch.generation,
-        launch.parent,
-        data,
-        args.retry_refused,
-      )
+
+      let id = if protocol == 1 {
+        if session.state is None {
+          check_structured_refusal(
+            session,
+            launch.parent,
+            launch.generation,
+            data,
+            args.retry_refused,
+          )
+        }
+
+        "crew-review-\{@store.sha256_hex("\{event}\nrequest")}"
+      } else {
+        retry_event_id(
+          session,
+          initial,
+          launch.generation,
+          launch.parent,
+          data,
+          args.retry_refused,
+        )
+      }
+
+      let protocol_marker = "\{review_directory(ctx.env, request, caller)}/protocol-\{event}.json"
+      if protocol == 0 && !(@store.read_json_or_null(protocol_marker) is Null) {
+        @failure.fail(
+          "this request previously selected the structured review protocol; do not fall back",
+        )
+      }
+
       records.append(autonomy_metadata(launch.parent, launch.generation, id))
 
       records.push(("requestedAt", Json::number(@env.now().to_double())))
       records.push(("autonomyReturnEventId", Json::string(event)))
       records.push(("autonomyReturnRound", Json::number(round.to_double())))
 
-      {
-        ..session,
-        ports: gate_ports(
-          ctx.ports,
-          launch.generation,
-          id,
-          parent=launch.parent,
-        ),
+      if protocol == 1 {
+        records.push(("reviewProtocol", Json::number(1)))
       }
+
+      let gated = gate_ports(
+        ctx.ports,
+        launch.generation,
+        id,
+        parent=launch.parent,
+      )
+
+      let registered = if protocol == 1 {
+        let registration : Json = {
+          "parentThreadId": Json::string(launch.parent),
+          "generation": Json::string(launch.generation),
+          "eventId": Json::string(event),
+          "requestEventId": Json::string(id),
+          "workerThreadId": Json::string(caller),
+          "taskId": Json::string(request.task_id),
+          "base": Json::string(candidate.base),
+          "head": Json::string(candidate.head),
+        }
+        {
+          ..gated,
+          call: (from, operation, parameters) => {
+            let marked = try {
+              let prior = @store.read_json_or_null(protocol_marker)
+              if prior is Null {
+                @store.save_json(protocol_marker, registration, exclusive=true)
+              } else if prior != registration {
+                @failure.fail("review protocol marker conflicts with request")
+              }
+
+              true
+            } catch {
+              _ => false
+            }
+
+            if !marked {
+              return @bridge.CallAnswer::failed(
+                Unknown,
+                error="review protocol state unavailable; inspect the original event",
+              )
+            }
+
+            match (ctx.review_protocol)("review-register", Some(registration)) {
+              Some({ "registered": true, .. }) =>
+                (gated.call)(from, operation, parameters)
+              _ =>
+                @bridge.CallAnswer::failed(
+                  Unknown,
+                  error="review registration unconfirmed; inspect the original event",
+                )
+            }
+          },
+        }
+      } else {
+        gated
+      }
+
+      { ..session, ports: registered, }
     }
     None => session
   }
@@ -237,6 +352,7 @@ async fn resolve_review_candidate(
   session : Session,
   args : @workflow.ReviewInput,
   autonomy : AutonomousLaunch?,
+  protocol : Int32,
 ) -> (@request.ReviewCandidate, Json) raise @failure.TaskFailed {
   let state = state_json(session.state)
   let recorded = @jsonio.field(state, "candidate")
@@ -281,7 +397,8 @@ async fn resolve_review_candidate(
   if previous is Some(previous) {
     check_kept(Json::object(previous), data, app_session_keys)
 
-    if value_of(previous, "head") == @jsonio.field(data, "head") {
+    if protocol != 1 &&
+      value_of(previous, "head") == @jsonio.field(data, "head") {
       @failure.fail(
         "head \{@jsonio.as_text(@jsonio.field(data, "head"))} was already sent to reviewer \{@jsonio.as_text(@jsonio.field(state, "reviewer"))}; wait for its result",
       )
@@ -492,4 +609,259 @@ fn first_set(values : Array[Json]) -> Json {
   }
 
   Json::null()
+}
+
+///|
+async fn verify_previous_structured_findings(
+  ctx : Context,
+  session : Session,
+  replace_return : String?,
+) -> Unit raise @failure.TaskFailed {
+  let state = state_json(session.state)
+  if @jsonio.field(state, "reviewProtocol") is Null {
+    if replace_return is Some(_) {
+      @failure.fail("--replace-return requires a previous structured review")
+    }
+
+    return
+  }
+
+  guard state
+    is {
+      "reviewProtocol": 1,
+      "parentThreadId": String(parent),
+      "autonomyGeneration": String(generation),
+      "autonomyReturnEventId": String(event),
+      "autonomyEventId": String(request_event),
+      "reviewer": String(reviewer),
+      "candidate": {
+        "workerChatId": String(worker),
+        "taskId": String(task),
+        "base": String(base),
+        "head": String(head),
+        ..
+      },
+      ..
+    } else {
+    @failure.fail("previous structured review is invalid")
+  }
+  let result = (ctx.review_protocol)(
+    "review-status",
+    Some({
+      "parentThreadId": Json::string(parent),
+      "generation": Json::string(generation),
+      "eventId": Json::string(event),
+    }),
+  )
+
+  if replace_return is Some(other) {
+    if !valid_host_id(other) {
+      @failure.fail("replacement return event ID is invalid")
+    }
+
+    guard other != event &&
+      result is Some(returned) &&
+      @jsonio.field(returned, "parentThreadId") == Json::string(parent) &&
+      @jsonio.field(returned, "generation") == Json::string(generation) &&
+      @jsonio.field(returned, "eventId") == Json::string(event) &&
+      @jsonio.field(returned, "verdict") == Json::string("not_recorded") &&
+      @jsonio.field(returned, "deliveryOutcome") is Null else {
+      @failure.fail("original structured return is not confirmed missing")
+    }
+    guard (ctx.history)(parent) is Some(Array(history)) &&
+      recoverable_return(
+        history, generation, request_event, event, other, worker, reviewer,
+      ) else {
+      @failure.fail("return mismatch or delivery is unconfirmed; do not retry")
+    }
+    return
+  }
+
+  guard result is Some(returned) &&
+    @jsonio.field(returned, "parentThreadId") == Json::string(parent) &&
+    @jsonio.field(returned, "generation") == Json::string(generation) &&
+    @jsonio.field(returned, "eventId") == Json::string(event) &&
+    @jsonio.field(returned, "requestEventId") == Json::string(request_event) &&
+    @jsonio.field(returned, "workerThreadId") == Json::string(worker) &&
+    @jsonio.field(returned, "reviewerThreadId") == Json::string(reviewer) &&
+    @jsonio.field(returned, "taskId") == Json::string(task) &&
+    @jsonio.field(returned, "base") == Json::string(base) &&
+    @jsonio.field(returned, "head") == Json::string(head) &&
+    @jsonio.field(returned, "deliveryOutcome") == Json::string("done") &&
+    @jsonio.field(returned, "verdict") is String("lgtm" | "changes" | "pending") &&
+    @jsonio.field(returned, "evidence") is String(evidence) &&
+    !evidence.trim().is_empty() &&
+    @jsonio.field(returned, "findingIds") is Array(ids) else {
+    @failure.fail("previous structured review return is unconfirmed")
+  }
+  let path = session.state_path[:session.state_path.rev_find("/").unwrap()].to_owned() +
+    "/findings.json"
+
+  let findings = match @store.read_json_or_null(path) {
+    Null => []
+    Array(items) => items
+    _ => @failure.fail("previous review findings are invalid")
+  }
+
+  let seen : Set[String] = Set([])
+
+  for id in ids {
+    guard id is String(id) && !id.trim().is_empty() && !seen.contains(id) else {
+      @failure.fail("previous review finding IDs are invalid")
+    }
+    seen.add(id)
+
+    if !findings.any(item => {
+        @jsonio.field(item, "reviewEventId") == Json::string(event) &&
+        @jsonio.field(item, "finding") == Json::string(id) &&
+        @jsonio.field(item, "taskId") == Json::string(task) &&
+        @jsonio.field(item, "worker") == Json::string(worker) &&
+        @jsonio.field(item, "reviewer") == Json::string(reviewer) &&
+        @jsonio.field(item, "base") == Json::string(base) &&
+        @jsonio.field(item, "head") == Json::string(head)
+      }) {
+      @failure.fail(
+        "record each previous finding before requesting another review",
+      )
+    }
+  }
+}
+
+///|
+fn check_structured_refusal(
+  session : Session,
+  parent : String,
+  generation : String,
+  candidate : Json,
+  retry : Bool,
+) -> Unit raise @failure.TaskFailed {
+  let history = match @store.read_json_or_null(session.history_path) {
+    Null => []
+    Array(entries) => entries
+    _ => @failure.fail("invalid refusal history; inspect it before retrying")
+  }
+
+  let mut refused = false
+
+  for item in history {
+    guard item is Object(record) else {
+      @failure.fail("invalid refusal history; inspect it before retrying")
+    }
+
+    if value_of(record, "candidate") != candidate {
+      continue
+    }
+
+    guard value_of(record, "parentThreadId") == Json::string(parent) &&
+      value_of(record, "autonomyGeneration") == Json::string(generation) &&
+      value_of(record, "status") == Json::string("refused") &&
+      value_of(record, "tool") == Json::string("create_thread") &&
+      @jsonio.field(value_of(record, "answer"), "outcome") ==
+      Json::string("first_turn_refused") &&
+      value_of(record, "autonomyReturnEventId") is String(event) &&
+      value_of(record, "autonomyEventId") ==
+      Json::string("crew-review-\{@store.sha256_hex("\{event}\nrequest")}") else {
+      @failure.fail("refusal history does not prove the first turn was refused")
+    }
+    refused = true
+  }
+
+  if refused && !retry {
+    @failure.fail(
+      "refusal archived; verify the first turn did not run and use --retry-refused",
+    )
+  }
+
+  if !refused && retry {
+    @failure.fail("no confirmed first-turn refusal to retry")
+  }
+}
+
+///|
+fn recoverable_return(
+  history : Array[Json],
+  generation : String,
+  request : String,
+  expected : String,
+  other : String,
+  worker : String,
+  reviewer : String,
+) -> Bool {
+  let mut request_done = false
+  let mut other_done = false
+
+  for entry in history {
+    guard entry
+      is {
+        "generation": String(recorded_generation),
+        "eventId": String(id),
+        "caller": String(caller),
+        "kind": String(kind),
+        "outcome": String(outcome),
+        ..
+      } else {
+      return false
+    }
+
+    if recorded_generation != generation {
+      continue
+    }
+
+    if id == expected {
+      return false
+    }
+
+    if id == request {
+      if request_done ||
+        !other_done ||
+        caller != worker ||
+        !(kind == "delegate" || kind == "continue") ||
+        !(outcome == "done" || outcome == "recovered") {
+        return false
+      }
+
+      request_done = true
+    }
+
+    if id == other {
+      if other_done ||
+        caller != reviewer ||
+        kind != "event" ||
+        outcome != "done" {
+        return false
+      }
+
+      other_done = true
+    }
+  }
+
+  request_done && other_done
+}
+
+///|
+fn refused_protocol(
+  session : Session,
+  autonomy : AutonomousLaunch?,
+) -> Int32 raise @failure.TaskFailed {
+  guard autonomy is Some(launch) &&
+    @store.read_json_or_null(session.history_path) is Array(entries) else {
+    @failure.fail("no confirmed first-turn refusal to retry")
+  }
+
+  for i = entries.length() - 1; i >= 0; i = i - 1 {
+    let record = entries[i]
+    if @jsonio.field(record, "parentThreadId") != Json::string(launch.parent) ||
+      @jsonio.field(record, "autonomyGeneration") !=
+      Json::string(launch.generation) {
+      continue
+    }
+
+    return match @jsonio.field(record, "reviewProtocol") {
+      Null => 0
+      Number(1, ..) => 1
+      _ => @failure.fail("invalid refusal protocol")
+    }
+  }
+
+  @failure.fail("no confirmed first-turn refusal to retry")
 }

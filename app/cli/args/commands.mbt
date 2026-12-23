@@ -3,7 +3,7 @@ pub enum Command {
   Launch(@workflow.LaunchInput)
   Review(@workflow.ReviewInput)
   ReviewRecord(@workflow.ReviewRecordInput)
-  ReviewStatus(String, String, String, String?)
+  ReviewStatus(String, Bool, String, String, String?)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
@@ -89,13 +89,21 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "recover": Text,
         "autonomy-generation": Text,
         "retry-refused": Flag,
+        "replace-return": Text,
       }
     "review-status" =>
-      { "task": Text, "worker": Text, "head": Text, "pr": Text }
+      {
+        "task": Text,
+        "task-id": Text,
+        "worker": Text,
+        "head": Text,
+        "pr": Text,
+      }
     "review-record" =>
       {
         "request": Text,
         "event": Text,
+        "review-event": Text,
         "finding": Text,
         "base": Text,
         "head": Text,
@@ -138,10 +146,16 @@ fn build_command(
       })
     "review" => Review(parse_review_input(options))
     "review-status" => {
-      let task = require_text(options, "task")
+      let (task, raw_id) = match
+        (options.text("task"), options.text("task-id")) {
+        (Some(key), None) => (key, false)
+        (None, Some(id)) => (id, true)
+        _ => raise UsageError("provide exactly one of --task and --task-id")
+      }
       let worker = require_text(options, "worker")
       let head = require_text(options, "head")
-      guard (task.has_prefix("gh:") || task.has_prefix("manual:")) &&
+      guard !task.trim().is_empty() &&
+        (raw_id || task.has_prefix("gh:") || task.has_prefix("manual:")) &&
         !worker.trim().is_empty() &&
         head.length() == 40 &&
         head.iter().all(c => c.is_ascii_digit() || (c >= 'a' && c <= 'f')) else {
@@ -149,12 +163,13 @@ fn build_command(
           "expected a task key, worker and full lowercase head SHA",
         )
       }
-      ReviewStatus(task, worker, head, options.text("pr"))
+      ReviewStatus(task, raw_id, worker, head, options.text("pr"))
     }
     "review-record" =>
       ReviewRecord({
         request: require_text(options, "request"),
         event: require_text(options, "event"),
+        review_event: options.text("review-event"),
         finding: require_text(options, "finding"),
         base: require_text(options, "base"),
         head: require_text(options, "head"),
@@ -269,7 +284,8 @@ fn parse_review_input(
       options.text("recover") is Some(_) ||
       options.text("model") is Some(_) ||
       options.text("thinking") is Some(_) ||
-      options.flag("retry-refused")
+      options.flag("retry-refused") ||
+      options.text("replace-return") is Some(_)
     ) {
     raise UsageError(
       "--ask takes none of --update-base, --recover, --model, --thinking and --retry-refused",
@@ -293,6 +309,7 @@ fn parse_review_input(
     ask,
     autonomy_generation: options.text("autonomy-generation"),
     retry_refused: options.flag("retry-refused"),
+    replace_return: options.text("replace-return"),
   }
 }
 

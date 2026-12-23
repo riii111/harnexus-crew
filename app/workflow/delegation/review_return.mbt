@@ -37,6 +37,7 @@ pub async fn review_return_delivery(
   shown : Map[String, Json]?,
   pick : (Map[String, Json]?, Map[String, Json]?) -> Map[String, Json]?,
   history : async (String) -> Json? noraise,
+  read_return~ : async (Json) -> Json? noraise = _ => None,
 ) -> Json raise @failure.TaskFailed {
   if @environment.parse_declared_environment(env)
     is Some({ environment: Cloud, .. }) {
@@ -48,7 +49,15 @@ pub async fn review_return_delivery(
     Settled(answer) => return answer
   }
 
-  let receipts = history(expected.parent)
+  let receipts = if expected.structured {
+    read_return({
+      "parentThreadId": Json::string(expected.parent),
+      "generation": Json::string(expected.generation),
+      "eventId": Json::string(expected.return_event),
+    })
+  } else {
+    history(expected.parent)
+  }
 
   // To keep a result of an earlier request from being shown for a later one, the records are read again after the history.
   let current = match expect_return(env, directory, shown, pick) {
@@ -58,6 +67,10 @@ pub async fn review_return_delivery(
 
   if current != expected {
     return unverifiable(expected.return_event, "request_changed")
+  }
+
+  if expected.structured {
+    return match_structured_receipt(expected, receipts)
   }
 
   match receipts {
@@ -75,6 +88,10 @@ priv struct ExpectedReturn {
   reviewer : String
   request_event : String
   return_event : String
+  task : String
+  base : String
+  head : String
+  structured : Bool
   /// Every record the expectation was read from, so a change to any of them shows.
   records : Json
 }
@@ -187,6 +204,10 @@ fn expect_return(
     reviewer,
     request_event,
     return_event,
+    task,
+    base,
+    head,
+    structured: request.get("reviewProtocol") == Some(Json::number(1)),
     records: Json::array([
       review.loaded,
       review.pending.unwrap_or(Json::null()),
@@ -273,4 +294,35 @@ fn unverifiable(event : String, reason : String) -> Json {
     "eventId": Json::string(event),
     "reason": Json::string(reason),
   })
+}
+
+///|
+fn match_structured_receipt(expected : ExpectedReturn, result : Json?) -> Json {
+  guard result is Some(value) &&
+    @jsonio.field(value, "parentThreadId") == Json::string(expected.parent) &&
+    @jsonio.field(value, "generation") == Json::string(expected.generation) &&
+    @jsonio.field(value, "eventId") == Json::string(expected.return_event) &&
+    @jsonio.field(value, "requestEventId") ==
+    Json::string(expected.request_event) &&
+    @jsonio.field(value, "workerThreadId") == Json::string(expected.worker) &&
+    @jsonio.field(value, "reviewerThreadId") == Json::string(expected.reviewer) &&
+    @jsonio.field(value, "taskId") == Json::string(expected.task) &&
+    @jsonio.field(value, "base") == Json::string(expected.base) &&
+    @jsonio.field(value, "head") == Json::string(expected.head) &&
+    @jsonio.field(value, "verdict") is String("lgtm" | "changes" | "pending") else {
+    return unverifiable(expected.return_event, "verdict_unavailable")
+  }
+
+  let status = match @jsonio.field(value, "deliveryOutcome") {
+    String("done") => "processed"
+    String("pending") => "pending"
+    String("not_sent") => "not_sent"
+    String("unknown") => "unknown"
+    _ => return unverifiable(expected.return_event, "delivery_unavailable")
+  }
+
+  {
+    "status": Json::string(status),
+    "eventId": Json::string(expected.return_event),
+  }
 }

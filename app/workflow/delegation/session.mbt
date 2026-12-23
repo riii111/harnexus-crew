@@ -305,9 +305,13 @@ fn Session::show(
   shown["pendingThreadId"] = @jsonio.field(pending, "threadId")
   let autonomy = if self.pending is Some(_) { pending } else { state }
 
-  for key in ["autonomyGeneration", "autonomyEventId"] {
-    if @jsonio.field(autonomy, key) is String(value) {
-      shown[key] = Json::string(value)
+  for
+    key in [
+      "autonomyGeneration", "autonomyEventId", "autonomyReturnEventId", "reviewProtocol",
+    ] {
+    let value = @jsonio.field(autonomy, key)
+    if !(value is Null) {
+      shown[key] = value
     }
   }
 

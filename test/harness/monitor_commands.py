@@ -13,6 +13,13 @@ def respond(command, args):
     url = os.environ["TEST_PR"]
 
     if command == "harnexus":
+        if args == ["autonomy", "review-capabilities"]:
+            return {"reviewProtocol": 0}
+
+        if args == ["autonomy", "review-status"]:
+            json.load(sys.stdin)
+            return json.loads(os.environ["TEST_VERDICT"])
+
         if args == ["observer", "parents", "watcher"]:
             return {"outcome": "done", "parents": [{"threadId": "caller", "generation": os.environ["TEST_GENERATION"],
                                                     "repositories": ["o/r"]}]}

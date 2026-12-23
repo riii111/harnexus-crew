@@ -17,9 +17,20 @@ pub async fn autonomy_state_command(
   generation : String,
   which~ : (String) -> String?,
 ) -> Json raise @failure.TaskFailed {
-  autonomy_state_in(env, parent, generation, asked => {
-    @bridge.read_autonomy_history(env, which("harnexus"), asked)
-  })
+  autonomy_state_in(
+    env,
+    parent,
+    generation,
+    asked => @bridge.read_autonomy_history(env, which("harnexus"), asked),
+    read_return=payload => {
+      @bridge.review_protocol_command(
+        env,
+        which("harnexus"),
+        "review-status",
+        Some(payload),
+      )
+    },
+  )
 }
 
 ///|
@@ -28,6 +39,7 @@ pub async fn autonomy_state_in(
   parent : String,
   generation : String,
   read_history : async (String) -> Json? noraise,
+  read_return~ : async (Json) -> Json? noraise = _ => None,
 ) -> Json raise @failure.TaskFailed {
   let sessions : Array[Json] = []
   let fetched : Ref[Json??] = Ref(None)
@@ -67,6 +79,7 @@ pub async fn autonomy_state_in(
             Some(selection.record),
             (pending, state) => query.pick(pending, state),
             receipts_of,
+            read_return~,
           )
         }
       }

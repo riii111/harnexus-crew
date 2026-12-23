@@ -580,9 +580,13 @@ async test "an autonomous review retries a refused first turn at the same head" 
       assert_true(changed.contains("original request and head"))
       assert_eq(rig.calls.length(), 2)
       rig.head.val = HEAD_1
+      let upgraded = {
+        ..worker,
+        review_protocol: (_, _) => Some({ "reviewProtocol": 1 }),
+      }
       ignore(
         review_autonomously(
-          worker,
+          upgraded,
           path,
           options=autonomy_options + ["--retry-refused"],
         ),
@@ -862,4 +866,318 @@ async test "resolving after history was saved retains one refusal and one retry"
       )
     },
   )
+}
+
+///|
+async test "structured reviews register before sending and repeat a head with a new request" {
+  with_rig(
+    "structured-review",
+    [done("child"), done("reviewer"), done("reviewer")],
+    rig => {
+      let review = rig.review_child(rig.context([]))
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+      let registrations : Array[Json] = []
+      let findings : Ref[Json] = Ref([])
+      let ctx = {
+        ..worker,
+        review_protocol: (operation, input) => {
+          match operation {
+            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-register" => {
+              registrations.push(input.unwrap())
+              Some({ "registered": true })
+            }
+            "review-status" => {
+              guard registrations[0] is Object(saved) else { return None }
+              let returned = saved.copy()
+              returned["reviewerThreadId"] = "reviewer"
+              returned["findingIds"] = findings.val
+              returned["deliveryOutcome"] = "done"
+              returned["verdict"] = "lgtm"
+              returned["evidence"] = "checked"
+              Some(Json::object(returned))
+            }
+            _ => None
+          }
+        },
+      }
+      ignore(review_autonomously(ctx, review))
+      findings.val = ["指摘1", "B:1"]
+
+      assert_true(
+        @apptestkit.failure_of(() => review_autonomously(ctx, review)).contains(
+          "record each previous finding",
+        ),
+      )
+      assert_eq(rig.calls.length(), 2)
+      let return_id = @jsonio.as_text(
+        @jsonio.field(registrations[0], "eventId"),
+      )
+
+      for (id, update) in [("指摘1", "update-jp"), ("B:1", "update-colon")] {
+        ignore(
+          record_review_finding_in(ctx, {
+            request: review,
+            event: update,
+            review_event: Some(return_id),
+            finding: id,
+            base: BASE,
+            head: HEAD_1,
+            decision: "unknown",
+            resolution: "unknown",
+          }),
+        )
+      }
+
+      ignore(review_autonomously(ctx, review))
+
+      assert_eq(registrations.length(), 2)
+      assert_eq(rig.calls.length(), 3)
+      assert_true(
+        @jsonio.field(registrations[0], "head") ==
+        @jsonio.field(registrations[1], "head"),
+      )
+      assert_true(
+        @jsonio.field(registrations[0], "eventId") !=
+        @jsonio.field(registrations[1], "eventId"),
+      )
+      assert_true(
+        @jsonio.field(registrations[0], "requestEventId") !=
+        @jsonio.field(registrations[1], "requestEventId"),
+      )
+    },
+  )
+}
+
+///|
+async test "unknown registration cannot fall back after the pending request is released" {
+  with_rig("registration-unknown", [done("child"), done("reviewer")], rig => {
+    let review = rig.review_child(rig.context([]))
+    let worker = rig.context([("CODEX_THREAD_ID", "child")])
+    let protocol : Ref[Int32] = Ref(1)
+    let ctx = {
+      ..worker,
+      review_protocol: (operation, _) => {
+        if operation == "review-capabilities" {
+          Some({ "reviewProtocol": Json::number(protocol.val.to_double()) })
+        } else {
+          None
+        }
+      },
+    }
+    let failure = @apptestkit.failure_of(() => review_autonomously(ctx, review))
+
+    assert_true(failure.contains("result is unknown"))
+    assert_eq(rig.calls.length(), 1)
+    ignore(resolve_in(ctx, { request: review, sent: false, thread_id: None, }))
+    protocol.val = 0
+    let fallback = @apptestkit.failure_of(() => review_autonomously(ctx, review))
+
+    assert_true(fallback.contains("do not fall back"))
+    assert_eq(rig.calls.length(), 1)
+  })
+}
+
+///|
+async test "a structured first-turn refusal requires an explicit retry" {
+  with_rig(
+    "structured-refusal",
+    [
+      done("child"),
+      bridge_answer(
+        @jsonio.parse(
+          "{\"outcome\":\"first_turn_refused\",\"threadId\":\"refused\",\"reason\":\"directory_unknown\"}",
+        ),
+      ),
+      done("reviewer"),
+    ],
+    rig => {
+      let review = rig.review_child(rig.context([]))
+      let registrations : Array[Json] = []
+      let ctx = {
+        ..rig.context([("CODEX_THREAD_ID", "child")]),
+        review_protocol: (op, payload) => {
+          match op {
+            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-register" => {
+              registrations.push(payload.unwrap())
+              Some({ "registered": true })
+            }
+            _ => None
+          }
+        },
+      }
+      ignore(@apptestkit.failure_of(() => review_autonomously(ctx, review)))
+      ignore(
+        resolve_in(ctx, { request: review, sent: false, thread_id: None, }),
+      )
+
+      let blocked = @apptestkit.failure_of(() => {
+        review_autonomously(ctx, review)
+      })
+
+      assert_true(blocked.contains("--retry-refused"))
+      assert_eq(registrations.length(), 1)
+      assert_eq(rig.calls.length(), 2)
+      ignore(
+        review_autonomously(
+          ctx,
+          review,
+          options=autonomy_options + ["--retry-refused"],
+        ),
+      )
+
+      assert_eq(registrations.length(), 2)
+      assert_true(
+        @jsonio.field(registrations[0], "eventId") !=
+        @jsonio.field(registrations[1], "eventId"),
+      )
+    },
+  )
+}
+
+///|
+async test "a mismatched returned event can only be replaced after delivery is reconciled" {
+  with_rig(
+    "structured-mismatched-return",
+    [done("child"), done("reviewer"), done("reviewer")],
+    rig => {
+      let review = rig.review_child(rig.context([]))
+      let registrations : Array[Json] = []
+      let delivery : Ref[String] = Ref("unknown")
+      let ctx = {
+        ..rig.context([("CODEX_THREAD_ID", "child")]),
+        review_protocol: (op, payload) => {
+          match op {
+            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-register" => {
+              registrations.push(payload.unwrap())
+              Some({ "registered": true })
+            }
+            "review-status" => {
+              guard registrations[registrations.length() - 1] is Object(saved) else {
+                return None
+              }
+              let returned = saved.copy()
+              returned["verdict"] = "not_recorded"
+              returned["deliveryOutcome"] = Json::null()
+              Some(Json::object(returned))
+            }
+            _ => None
+          }
+        },
+        history: _ => {
+          let first = registrations[0]
+          let original_request : Json = {
+            "generation": "first",
+            "eventId": @jsonio.field(first, "requestEventId"),
+            "caller": "child",
+            "kind": "delegate",
+            "outcome": "done",
+          }
+          let wrong : Json = {
+            "generation": "first",
+            "eventId": "wrong-event",
+            "caller": "reviewer",
+            "kind": "event",
+            "outcome": Json::string(delivery.val),
+          }
+
+          if registrations.length() == 1 {
+            Some([wrong, original_request])
+          } else {
+            let latest = registrations[registrations.length() - 1]
+            let latest_request : Json = {
+              "generation": "first",
+              "eventId": @jsonio.field(latest, "requestEventId"),
+              "caller": "child",
+              "kind": "continue",
+              "outcome": "done",
+            }
+            Some([latest_request, wrong, original_request])
+          }
+        },
+      }
+      ignore(review_autonomously(ctx, review))
+
+      let missing = @apptestkit.failure_of(() => {
+        review_autonomously(ctx, review)
+      })
+
+      assert_true(missing.contains("return is unconfirmed"))
+
+      let unconfirmed = @apptestkit.failure_of(() => {
+        review_autonomously(
+          ctx,
+          review,
+          options=autonomy_options + ["--replace-return", "wrong-event"],
+        )
+      })
+
+      assert_true(unconfirmed.contains("delivery is unconfirmed"))
+      assert_eq(registrations.length(), 1)
+      delivery.val = "done"
+      ignore(
+        review_autonomously(
+          ctx,
+          review,
+          options=autonomy_options + ["--replace-return", "wrong-event"],
+        ),
+      )
+
+      assert_eq(registrations.length(), 2)
+      assert_true(
+        @jsonio.field(registrations[0], "eventId") !=
+        @jsonio.field(registrations[1], "eventId"),
+      )
+
+      let stale = @apptestkit.failure_of(() => {
+        review_autonomously(
+          ctx,
+          review,
+          options=autonomy_options + ["--replace-return", "wrong-event"],
+        )
+      })
+
+      assert_true(stale.contains("delivery is unconfirmed"))
+      assert_eq(registrations.length(), 2)
+      assert_eq(rig.calls.length(), 3)
+    },
+  )
+}
+
+///|
+test "return recovery rejects missing history and competing receipts" {
+  let request : Json = {
+    "generation": "g",
+    "eventId": "request",
+    "caller": "worker",
+    "kind": "continue",
+    "outcome": "done",
+  }
+  let wrong : Json = {
+    "generation": "g",
+    "eventId": "wrong",
+    "caller": "reviewer",
+    "kind": "event",
+    "outcome": "done",
+  }
+  let original : Json = {
+    "generation": "g",
+    "eventId": "original",
+    "caller": "reviewer",
+    "kind": "event",
+    "outcome": "unknown",
+  }
+  let check = fn(entries : Array[Json]) {
+    recoverable_return(
+      entries, "g", "request", "original", "wrong", "worker", "reviewer",
+    )
+  }
+
+  assert_true(check([wrong, request]))
+  assert_false(check([request, wrong]))
+  assert_false(check([wrong]))
+  assert_false(check([wrong, request, original]))
+  assert_false(check([wrong, wrong, request]))
 }

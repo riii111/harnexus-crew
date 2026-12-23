@@ -43,6 +43,7 @@ async fn show_request_state_in(
     },
     (pending, state) => if pending is Some(_) { pending } else { state },
     ctx.history,
+    read_return=payload => (ctx.review_protocol)("review-status", Some(payload)),
   )
   Json::object(fields)
 }
