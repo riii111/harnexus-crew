@@ -7,6 +7,7 @@ USAGE = {
     "review-record": "  harnexus-crew review-record --request REQUEST --event ID [--review-event ID] --finding ID --base SHA --head SHA --decision accepted|rejected|deferred|unknown --resolution resolved|unresolved|unknown\n    For structured reviews, obtain the return ID from state --request and pass it as --review-event; keep the original finding ID, return ID, base and head for later updates. Before the next review, register undecided findings with unknown.\n    Use a new event ID for each change; retry with the same ID and fields. Use unknown for missing values.",
     "review-status": "  harnexus-crew review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]",
     "reports": "  harnexus-crew reports [--parent THREAD --generation ID [--task-id ID] [--selection JSON]]",
+    "report-write": "  harnexus-crew report-write --input JSON",
     "state": "  harnexus-crew state [--request REQUEST [--compact] | --parent THREAD --generation ID]",
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",
@@ -25,7 +26,7 @@ FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/i
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
 )
 
 ROWS = [
@@ -38,6 +39,6 @@ ROWS = [
         argv=["launch"],
     ),
 ]
-for command in ["check", "environment", "launch", "name", "resolve", "review", "review-record", "reports", "state", "watch"]:
+for command in ["check", "environment", "launch", "name", "resolve", "review", "review-record", "reports", "report-write", "state", "watch"]:
     text = "usage:\n" + USAGE[command] + "\n" + FOOTER
     ROWS.append(g.help("help-" + command, r.result(0, stdout=text), argv=[command, "--help"]))

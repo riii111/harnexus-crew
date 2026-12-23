@@ -100,7 +100,7 @@ async fn observe(
   let confirmed = query(run, "overview", url)
   let current = @jsonio.field(confirmed, "pullRequest")
 
-  guard ["url", "headRefOid", "state", "mergeStateStatus"].all(key => {
+  guard ["url", "headRefOid", "state", "mergeStateStatus", "isDraft"].all(key => {
       @jsonio.field(current, key) == @jsonio.field(pr, key)
     }) &&
     @jsonio.field(confirmed, "checks") == checks &&

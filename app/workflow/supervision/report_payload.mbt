@@ -1,0 +1,218 @@
+///|
+fn report_fields(value : Json, allowed : Array[String]) -> Bool {
+  guard value is Object(fields) else { return false }
+  fields.keys().all(key => allowed.contains(key))
+}
+
+///|
+fn report_text(value : Json) -> Bool {
+  value is String(text) && !text.trim().is_empty()
+}
+
+///|
+fn report_text_array(value : Json) -> Bool {
+  value is Array(items) && items.all(report_text)
+}
+
+///|
+fn report_questions(value : Json) -> Bool {
+  guard value is Array(items) else { return false }
+  let ids : Set[String] = Set([])
+  for item in items {
+    guard report_fields(item, ["id", "recipient", "kind", "text", "options"]) &&
+      item
+      is {
+        "id": String(id),
+        "recipient": String(recipient),
+        "kind": String(kind),
+        "text": String(body),
+        "options": Array(options),
+        ..
+      } &&
+      !id.trim().is_empty() &&
+      !recipient.trim().is_empty() &&
+      !kind.trim().is_empty() &&
+      !body.trim().is_empty() &&
+      !ids.contains(id) &&
+      options.all(option => {
+        report_fields(option, ["text", "recommended"]) &&
+        option is { "text": String(text), .. } &&
+        !text.trim().is_empty() &&
+        @jsonio.field(option, "recommended") is (Null | True | False)
+      }) else {
+      return false
+    }
+    ids.add(id)
+  }
+  true
+}
+
+///|
+fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
+  let fields = [
+    "progress", "artifacts", "validation", "blocker", "nextActor", "claimed", "complete",
+    "questions", "pullRequests", "heads",
+  ]
+  guard report_fields(value, fields) &&
+    value
+    is {
+      "progress": String(_),
+      "artifacts": Array(_),
+      "validation": Array(_),
+      "blocker": String(_),
+      "nextActor": String(actor),
+      "claimed": String(_),
+      "complete": True
+      | False,
+      "questions": Array(_),
+      "pullRequests": Array(prs),
+      "heads": Object(heads),
+      ..
+    } &&
+    ["person", "coordinator", "worker", "none", "unknown"].contains(actor) &&
+    report_text_array(@jsonio.field(value, "artifacts")) &&
+    report_text_array(@jsonio.field(value, "validation")) &&
+    report_questions(@jsonio.field(value, "questions")) &&
+    prs.all(pr => {
+      pr is String(url) && @pull_request.authorized_url(url, repositories)
+    }) else {
+    return false
+  }
+  let seen : Set[String] = Set([])
+  for pr in prs {
+    let url = @jsonio.as_text(pr)
+    if seen.contains(url) {
+      return false
+    }
+    seen.add(url)
+  }
+  if heads.length() != prs.length() {
+    return false
+  }
+  for key, head in heads {
+    if !seen.contains(key) || !commit_id(head) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn report_parent_payload(
+  value : Json,
+  repositories : Array[String],
+  parent_only : Bool,
+) -> Bool {
+  guard report_fields(value, [
+      "title", "goal", "target", "expectedPullRequests", "selfReport",
+    ]) &&
+    value
+    is {
+      "title": String(title),
+      "goal": String(goal),
+      "target": String(target),
+      "expectedPullRequests": Array(prs),
+      ..
+    } &&
+    !title.trim().is_empty() &&
+    !goal.trim().is_empty() &&
+    ["research", "implementation", "draft_pr", "merge"].contains(target) &&
+    prs.all(pr => {
+      pr is String(url) && @pull_request.authorized_url(url, repositories)
+    }) else {
+    return false
+  }
+  let seen : Set[String] = Set([])
+  for pr in prs {
+    let url = @jsonio.as_text(pr)
+    if seen.contains(url) {
+      return false
+    }
+    seen.add(url)
+  }
+  let own = @jsonio.field(value, "selfReport")
+  if parent_only {
+    own is Null || report_progress_fields(own, repositories)
+  } else {
+    own is Null
+  }
+}
+
+///|
+fn report_value(value : Json, key : String, fallback : Json) -> Json {
+  match @jsonio.field(value, key) {
+    Null => fallback
+    found => found
+  }
+}
+
+///|
+fn report_target_allowed(target : Json, request : Json) -> Bool {
+  let allowed = @jsonio.field(request, "completionTarget")
+  let research_only = @jsonio.field(request, "documentRefs") is Array(refs) &&
+    refs.any(reference => {
+      reference is String(path) && path.has_suffix("/references/research.md")
+    })
+  !(research_only && target != Json::string("research")) &&
+  !(target == Json::string("merge") && allowed != Json::string("merge")) &&
+  !(target == Json::string("draft_pr") &&
+  !(allowed is String("draft_pr" | "merge"))) &&
+  allowed is String("implementation" | "draft_pr" | "merge")
+}
+
+///|
+fn report_verified(
+  parent : Json,
+  progress : Json,
+  observed : Array[Json],
+) -> Bool {
+  guard @jsonio.field(parent, "target") == Json::string("draft_pr") &&
+    @jsonio.field(progress, "complete") is True &&
+    report_text(@jsonio.field(progress, "claimed")) &&
+    @jsonio.field(progress, "validation") is Array(validation) &&
+    !validation.is_empty() &&
+    @jsonio.field(progress, "heads") is Object(heads) &&
+    @jsonio.field(parent, "expectedPullRequests") is Array(expected) &&
+    !expected.is_empty() &&
+    @jsonio.field(progress, "pullRequests") is Array(claimed) &&
+    expected.length() == claimed.length() &&
+    observed.length() == expected.length() &&
+    expected.all(url => claimed.contains(url)) else {
+    return false
+  }
+  expected.all(url => {
+    let matches = observed.filter(item => @jsonio.field(item, "url") == url)
+    guard matches is [item] &&
+      @jsonio.field(item, "observation")
+      is {
+        "pr": {
+          "head": String(head),
+          "state": "OPEN",
+          "draft": True,
+          "unresolvedThreads": Number(0, ..),
+          "checks": {
+            "required": Number(required, ..),
+            "passed": Number(passed, ..),
+            "pending": Number(0, ..),
+            "failed": Number(0, ..),
+            ..
+          },
+          ..
+        },
+        ..
+      } &&
+      required > 0 &&
+      required == passed &&
+      @jsonio.field(item, "review")
+      is {
+        "status": "answered",
+        "verdict": "lgtm",
+        "head": String(review_head),
+        ..
+      } &&
+      review_head == head else {
+      return false
+    }
+    heads.get(@jsonio.as_text(url)) == Some(Json::string(head))
+  })
+}

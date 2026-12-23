@@ -34,6 +34,10 @@ pub async fn run_command(
         _ => @failure.fail(failure)
       }
       guard result.ended is Exit else { @failure.fail(failure) }
+      if argv is ["harnexus", "autonomy", "report-list" | "report-write"] &&
+        result.status != 0 {
+        @failure.fail("report operation failed or outcome unknown")
+      }
       @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
         _ => @failure.fail(failure)
       }

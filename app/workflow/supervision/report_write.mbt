@@ -1,0 +1,234 @@
+///|
+pub async fn report_write(
+  path : String,
+  env : @environment.Env,
+  which~ : (String) -> String?,
+) -> Json raise @failure.TaskFailed {
+  if report_protocol(env, which~) != 1 {
+    @failure.fail("report writing is unsupported by this host")
+  }
+  let caller = match env.get_nonempty("CODEX_THREAD_ID") {
+    Some(id) if !id.trim().is_empty() => id
+    _ => @failure.fail("report writing requires a thread")
+  }
+  let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
+  report_write_in(
+    @store.read_regular_json(path),
+    caller,
+    run,
+    (parent, generation) => {
+      @status.autonomy_state_command(env, parent, generation, which~)
+    },
+    () => @status.state_command(env),
+  )
+}
+
+///|
+async fn report_write_in(
+  input : Json,
+  caller : String,
+  run : Query,
+  read_sessions : async (String, String) -> Json raise @failure.TaskFailed,
+  read_states : () -> Json raise @failure.TaskFailed,
+) -> Json raise @failure.TaskFailed {
+  guard report_fields(input, [
+      "parentThreadId", "generation", "taskId", "eventId", "expectedRevision", "workerThreadId",
+      "payload",
+    ]) &&
+    input
+    is {
+      "parentThreadId": String(parent),
+      "generation": String(generation),
+      "taskId": String(task),
+      "eventId": String(event),
+      "expectedRevision": Number(revision, ..),
+      "workerThreadId": worker,
+      "payload": payload,
+      ..
+    } &&
+    !parent.trim().is_empty() &&
+    !generation.trim().is_empty() &&
+    !task.trim().is_empty() &&
+    !event.trim().is_empty() &&
+    revision >= 0 &&
+    revision <= 2147483647 &&
+    revision.to_int().to_double() == revision &&
+    (worker is Null || (worker is String(w) && !w.trim().is_empty())) else {
+    @failure.fail("invalid report request")
+  }
+  guard run(["harnexus", "autonomy", "list"], None) is Array(parents) &&
+    parents.filter(p => {
+      @jsonio.field(p, "threadId") == Json::string(parent) &&
+      @jsonio.field(p, "generation") == Json::string(generation) &&
+      @jsonio.field(p, "active") is True
+    })
+    is [registration] &&
+    @jsonio.field(registration, "repositories") is Array(repos) &&
+    repos.all(r => r is String(_)) else {
+    @failure.fail("parent or generation unavailable")
+  }
+  let repositories = repos.map(@jsonio.as_text)
+  let parent_only = worker is Null
+  if caller == parent {
+    if !report_parent_payload(payload, repositories, parent_only) {
+      @failure.fail("invalid parent report payload")
+    }
+  } else if !(worker == Json::string(caller) &&
+    report_progress_fields(payload, repositories)) {
+    @failure.fail("invalid worker report payload or caller")
+  }
+  let sessions = read_sessions(parent, generation)
+  guard sessions
+    is {
+      "parentThreadId": String(p),
+      "autonomyGeneration": String(g),
+      "sessions": Array(items),
+      ..
+    } &&
+    p == parent &&
+    g == generation else {
+    @failure.fail("launch records unavailable")
+  }
+  let launches = items.filter(item => {
+    @jsonio.field(item, "kind") == Json::string("launch") &&
+    @jsonio.field(item, "taskId") == Json::string(task)
+  })
+  let raw = read_states()
+  let initial = report_session_snapshot(sessions, raw, task)
+  let mut launch_request = Json::null()
+  if parent_only {
+    if !launches.is_empty() {
+      @failure.fail("task has a worker launch")
+    }
+  } else {
+    guard launches is [launch] &&
+      @jsonio.field(launch, "threadId") == worker &&
+      @jsonio.field(launch, "pending") is Null &&
+      @jsonio.field(launch, "autonomyBound") is True &&
+      @jsonio.field(launch, "recordConflict") is False &&
+      @jsonio.field(launch, "statePath") is String(path) else {
+      @failure.fail("worker launch is missing or ambiguous")
+    }
+    let record = @jsonio.field(raw, path)
+    guard @jsonio.field(record, "parentThreadId") == Json::string(parent) &&
+      @jsonio.field(record, "autonomyGeneration") == Json::string(generation) &&
+      @jsonio.field(@jsonio.field(record, "request"), "taskId") ==
+      Json::string(task) else {
+      @failure.fail("worker launch changed")
+    }
+    launch_request = @jsonio.field(record, "request")
+    if caller == parent {
+      let target = @jsonio.field(payload, "target")
+      if !report_target_allowed(target, launch_request) {
+        @failure.fail("target contradicts launch permission")
+      }
+    }
+  }
+  let listed = run(
+    ["harnexus", "autonomy", "report-list"],
+    Some({
+      "parentThreadId": Json::string(parent),
+      "generation": Json::string(generation),
+    }),
+  )
+  guard listed is { "records": Array(records), .. } else {
+    @failure.fail("saved reports unavailable")
+  }
+  let previous = records.filter(r => {
+    @jsonio.field(r, "taskId") == Json::string(task)
+  })
+  if previous.length() > 1 {
+    @failure.fail("ambiguous saved report")
+  }
+  if previous is [record] {
+    if @jsonio.field(record, "workerThreadId") != worker {
+      @failure.fail("report worker changed")
+    }
+    let prior = @jsonio.field(record, "parentPayload")
+    if caller == parent &&
+      !(prior is Null) &&
+      (
+        @jsonio.field(prior, "goal") != @jsonio.field(payload, "goal") ||
+        @jsonio.field(prior, "target") != @jsonio.field(payload, "target")
+      ) {
+      @failure.fail("report goal or target changed")
+    }
+    if caller != parent &&
+      (
+        !report_parent_payload(prior, repositories, false) ||
+        !report_target_allowed(@jsonio.field(prior, "target"), launch_request)
+      ) {
+      @failure.fail("parent goal unavailable")
+    }
+  } else if caller != parent {
+    @failure.fail("parent must register the task first")
+  }
+  if report_session_snapshot(
+      read_sessions(parent, generation),
+      read_states(),
+      task,
+    ) !=
+    initial {
+    @failure.fail("launch records changed")
+  }
+  let answer = run(["harnexus", "autonomy", "report-write"], Some(input))
+  guard answer is { "revision": Number(next, ..), "updatedAt": String(at), .. } &&
+    next > 0 &&
+    @timestamp.parse(at) is Some(_) else {
+    @failure.fail(
+      "report write failed or outcome unknown; retry the same event",
+    )
+  }
+  let after = Some(
+    report_session_snapshot(
+      read_sessions(parent, generation),
+      read_states(),
+      task,
+    ),
+  ) catch {
+    _ => None
+  }
+  if after != Some(initial) {
+    @failure.fail(
+      "report saved but assignment is inconsistent or unavailable; inspect the saved report and launch before recovery; do not resend automatically",
+    )
+  }
+  answer
+}
+
+///|
+fn report_session_snapshot(
+  sessions : Json,
+  raw : Json,
+  task : String,
+  launch_only~ : Bool = true,
+) -> Json raise @failure.TaskFailed {
+  guard sessions is { "sessions": Array(items), .. } && raw is Object(_) else {
+    @failure.fail("launch records unavailable")
+  }
+  let selected : Array[Json] = []
+  for item in items {
+    if @jsonio.field(item, "taskId") == Json::string(task) &&
+      (!launch_only || @jsonio.field(item, "kind") == Json::string("launch")) {
+      let path = @jsonio.field(item, "statePath")
+      let pending = @jsonio.field(item, "pendingPath")
+      let state = match path {
+        String(name) => @jsonio.field(raw, name)
+        _ => Json::null()
+      }
+      let waiting = match pending {
+        String(name) => @jsonio.field(raw, name)
+        _ => Json::null()
+      }
+      selected.push({ "session": item, "state": state, "pending": waiting })
+    }
+  }
+  selected.sort_by((a, b) => {
+    String::lexical_compare(a.stringify(), b.stringify())
+  })
+  {
+    "parentThreadId": @jsonio.field(sessions, "parentThreadId"),
+    "autonomyGeneration": @jsonio.field(sessions, "autonomyGeneration"),
+    "sessions": Json::array(selected),
+  }
+}
