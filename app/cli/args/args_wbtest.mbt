@@ -283,6 +283,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(ReviewStatus(_, _, _, _, _)) => "review-status"
       Run(Reports(_, _, _, _)) => "reports"
       Run(ReportWrite(_)) => "report-write"
+      Run(Desk(action)) => action
       Run(ReviewRecord(_)) => "review-record"
       Run(State(All)) => "state all"
       Run(State(Request(path, compact~))) =>
