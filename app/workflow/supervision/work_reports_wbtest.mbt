@@ -11,6 +11,12 @@ fn report_parents() -> Json {
 }
 
 ///|
+fn report_registration() -> Json {
+  guard report_parents() is [registration] else { abort("fixture") }
+  registration
+}
+
+///|
 fn report_sessions() -> Json {
   {
     "parentThreadId": "p",
@@ -63,8 +69,11 @@ async fn report_fixture(
     task,
     None,
     (argv, _) => {
-      if argv == ["harnexus", "autonomy", "list"] {
-        parents
+      if argv == ["harnexus", "autonomy", "status", "p"] {
+        match parents {
+          [registration] => registration
+          _ => parents
+        }
       } else {
         @failure.fail("unexpected query")
       }
@@ -276,7 +285,7 @@ async test "a generation change during collection fails closed" {
         calls += 1
 
         if calls == 1 {
-          report_parents()
+          report_registration()
         } else {
           []
         }
@@ -297,6 +306,71 @@ async test "a generation change during collection fails closed" {
 }
 
 ///|
+async test "detail reads stopped and expired registrations only while status remains unchanged" {
+  let active = report_registration()
+  let stopped : Json = {
+    "threadId": "p",
+    "generation": "g",
+    "active": false,
+    "repositories": ["a/b", "a/c"],
+    "expiresAt": null,
+  }
+  let expired : Json = {
+    "threadId": "p",
+    "generation": "g",
+    "active": false,
+    "repositories": ["a/b", "a/c"],
+    "expiresAt": "2000-01-01T00:00:00Z",
+  }
+  let wrong_generation : Json = {
+    "threadId": "p",
+    "generation": "other",
+    "active": false,
+    "repositories": ["a/b", "a/c"],
+  }
+  let unknown : Json = { "threadId": "p", "generation": null, "active": false }
+  for
+    (first, last, succeeds) in [
+      (active, active, true),
+      (stopped, stopped, true),
+      (expired, expired, true),
+      (wrong_generation, wrong_generation, false),
+      (unknown, unknown, false),
+      (active, stopped, false),
+      (stopped, wrong_generation, false),
+    ] {
+    let mut calls = 0
+    let result = Some(
+      work_reports_in(
+        Some("p"),
+        Some("g"),
+        None,
+        None,
+        (_, _) => {
+          calls += 1
+          if calls == 1 {
+            first
+          } else {
+            last
+          }
+        },
+        (_, _) => report_sessions(),
+        () => report_records(),
+        _ => @failure.fail("unexpected review"),
+      ),
+    ) catch {
+      _ => None
+    }
+    assert_eq(result is Some(_), succeeds)
+    if result is Some(report) {
+      assert_true(
+        report is { "tasks": [{ "identity": { "taskId": "T", .. }, .. }], .. },
+      )
+    }
+  }
+}
+
+///|
 async test "parent report ignores other parents but detects a changed launch record" {
   for change_target in [false, true] {
     let mut reads = 0
@@ -306,7 +380,7 @@ async test "parent report ignores other parents but detects a changed launch rec
         Some("g"),
         None,
         None,
-        (_, _) => report_parents(),
+        (_, _) => report_registration(),
         (_, _) => report_sessions(),
         () => {
           reads += 1
@@ -376,7 +450,7 @@ async test "multiple repositories are observed and review evidence cannot replac
     None,
     (argv, _) => {
       match argv {
-        ["harnexus", "autonomy", "list"] => report_parents()
+        ["harnexus", "autonomy", "status", "p"] => report_registration()
         ["gh-loupe", "pr", "overview", url] =>
           {
             "schemaVersion": 1,
@@ -487,7 +561,7 @@ async test "legacy selection keeps unverified mapping out of the migration input
     Some("g"),
     None,
     Some(path),
-    (_, _) => report_parents(),
+    (_, _) => report_registration(),
     (_, _) => report_sessions(),
     () => report_records(),
     _ => @failure.fail("unexpected review"),
@@ -562,7 +636,7 @@ async test "tasks sharing a PR use one observation including an unavailable resu
       None,
       (argv, _) => {
         match argv {
-          ["harnexus", "autonomy", "list"] => report_parents()
+          ["harnexus", "autonomy", "status", "p"] => report_registration()
           ["gh-loupe", "pr", "overview", actual] => {
             overviews += 1
 

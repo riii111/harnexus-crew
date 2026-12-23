@@ -1,6 +1,6 @@
 ---
 name: autonomy-start
-description: Owner が現在の harnexus スレッドに継続作業を明示的に委任したとき、そのスレッドで自律性を有効にする。
+description: Owner の明示的な委任、または Owner が設定した定時実行の承認済み台帳項目について、現在の harnexus スレッドで自律性を有効にする。
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 ## 委任を受ける
 
-Owner がこのスレッドで明示的に委任した場合だけ開始する。
+Owner がこのスレッドで明示的に委任した場合か、Owner が設定した定時実行が承認済みの台帳項目を起動する場合に開始する。
 目的、許可された範囲、到達点、対象リポジトリ、固定条件を会話から整理する。
 技術上の不明点は調査に回し、権限の境界や許容する犠牲だけを必要に応じて Owner に確認する。
 親 Issue は任意。
