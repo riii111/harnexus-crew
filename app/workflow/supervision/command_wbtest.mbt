@@ -66,6 +66,22 @@ async test "PR queries keep URL arguments intact and send no input" {
 }
 
 ///|
+async test "fixed checks reject a nonzero exit even with JSON output" {
+  let result = Some(
+    run_command(
+      @environment.Env::new({ "PATH": "/bin:/usr/bin" }),
+      ["gh-loupe", "pr", "checks", "fake"],
+      None,
+      which=name => if name == "gh-loupe" { Some(mock_path()) } else { None },
+    ),
+  ) catch {
+    _ => None
+  }
+
+  assert_true(result is None)
+}
+
+///|
 async test "missing, unstartable and invalid responses fail observation" {
   for path in [None, Some("/nonexistent/harnexus"), Some(mock_path())] {
     let message = try {

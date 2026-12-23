@@ -54,7 +54,7 @@ fn report_questions(value : Json) -> Bool {
 fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
   let fields = [
     "progress", "artifacts", "validation", "blocker", "nextActor", "claimed", "complete",
-    "questions", "pullRequests", "heads",
+    "questions", "pullRequests", "heads", "researchResult", "implementation",
   ]
   guard report_fields(value, fields) &&
     value
@@ -98,6 +98,17 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
     return false
   }
 
+  let result = @jsonio.field(value, "researchResult")
+  if !(result is Null) && !report_research_result(result) {
+    return false
+  }
+
+  let implementation = @jsonio.field(value, "implementation")
+  if !(implementation is Null) &&
+    !report_implementation(implementation, repositories, false) {
+    return false
+  }
+
   let head_urls : Set[String] = Set([])
 
   for key, head in heads {
@@ -121,7 +132,8 @@ fn report_parent_payload(
   parent_only : Bool,
 ) -> Bool {
   guard report_fields(value, [
-      "title", "goal", "target", "expectedPullRequests", "selfReport",
+      "title", "goal", "target", "expectedPullRequests", "selfReport", "researchAssessment",
+      "implementationTarget", "expectedHeads",
     ]) &&
     value
     is {
@@ -148,6 +160,22 @@ fn report_parent_payload(
     }
 
     seen.add(url)
+  }
+
+  let assessment = @jsonio.field(value, "researchAssessment")
+  if !(assessment is Null) && !report_research_assessment(assessment) {
+    return false
+  }
+
+  let implementation = @jsonio.field(value, "implementationTarget")
+  if !(implementation is Null) &&
+    !report_implementation(implementation, repositories, true) {
+    return false
+  }
+
+  let expected_heads = @jsonio.field(value, "expectedHeads")
+  if !(expected_heads is Null) && !report_heads_match(expected_heads, prs) {
+    return false
   }
 
   let own = @jsonio.field(value, "selfReport")

@@ -10,5 +10,6 @@ case "$*" in
   "pr overview fake?x=1&y=2")
     [ "$#" = 3 ] && [ -z "$(cat)" ] || exit 2
     echo '{"data":{"required":1.0}}' ;;
+  "pr checks fake") echo '{"data":{"status":"passed"}}'; exit 1 ;;
   *) echo 'invalid output' ;;
 esac

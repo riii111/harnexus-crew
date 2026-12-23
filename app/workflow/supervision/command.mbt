@@ -40,6 +40,10 @@ pub async fn run_command(
         @failure.fail("report operation failed or outcome unknown")
       }
 
+      if argv is ["gh-loupe", "pr", "checks", ..] && result.status != 0 {
+        @failure.fail("fixed-head checks unavailable")
+      }
+
       @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
         _ => @failure.fail(failure)
       }
