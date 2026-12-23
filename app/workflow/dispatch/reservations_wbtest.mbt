@@ -251,3 +251,45 @@ test "slot windows cannot overlap or be relabeled" {
 
   assert_true(has_reason(data, "slot_window_mismatch"))
 }
+
+///|
+test "reservation keys follow the host boundary without changing assignment normalization" {
+  let data = reservation_fixture()
+  let item = fields(first_reservation(data))
+
+  for raw in [" gh:org/repo#7 ", "gh:manual:work", "gh:org/repo#07"] {
+    item["key"] = Json(raw)
+    assert_true(has_reason(data, "missing_identity"))
+  }
+
+  for
+    (raw, expected) in [
+      ("gh:Org/RePo#7", "gh:org/repo#7"),
+      ("https://github.com/Org/Repo/issues/7/", "gh:org/repo#7"),
+      ("manual:WOrk", "manual:work"),
+    ] {
+    item["key"] = Json(raw)
+    assert_eq(@jsonio.field(first_result(data), "key"), Json(expected))
+  }
+  item["key"] = "gh:org/repo#7"
+  fields(data)["aliases"] = [
+    { "key": "gh:org/repo#7", "aliases": [" manual:example"] },
+  ]
+
+  assert_true(rejected(() => compare_reservations(data)))
+  fields(data)["aliases"] = []
+  fields(data)["conflicts"] = [{ "key": "gh:manual:example", "kind": "worker" }]
+
+  assert_true(rejected(() => compare_reservations(data)))
+  fields(data)["conflicts"] = []
+  fields(data)["assignments"] = [
+    {
+      "active": true,
+      "threadId": "existing",
+      "repositories": ["org/repo"],
+      "issues": [" gh:org/repo#7 "],
+    },
+  ]
+
+  assert_true(has_reason(data, "active_assignment"))
+}

@@ -24,7 +24,7 @@
 出力例は `{"reservations":[{"reservationId":"reservation-1","key":"gh:org/repo#7","eligible":true,"reasons":[],"legacy":{"status":"eligible","reasons":[]}}]}`。`legacy` は旧台帳の予定・承認・状態と、呼出元が渡した旧起動確認の結果だけを比較する。値が欠けるか解釈できなければ `unknown`。旧起動確認の再実行や GitHub の照会は行わない。旧承認だけでは自律委任を許可しない。
 
 - `reservationId`、最新版 `revision`、選択時の `selectedRevision` は空でない文字列。版を比較し、異なれば除外する。
-- `key` は Issue の URL または `gh:owner/repo#番号`、`manual:登録名`。Issue は大文字小文字を区別せず正規化する。`aliases` は同一案件の別名と正規キーの対応で、曖昧な対応は対象を除外する。
+- `key` は Issue の URL または `gh:owner/repo#番号`、`manual:登録名`。前後の空白と `gh:manual:...` は無効。Issue は大文字小文字を区別せず正規化する。`aliases` は同一案件の別名と正規キーの対応で、曖昧な対応は対象を除外する。
 - `assignments` は `harnexus autonomy list` と同じ登録配列。無効な入力や照合不能な稼働登録があれば比較全体を失敗させる。`conflicts` は未解決の PR・担当を `{"key":"manual:example","kind":"pr"}` または `kind: "worker"` で表す。呼出元は両方の完全な観測を渡す。空配列は確認済みで対象がない場合に限る。
 - `selected` は明示選択、`cancelled` は取消の有無。両方とも真偽値が必要。`permission` は本人の明示的な自律許可、空でない `scope`、`target` を含み、`requested` の `scope` と `target` が完全一致する必要がある。予約の候補は `research`、`implementation`、`draft_pr`。`merge` は常に除外する。
 - 時刻はタイムゾーン付き RFC3339、小数秒は最大6桁。7桁以上は切り捨てず無効とする。`now` は運用上の現地時刻のオフセットで渡し、22時から翌5時まで GitHub 書き込みが制限されるため、この比較では安全側に倒して全候補を除外する。開始を含み終了と期限を含まない。

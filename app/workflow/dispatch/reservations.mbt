@@ -1,7 +1,14 @@
 ///|
 fn canonical_key(value : Json) -> String? raise @failure.TaskFailed {
   match value {
-    String(raw) => issue_key(raw, [])
+    String(raw) => {
+      guard raw == @text.js_trim(raw) &&
+        !raw.to_lower().has_prefix("gh:manual:") else {
+        return None
+      }
+
+      issue_key(raw, [])
+    }
     _ => None
   }
 }
