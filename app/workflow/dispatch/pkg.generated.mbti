@@ -10,6 +10,8 @@ import {
 // Values
 pub fn assignments(@json.Json) -> @json.Json raise @failure.TaskFailed
 
+pub fn compare_reservations(@json.Json) -> @json.Json raise @failure.TaskFailed
+
 pub async fn input() -> @json.Json raise @failure.TaskFailed
 
 pub fn select(@json.Json) -> @json.Json raise @failure.TaskFailed

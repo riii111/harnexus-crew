@@ -36,6 +36,7 @@ pub enum Command {
   DispatchState(String)
   DispatchPurpose
   DispatchCheck
+  DispatchCompare
   Environment
   Check
 }
