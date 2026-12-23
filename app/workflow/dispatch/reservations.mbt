@@ -28,6 +28,19 @@ fn rfc3339(value : String) -> Double? {
     return None
   }
   let length = value.length()
+
+  if value[19] == '.' {
+    let mut end = 20
+    while end < length && value[end] >= '0' && value[end] <= '9' {
+      end += 1
+    }
+
+    // The shared parser truncates finer precision, which could admit a reservation early.
+    if end - 20 > 6 {
+      return None
+    }
+  }
+
   guard value[length - 1] == 'Z' ||
     (
       length >= 25 &&
@@ -260,9 +273,12 @@ pub fn compare_reservations(data : Json) -> Json raise @failure.TaskFailed {
 
     let hour = now_text[11:13]
 
-    if @jsonio.field(requested, "target") == "merge" &&
-      (hour >= "22" || hour < "05") {
-      reasons.push("night_merge")
+    if @jsonio.field(requested, "target") == "merge" {
+      reasons.push("merge_not_permitted")
+    }
+
+    if hour >= "22" || hour < "05" {
+      reasons.push("night_write_restriction")
     }
 
     match

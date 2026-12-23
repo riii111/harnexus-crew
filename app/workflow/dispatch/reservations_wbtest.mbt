@@ -143,7 +143,7 @@ test "windows expire exclusively and capacity is allocated only to eligible sele
 }
 
 ///|
-test "ambiguous aliases and night merge cannot become candidates" {
+test "ambiguous aliases cannot become candidates" {
   let data = reservation_fixture()
   array(@jsonio.field(data, "aliases")).push({
     "key": "manual:other",
@@ -151,16 +151,44 @@ test "ambiguous aliases and night merge cannot become candidates" {
   })
 
   assert_true(has_reason(data, "ambiguous_alias"))
+}
+
+///|
+test "merge is excluded by day and draft pull requests are excluded at night" {
+  let data = reservation_fixture()
   let item = fields(first_reservation(data))
-  fields(data)["aliases"] = []
+  fields(item["permission"])["target"] = "merge"
+  fields(item["requested"])["target"] = "merge"
+
+  assert_eq(@jsonio.field(first_result(data), "reasons"), [
+    "merge_not_permitted",
+  ])
+  fields(item["permission"])["target"] = "draft_pr"
+  fields(item["requested"])["target"] = "draft_pr"
   fields(data)["now"] = "2026-12-23T22:00:00+09:00"
   item["startsAt"] = "2026-12-23T22:00:00+09:00"
   item["endsAt"] = "2026-12-23T23:00:00+09:00"
   item["expiresAt"] = "2026-12-23T23:00:00+09:00"
-  fields(item["permission"])["target"] = "merge"
-  fields(item["requested"])["target"] = "merge"
+  let slot = fields(array(@jsonio.field(data, "slots"))[0])
+  slot["startsAt"] = item["startsAt"]
+  slot["endsAt"] = item["endsAt"]
 
-  assert_true(has_reason(data, "night_merge"))
+  assert_eq(@jsonio.field(first_result(data), "reasons"), [
+    "night_write_restriction",
+  ])
+}
+
+///|
+test "timestamps finer than microseconds cannot advance the comparison" {
+  let data = reservation_fixture()
+  let item = fields(first_reservation(data))
+  item["startsAt"] = "2026-12-23T06:00:00.0000001+09:00"
+
+  assert_true(has_reason(data, "invalid_time"))
+  item["startsAt"] = "2026-12-23T06:00:00+09:00"
+  fields(data)["now"] = "2026-12-23T06:00:00.0000001+09:00"
+
+  assert_true(rejected(() => compare_reservations(data)))
 }
 
 ///|
