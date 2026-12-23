@@ -10,6 +10,7 @@ pub(all) struct LaunchInput {
 ///|
 pub(all) struct ReviewInput {
   autonomy_generation : String?
+  replace_return : String?
   request : String
   model : String?
   thinking : String?

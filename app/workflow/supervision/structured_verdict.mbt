@@ -180,11 +180,8 @@ async fn structured_result(
 
   guard found is [session] &&
     @jsonio.field(session, "pending") is Null &&
-    @jsonio.field(session, "autonomyBound") is True &&
-    @jsonio.field(session, "returnDelivery")
-    is { "status": "processed", "eventId": String(delivered), .. } &&
-    delivered == event else {
-    return Err("return_unconfirmed")
+    @jsonio.field(session, "autonomyBound") is True else {
+    return Err("request_unconfirmed")
   }
   let response = run(
     ["harnexus", "autonomy", "review-status"],
@@ -197,7 +194,22 @@ async fn structured_result(
     _ => return Err("verdict_unavailable")
   }
 
+  if @jsonio.field(response, "verdict") == Json::string("not_recorded") {
+    return Err("verdict_missing")
+  }
+
+  if !(@jsonio.field(response, "verdict")
+    is String("lgtm" | "changes" | "pending")) {
+    return Err("verdict_unavailable")
+  }
+
   if @jsonio.field(response, "deliveryOutcome") != Json::string("done") {
+    return Err("return_unconfirmed")
+  }
+
+  guard @jsonio.field(session, "returnDelivery")
+    is { "status": "processed", "eventId": String(delivered), .. } &&
+    delivered == event else {
     return Err("return_unconfirmed")
   }
 

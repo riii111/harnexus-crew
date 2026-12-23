@@ -72,6 +72,13 @@ fn valid_record_id(value : String) -> Bool {
 }
 
 ///|
+fn valid_host_id(value : String) -> Bool {
+  !value.trim().is_empty() &&
+  value.trim() == value &&
+  value.code_units().length() <= 256
+}
+
+///|
 fn valid_review_head(value : String) -> Bool {
   let units = value.code_units()
   units.length() == 40 &&
@@ -98,8 +105,19 @@ async fn record_review_finding_in(
   let resolution = resolution_of(args.resolution)
 
   if !valid_record_id(args.event) ||
-    !valid_record_id(args.finding) ||
     (args.review_event is Some(event) && !valid_record_id(event)) {
+    @failure.fail(
+      "event and finding must be 1 to 128 ASCII letters, digits, '.', '_' or '-'",
+    )
+  }
+
+  if args.review_event is Some(_) {
+    if !valid_host_id(args.finding) {
+      @failure.fail(
+        "finding must match a nonempty host finding ID of at most 256 characters",
+      )
+    }
+  } else if !valid_record_id(args.finding) {
     @failure.fail(
       "event and finding must be 1 to 128 ASCII letters, digits, '.', '_' or '-'",
     )

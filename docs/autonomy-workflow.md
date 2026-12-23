@@ -78,7 +78,11 @@ ID は親、世代、タスク、Worker、依頼回、固定した base と head
 
 ホストが構造化レビューに対応する場合、Crew は送信前に依頼と返却 ID を登録する。`state --request` の `reviewProtocol` が `1` の依頼では、レビュアーは `review` に固定された base・head、`verdict`、`findingIds`、`evidence` を含める。Worker は `autonomyReturnEventId` を `review-record --review-event` に渡し、更新自体の一意な ID を `--event` に渡す。過去の指摘を更新するときも元の返却 ID を使う。ホストに対応する返却と指摘が記録されていなければ受け付けない。
 
+`harnexus-crew review-status --task-id <タスクID> --worker <Worker ID> --head <完全な SHA>` は、実際のタスク ID と担当・対象版が完全に一致する単一の依頼を照会する。既存の `--task` は `gh:`・`manual:` のキーで照会し、`--task-id` と同時には指定できない。
+
 新方式の合否はホストの返却記録と送達状況、指摘の採否・解決状況から照合する。`review-metrics` の記録は不要である。計測データを復元するときは、親 ID・世代・返却 ID で `harnexus autonomy review-status` を照会し、返却の `taskId`、`reviewerThreadId`、`base`、`head`、`verdict`、`at` をそれぞれ `task`、`reviewer`、`base`、`head`、`verdict`、`at` に写す。`source` は返却 ID、`manager` は依頼の `documentRefs` 先頭、`repo` は対象 PR の `owner/repo` とし、`review-metrics record` に渡す。計測用の復元は返却判定や送達確認を変更しない。
+
+返却 ID の取り違えで元の返却が未記録の場合は、実際の本文・送信者・対象版と送達履歴を照合する。別 ID によるレビュアーからの送達が確定し、元の返却の送達記録がなく復旧できない場合は、`review --request <依頼JSON> --autonomy-generation <世代> --replace-return <別ID>` で同じレビュアーへ新しい依頼回を送る。履歴の範囲外や送達不明の場合は操作を保留する。別 ID の判定を元の依頼の判定として使わない。
 
 能力照会が未対応を明示したホストでは旧方式を使う。照会や登録の結果が不明な場合は旧方式へ戻さず、同じ ID の記録と送達を照合する。通常レビューと旧方式で開始した依頼は従来どおり扱う。
 

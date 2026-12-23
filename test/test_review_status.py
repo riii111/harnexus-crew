@@ -68,7 +68,7 @@ else:
                        "base": BASE, "head": HEAD, "at": 12000, "source": "Codex /root/review",
                        "verdict": "lgtm"}
 
-    def query(self, records=None, pr=PR):
+    def query(self, records=None, pr=PR, task=TASK, option="--task"):
         (self.state / "state.json").write_text(json.dumps(self.record))
         self.bridge_response.write_text(json.dumps(self.thread))
 
@@ -77,7 +77,7 @@ else:
         else:
             self.metrics.unlink(missing_ok=True)
 
-        args = [require_binary("HARNEXUS_CREW_NATIVE"), "review-status", "--task", TASK,
+        args = [require_binary("HARNEXUS_CREW_NATIVE"), "review-status", option, task,
                 "--worker", WORKER, "--head", HEAD]
 
         if pr is not None:
@@ -131,6 +131,7 @@ else:
 
     def test_structured_review_without_metrics_and_same_head_repeat(self):
         self.metrics_enabled = False
+        self.thread["turns"][0]["items"][1]["text"] = "返却済み"
         parent, generation, task, project = "parent", "generation", "7", "project"
         round_number = 2
         key = json.dumps([parent, generation, task, WORKER, round_number, BASE, HEAD], separators=(",", ":"))
@@ -158,12 +159,15 @@ else:
         self.env["TEST_VERDICT"] = json.dumps(returned)
 
         self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.assertEqual(self.query(pr=None, task=task, option="--task-id")["verdict"], "lgtm")
         self.env["TEST_VERDICT"] = json.dumps(dict(returned, requestEventId="request-1"))
 
         self.assertEqual(self.query(pr=None)["verdict"], "unknown")
         self.env["TEST_VERDICT"] = json.dumps(dict(returned, findingIds=["B1"]))
 
-        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        missing = self.query(pr=None)
+
+        self.assertEqual((missing["verdict"], missing["reason"]), ("unknown", "finding_record_missing"))
         old_finding = {"taskId": task, "worker": WORKER, "reviewer": REVIEWER, "finding": "B1",
                        "base": BASE, "head": HEAD, "reviewEventId": "old-return", "decision": "accepted",
                        "resolution": "resolved", "at": "2026-12-22T00:00:00.000Z"}
@@ -184,7 +188,39 @@ else:
         self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
         self.env["TEST_VERDICT"] = json.dumps(dict(returned, deliveryOutcome="pending"))
 
-        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        pending = self.query(pr=None)
+
+        self.assertEqual((pending["verdict"], pending["reason"]), ("unknown", "return_unconfirmed"))
+
+    def test_exact_task_id_is_distinct_from_task_keys_and_requires_one_match(self):
+        self.assertEqual(self.query(task="gh:o/r#7", option="--task-id")["verdict"], "unknown")
+        self.assertEqual(self.query()["verdict"], "lgtm")
+        self.record["candidate"]["taskId"] = "AU-S2"
+        self.metric["task"] = "AU-S2"
+
+        self.assertEqual(self.query(task="AU-S2", option="--task-id")["verdict"], "lgtm")
+        self.assertEqual(self.query(task="AU-S3", option="--task-id")["verdict"], "unknown")
+        self.record["candidate"]["workerChatId"] = "other-worker"
+
+        self.assertEqual(self.query(task="AU-S2", option="--task-id")["verdict"], "unknown")
+        self.record["candidate"]["workerChatId"] = WORKER
+        self.record["candidate"]["taskId"] = "manual:ops"
+        self.metric["task"] = "manual:ops"
+
+        self.assertEqual(self.query(task="manual:ops", option="--task-id")["verdict"], "lgtm")
+        self.assertEqual(self.query(task="manual:ops")["verdict"], "unknown")
+        self.record["candidate"]["taskId"] = "AU-S2"
+        self.metric["task"] = "AU-S2"
+        duplicate = self.state.parent / "other"
+        duplicate.mkdir()
+        (duplicate / "state.json").write_text(json.dumps(self.record))
+
+        self.assertEqual(self.query(task="AU-S2", option="--task-id")["verdict"], "unknown")
+        args = [require_binary("HARNEXUS_CREW_NATIVE"), "review-status", "--task", TASK,
+                "--task-id", "AU-S2", "--worker", WORKER, "--head", HEAD]
+        result = subprocess.run(args, env=self.env, capture_output=True, text=True)
+
+        self.assertNotEqual(result.returncode, 0)
 
     def test_pending_only_and_pr_mismatch(self):
         (self.state / "state.json").unlink(missing_ok=True)

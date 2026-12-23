@@ -223,7 +223,7 @@ async test "structured finding records keep the return event across identical ve
           "taskId": "TR1",
           "base": Json(BASE),
           "head": Json(HEAD_1),
-          "findingIds": ["B1"],
+          "findingIds": ["B1", "指摘1", "B:1"],
           "verdict": "changes",
           "evidence": "checked",
           "deliveryOutcome": "done",
@@ -261,6 +261,20 @@ async test "structured finding records keep the return event across identical ve
     )
     let current = { ..first, review_event: Some("second"), event: "update-2", }
     ignore(record_review_finding_in(ctx, current))
+    ignore(
+      record_review_finding_in(ctx, {
+        ..current,
+        event: "update-jp",
+        finding: "指摘1",
+      }),
+    )
+    ignore(
+      record_review_finding_in(ctx, {
+        ..current,
+        event: "update-colon",
+        finding: "B:1",
+      }),
+    )
 
     assert_true(
       @apptestkit.failure_of(() => {
