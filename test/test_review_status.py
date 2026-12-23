@@ -172,6 +172,11 @@ else:
         self.thread = {"error": "history unavailable"}
 
         self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.record["reviewProtocol"] = 2
+        unsupported = self.query(pr=None)
+
+        self.assertEqual((unsupported["status"], unsupported["verdict"]), ("unknown", "unknown"))
+        self.record["reviewProtocol"] = 1
         self.record["sent"]["tool"] = "create_thread"
 
         self.assertEqual(self.query(pr=None)["verdict"], "lgtm")

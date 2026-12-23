@@ -559,7 +559,7 @@ pub async fn review_status(
 
   if !(rs_field(matched.state, "reviewProtocol") is Null) {
     if rs_field(matched.state, "reviewProtocol") != Json::number(1) {
-      return rs_result(input, "answered", "unknown", reviewer, base)
+      return unknown()
     }
 
     let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
