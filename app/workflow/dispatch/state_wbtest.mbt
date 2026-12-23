@@ -363,3 +363,60 @@ async test "cancelled plans or revoked approvals cannot prepare a launch until r
     })
   }
 }
+
+///|
+async test "handoff includes unresolved blockers once and distinguishes unknown state" {
+  with_ledger(running(), l => {
+    let before = @store.read_regular_text(l.path)
+    let facts : Json = {
+      "request": "explicit",
+      "current": "blocked",
+      "included_today": false,
+      "actor": "本人",
+      "action": "確認",
+    }
+
+    assert_eq(l.run("handoff", facts), {
+      "result": {
+        "include": true,
+        "uncertain": false,
+        "actor": "本人",
+        "action": "確認",
+      },
+    })
+    let updates : Array[(String, Json)] = [
+      ("current", "resolved"),
+      ("current", "active"),
+      ("request", "cancelled"),
+      ("request", "automatic"),
+      ("included_today", true),
+    ]
+
+    for (key, value) in updates {
+      let copy = fields(facts).copy()
+      copy[key] = value
+      assert_eq(l.run("handoff", Json::object(copy)), {
+        "result": { "include": false },
+      })
+    }
+
+    fields(facts)["current"] = "unknown"
+
+    assert_eq(l.run("handoff", facts), {
+      "result": {
+        "include": true,
+        "uncertain": true,
+        "actor": "本人",
+        "action": "確認",
+      },
+    })
+
+    for key in ["action", "included_today"] {
+      let copy = fields(facts).copy()
+      copy.remove(key)
+      l.reject("handoff", Json::object(copy))
+    }
+
+    assert_eq(@store.read_regular_text(l.path), before)
+  })
+}
