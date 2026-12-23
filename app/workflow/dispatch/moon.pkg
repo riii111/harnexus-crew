@@ -5,6 +5,7 @@ import {
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/app/infra/store",
   "riii111/harnexus-crew/app/infra/which",
+  "riii111/harnexus-crew/app/workflow/delegation/request",
   "riii111/harnexus-crew/app/workflow/supervision/status",
   "riii111/harnexus-crew/app/workflow/supervision",
   "riii111/harnexus-crew/share/failure",

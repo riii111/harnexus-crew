@@ -616,6 +616,19 @@ fn reservation_assignment_conflict(
 }
 
 ///|
+fn launch_issue_key(value : String) -> String? raise @failure.TaskFailed {
+  let lower = value.to_lower()
+  if lower.has_prefix("https://github.com/") {
+    let fragment = lower.find("#").unwrap_or(lower.length())
+    let query = lower.find("?").unwrap_or(lower.length())
+    let end = if fragment < query { fragment } else { query }
+    return issue_key(lower[:end].to_owned(), [])
+  }
+
+  issue_key(lower, [])
+}
+
+///|
 fn reservation_launch_conflict(
   states : Json,
   candidate : Json,
@@ -633,12 +646,25 @@ fn reservation_launch_conflict(
 
     let request = @jsonio.field(record, "request")
     guard request is { "taskId": String(id), "documentRefs": Array(refs), .. } &&
+      !refs.is_empty() &&
       refs.all(reference => reference is String(_)) &&
       id != "" else {
       @failure.fail("launch identity unavailable")
     }
+    ignore(@request.check_single_line(id, "taskId"))
+
+    for reference in refs {
+      ignore(
+        @request.check_single_line(string(reference), "documentRefs entry"),
+      )
+    }
+
     let normalized = id.to_lower()
     if task_ids.contains(normalized) || identities.contains(normalized) {
+      @failure.fail("matching launch has no verified completion")
+    }
+
+    if launch_issue_key(id) is Some(key) && identities.contains(key) {
       @failure.fail("matching launch has no verified completion")
     }
 
@@ -651,7 +677,7 @@ fn reservation_launch_conflict(
         }
 
         for reference in refs {
-          if issue_key(string(reference), []) is Some(key) && key == identity {
+          if launch_issue_key(string(reference)) is Some(key) && key == identity {
             @failure.fail("matching launch has no verified completion")
           }
         }

@@ -530,3 +530,58 @@ test "reservation references require the complete issue number" {
     assert_false(reference_text(value, key, "org/repo"))
   }
 }
+
+///|
+test "reservation launch identity checks URL variants and rejects missing references" {
+  let candidate = reservation_candidate(
+    observe_policy(),
+    "org/repo#7",
+    "morning",
+  )
+  let bad_requests : Array[Json] = [
+    {
+      "taskId": "other",
+      "documentRefs": ["https://github.com/org/repo/issues/7#issuecomment-123"],
+    },
+    {
+      "taskId": "other",
+      "documentRefs": ["https://github.com/org/repo/issues/7/?view=1#detail"],
+    },
+    {
+      "taskId": "https://github.com/org/repo/issues/7",
+      "documentRefs": ["/tmp/design.md"],
+    },
+    { "taskId": "other", "documentRefs": [] },
+    { "taskId": "other", "documentRefs": [""] },
+    { "taskId": "other", "documentRefs": ["   "] },
+  ]
+
+  for file in ["state.json", "pending.json"] {
+    for request in bad_requests {
+      let record : Json = { "request": request }
+      let states = Json::object(
+        Map::from_array([("/state/launch/example/" + file, record)]),
+      )
+
+      let rejected = try {
+        reservation_launch_conflict(states, candidate)
+        false
+      } catch {
+        _ => true
+      }
+
+      assert_true(rejected)
+    }
+
+    let other : Json = {
+      "request": {
+        "taskId": "https://github.com/org/repo/issues/70",
+        "documentRefs": ["https://github.com/org/repo/issues/70?view=1#comment"],
+      },
+    }
+    let states = Json::object(
+      Map::from_array([("/state/launch/example/" + file, other)]),
+    )
+    reservation_launch_conflict(states, candidate)
+  }
+}
