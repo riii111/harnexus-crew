@@ -44,9 +44,10 @@
 - **レビュー:** Worker が自分のスレッドから `harnexus-crew review --autonomy-generation GENERATION --request REVIEW_REQUEST` を実行する。
   Worker とレビュアーの手順は起動時の指示文に入る。
   親からレビューを起動しない。
-- **差し戻し:** 親から `harnexus autonomy continue` の標準入力に `{generation,eventId,threadId,prompt}` を渡す。
+- **差し戻し:** 親から `harnexus autonomy send --request /absolute/path/request.json` を実行する。JSON は `{threadId,prompt}` とし、本人所有のモード 0600 の絶対パス .json ファイルに 128 KiB 以下で保存する。Cursorではホスト提供の `autonomy_send` に同じ JSON を渡す。
   `threadId` は対象の子。
-  一度の指示には同じ `eventId` を使う。
+  作成例: サンドボックス内で `umask 077` を指定してから新規ファイルに JSON を書き、送信は別のコマンドで行う。
+  未送信と確認された再試行には同じファイルと内容を使う。
 
 ## 未完了案件の再確認
 
