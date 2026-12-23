@@ -557,6 +557,43 @@ pub async fn review_status(
     return unknown()
   }
 
+  if !(rs_field(matched.state, "reviewProtocol") is Null) {
+    if rs_field(matched.state, "reviewProtocol") != Json::number(1) {
+      return unknown()
+    }
+
+    let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
+    let result = structured_result(run, matched, @env.now().to_double())
+    let latest = rs_matches(@status.state_command(env), input)
+    if !(latest is [fresh] &&
+      fresh.path == matched.path &&
+      fresh.state == matched.state &&
+      fresh.pending == matched.pending &&
+      fresh.findings == matched.findings) {
+      return unknown()
+    }
+
+    return match result {
+      Ok(record) =>
+        rs_result(
+          input,
+          "answered",
+          @jsonio.as_text(rs_field(record, "verdict")),
+          reviewer,
+          base,
+        )
+      Err(reason) =>
+        rs_result(
+          input,
+          "unknown",
+          "unknown",
+          reviewer,
+          base,
+          reason=Some(reason),
+        )
+    }
+  }
+
   let acknowledged_turn = match rs_contents(sent_answer) {
     Some(content) => rs_text(content, "turnId")
     None => None
@@ -578,42 +615,6 @@ pub async fn review_status(
   }
 
   guard answer is Some((text, turn)) else { return unknown() }
-
-  if !(rs_field(matched.state, "reviewProtocol") is Null) {
-    if rs_field(matched.state, "reviewProtocol") != Json::number(1) {
-      return rs_result(input, "answered", "unknown", reviewer, base)
-    }
-
-    let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
-    let result = structured_result(run, matched, @env.now().to_double())
-    let latest = rs_matches(@status.state_command(env), input)
-    if !(latest is [fresh] &&
-      fresh.state == matched.state &&
-      fresh.pending == matched.pending &&
-      fresh.findings == matched.findings) {
-      return unknown()
-    }
-
-    return match result {
-      Ok(record) =>
-        rs_result(
-          input,
-          "answered",
-          @jsonio.as_text(rs_field(record, "verdict")),
-          reviewer,
-          base,
-        )
-      Err(reason) =>
-        rs_result(
-          input,
-          "answered",
-          "unknown",
-          reviewer,
-          base,
-          reason=Some(reason),
-        )
-    }
-  }
 
   if !text.contains(comparison) || !text.contains(input.head) {
     return unknown()
