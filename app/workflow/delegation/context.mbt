@@ -5,6 +5,7 @@ priv struct Context {
   recover_child : async (Map[String, Json]) -> @bridge.CallAnswer noraise
   origin : async (String) -> Bool raise @failure.TaskFailed
   history : async (String) -> Json? noraise
+  review_protocol : async (String, Json?) -> Json? noraise
   /// The project a reviewer is started in.
   review_project : async (String) -> String raise @failure.TaskFailed
   probe : @request.FileProbe
@@ -30,6 +31,9 @@ fn Context::of_env(
     origin: thread => @bridge.delegated_origin(env, which("harnexus"), thread),
     history: parent => {
       @bridge.read_autonomy_history(env, which("harnexus"), parent)
+    },
+    review_protocol: (op, payload) => {
+      @bridge.review_protocol_command(env, which("harnexus"), op, payload)
     },
     review_project: caller => @host.find_codex_review_project(env, caller),
     probe: @request.FileProbe::of_machine(),

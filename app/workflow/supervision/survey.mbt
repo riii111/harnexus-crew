@@ -261,6 +261,7 @@ async fn overview(
   actor : String?,
   everything : Bool,
   metrics~ : Array[Json]? = Some([]),
+  read_states~ : () -> Json raise @failure.TaskFailed = () => Json::null(),
 ) -> Json raise @failure.TaskFailed {
   let now = clock()
   let monitor = Monitor::new(manifest, state, run, clock)
@@ -290,6 +291,8 @@ async fn overview(
     metrics,
     now * 1000,
     gaps,
+    run,
+    read_states,
   )
   let incomplete = !gaps.is_empty() ||
     report.rows.any(row => {

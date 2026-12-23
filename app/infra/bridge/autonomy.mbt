@@ -58,3 +58,37 @@ pub async fn read_autonomy_history(
     _ => None
   }
 }
+
+///|
+pub async fn review_protocol_command(
+  env : @environment.Env,
+  binary : String?,
+  operation : String,
+  payload : Json?,
+) -> Json? noraise {
+  guard binary is Some(path) else { return None }
+  let run = @process.run_process(
+    path,
+    ["autonomy", operation],
+    match payload {
+      Some(value) => value.stringify()
+      None => ""
+    },
+    cwd=env.home(),
+    env=env.to_map(),
+    timeout_ms=30000,
+    kill_grace_ms=5000,
+  ) catch {
+    _ => return None
+  }
+  guard run.ended is Exit else { return None }
+  let answer = @jsonio.parse(@text.js_trim(run.stdout)) catch {
+    _ => return None
+  }
+
+  if run.status != 0 {
+    return None
+  }
+
+  Some(answer)
+}

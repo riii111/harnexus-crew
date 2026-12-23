@@ -863,3 +863,95 @@ async test "resolving after history was saved retains one refusal and one retry"
     },
   )
 }
+
+///|
+async test "structured reviews register before sending and repeat a head with a new request" {
+  with_rig(
+    "structured-review",
+    [done("child"), done("reviewer"), done("reviewer")],
+    rig => {
+      let review = rig.review_child(rig.context([]))
+      let worker = rig.context([("CODEX_THREAD_ID", "child")])
+      let registrations : Array[Json] = []
+      let findings : Ref[Json] = Ref([])
+      let ctx = {
+        ..worker,
+        review_protocol: (operation, input) => {
+          match operation {
+            "review-capabilities" => Some({ "reviewProtocol": 1 })
+            "review-register" => {
+              registrations.push(input.unwrap())
+              Some({ "registered": true })
+            }
+            "review-status" => {
+              guard registrations[0] is Object(saved) else { return None }
+              let returned = saved.copy()
+              returned["reviewerThreadId"] = "reviewer"
+              returned["findingIds"] = findings.val
+              returned["deliveryOutcome"] = "done"
+              returned["verdict"] = "lgtm"
+              returned["evidence"] = "checked"
+              Some(Json::object(returned))
+            }
+            _ => None
+          }
+        },
+      }
+      ignore(review_autonomously(ctx, review))
+      findings.val = ["B1"]
+
+      assert_true(
+        @apptestkit.failure_of(() => review_autonomously(ctx, review)).contains(
+          "record each previous finding",
+        ),
+      )
+      assert_eq(rig.calls.length(), 2)
+      findings.val = []
+      ignore(review_autonomously(ctx, review))
+
+      assert_eq(registrations.length(), 2)
+      assert_eq(rig.calls.length(), 3)
+      assert_true(
+        @jsonio.field(registrations[0], "head") ==
+        @jsonio.field(registrations[1], "head"),
+      )
+      assert_true(
+        @jsonio.field(registrations[0], "eventId") !=
+        @jsonio.field(registrations[1], "eventId"),
+      )
+      assert_true(
+        @jsonio.field(registrations[0], "requestEventId") !=
+        @jsonio.field(registrations[1], "requestEventId"),
+      )
+    },
+  )
+}
+
+///|
+async test "unknown registration cannot fall back after the pending request is released" {
+  with_rig("registration-unknown", [done("child"), done("reviewer")], rig => {
+    let review = rig.review_child(rig.context([]))
+    let worker = rig.context([("CODEX_THREAD_ID", "child")])
+    let protocol : Ref[Int32] = Ref(1)
+    let ctx = {
+      ..worker,
+      review_protocol: (operation, _) => {
+        if operation == "review-capabilities" {
+          Some({ "reviewProtocol": Json::number(protocol.val.to_double()) })
+        } else {
+          None
+        }
+      },
+    }
+    let failure = @apptestkit.failure_of(() => review_autonomously(ctx, review))
+
+    assert_true(failure.contains("result is unknown"))
+    assert_eq(rig.calls.length(), 1)
+    ignore(resolve_in(ctx, { request: review, sent: false, thread_id: None, }))
+    protocol.val = 0
+    let fallback = @apptestkit.failure_of(() => review_autonomously(ctx, review))
+
+    assert_true(fallback.contains("do not fall back"))
+    assert_eq(rig.calls.length(), 1)
+  })
+}

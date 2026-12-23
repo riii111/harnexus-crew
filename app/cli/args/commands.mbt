@@ -96,6 +96,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
       {
         "request": Text,
         "event": Text,
+        "review-event": Text,
         "finding": Text,
         "base": Text,
         "head": Text,
@@ -155,6 +156,7 @@ fn build_command(
       ReviewRecord({
         request: require_text(options, "request"),
         event: require_text(options, "event"),
+        review_event: options.text("review-event"),
         finding: require_text(options, "finding"),
         base: require_text(options, "base"),
         head: require_text(options, "head"),

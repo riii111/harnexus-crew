@@ -37,6 +37,7 @@ pub async fn monitor(
         actor,
         everything,
         metrics=review_metrics(env),
+        read_states=() => @status.state_command(env),
       )
     Run =>
       @store.with_monitor_state(input.state, state => {

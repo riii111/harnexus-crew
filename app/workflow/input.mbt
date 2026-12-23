@@ -69,6 +69,7 @@ pub(all) struct MonitorInput {
 pub(all) struct ReviewRecordInput {
   request : String
   event : String
+  review_event : String?
   finding : String
   base : String
   head : String

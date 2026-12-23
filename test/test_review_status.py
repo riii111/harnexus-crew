@@ -1,5 +1,6 @@
 """Exercise the read-only review-status contract through the native CLI."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,7 @@ class ReviewStatus(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.state = self.root / "state/harnexus-crew/review/key"
         self.state.mkdir(parents=True)
+        self.metrics_enabled = True
         self.metrics = self.root / "state/review-metrics/reviews.jsonl"
         self.metrics.parent.mkdir(parents=True)
         self.bin = self.root / "bin"
@@ -33,10 +35,16 @@ class ReviewStatus(unittest.TestCase):
         bridge = self.bin / "harnexus"
         bridge.write_text("""#!/usr/bin/env python3
 import json, os, sys
-request = json.load(sys.stdin)
-assert sys.argv[1:] == ["call"] and request["tool"] == "read_thread"
-data = json.load(open(os.environ["BRIDGE_RESPONSE"]))
-print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
+if sys.argv[1:] == ["autonomy", "history", "parent"]:
+    print(os.environ["TEST_HISTORY"])
+elif sys.argv[1:] == ["autonomy", "review-status"]:
+    json.load(sys.stdin)
+    print(os.environ["TEST_VERDICT"])
+else:
+    request = json.load(sys.stdin)
+    assert sys.argv[1:] == ["call"] and request["tool"] == "read_thread"
+    data = json.load(open(os.environ["BRIDGE_RESPONSE"]))
+    print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
 """)
         bridge.chmod(0o755)
         self.bridge_response = self.root / "thread.json"
@@ -63,7 +71,12 @@ print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
     def query(self, records=None, pr=PR):
         (self.state / "state.json").write_text(json.dumps(self.record))
         self.bridge_response.write_text(json.dumps(self.thread))
-        self.metrics.write_text("".join(json.dumps(m) + "\n" for m in (records or [self.metric])))
+
+        if self.metrics_enabled:
+            self.metrics.write_text("".join(json.dumps(m) + "\n" for m in (records or [self.metric])))
+        else:
+            self.metrics.unlink(missing_ok=True)
+
         args = [require_binary("HARNEXUS_CREW_NATIVE"), "review-status", "--task", TASK,
                 "--worker", WORKER, "--head", HEAD]
 
@@ -115,6 +128,63 @@ print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
         (self.state / "findings.json").write_text(json.dumps([finding, dict(finding, resolution="resolved")]))
 
         self.assertEqual(self.query()["verdict"], "unknown")
+
+    def test_structured_review_without_metrics_and_same_head_repeat(self):
+        self.metrics_enabled = False
+        parent, generation, task, project = "parent", "generation", "7", "project"
+        round_number = 2
+        key = json.dumps([parent, generation, task, WORKER, round_number, BASE, HEAD], separators=(",", ":"))
+        event = "crew-return-" + hashlib.sha256(key.encode()).hexdigest()
+        request_event = "request-2"
+        self.record.update(parentThreadId=parent, autonomyGeneration=generation,
+                           autonomyReturnEventId=event, autonomyReturnRound=round_number,
+                           autonomyEventId=request_event, autonomyBound=True, reviewProtocol=1)
+        self.record["candidate"]["projectId"] = project
+        launch_key = hashlib.sha256(f"{project}\n{task}".encode()).hexdigest()[:16]
+        launch = self.root / "state/harnexus-crew/launch" / launch_key
+        launch.mkdir(parents=True)
+        (launch / "state.json").write_text(json.dumps({"threadId": WORKER, "parentThreadId": parent,
+                                                       "autonomyGeneration": generation}))
+        self.env["TEST_HISTORY"] = json.dumps([
+            {"generation": generation, "eventId": request_event, "caller": WORKER,
+             "kind": "continue", "outcome": "done"},
+            {"generation": generation, "eventId": event, "caller": REVIEWER,
+             "kind": "event", "outcome": "done"},
+        ])
+        returned = {"parentThreadId": parent, "generation": generation, "eventId": event,
+                    "requestEventId": request_event, "workerThreadId": WORKER,
+                    "reviewerThreadId": REVIEWER, "taskId": task, "base": BASE, "head": HEAD,
+                    "verdict": "lgtm", "findingIds": [], "evidence": "checked", "deliveryOutcome": "done", "at": 12000}
+        self.env["TEST_VERDICT"] = json.dumps(returned)
+
+        self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.env["TEST_VERDICT"] = json.dumps(dict(returned, requestEventId="request-1"))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        self.env["TEST_VERDICT"] = json.dumps(dict(returned, findingIds=["B1"]))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        old_finding = {"taskId": task, "worker": WORKER, "reviewer": REVIEWER, "finding": "B1",
+                       "base": BASE, "head": HEAD, "reviewEventId": "old-return", "decision": "accepted",
+                       "resolution": "resolved", "at": "2026-12-22T00:00:00.000Z"}
+        findings = self.state / "findings.json"
+        findings.write_text(json.dumps([old_finding]))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        findings.write_text(json.dumps([old_finding, dict(old_finding, reviewEventId=event)]))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        findings.write_text(json.dumps([old_finding, dict(old_finding, reviewEventId=event, resolution="unresolved")]))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "changes")
+        self.env["TEST_HISTORY"] = "[]"
+        self.env["TEST_VERDICT"] = json.dumps(returned)
+        findings.write_text(json.dumps([old_finding, dict(old_finding, reviewEventId=event)]))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "lgtm")
+        self.env["TEST_VERDICT"] = json.dumps(dict(returned, deliveryOutcome="pending"))
+
+        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
 
     def test_pending_only_and_pr_mismatch(self):
         (self.state / "state.json").unlink(missing_ok=True)

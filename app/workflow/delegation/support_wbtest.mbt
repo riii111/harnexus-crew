@@ -73,6 +73,7 @@ fn Rig::context(self : Rig, extra : Array[(String, String)]) -> Context {
     recover_child: fields => (ports.call)("w1", "autonomy_recover", fields),
     origin: _ => false,
     history: _ => None,
+    review_protocol: (_, _) => Some({ "reviewProtocol": 0 }),
     review_project: _ => "p-review",
     probe: {
       path_exists: _ => true,

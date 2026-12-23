@@ -136,12 +136,14 @@ fn verdict_for(
 }
 
 ///|
-fn attach_verdicts(
+async fn attach_verdicts(
   evidence : Array[Json],
   metrics : Array[Json]?,
   now : Double,
   gaps : Array[Json],
-) -> Unit {
+  run : Query,
+  read_states : () -> Json raise @failure.TaskFailed,
+) -> Unit raise @failure.TaskFailed {
   for entry in evidence {
     guard entry
       is {
@@ -168,7 +170,29 @@ fn attach_verdicts(
         continue
       }
 
-      match verdict_for(task, url, review, metrics, now) {
+      let files = read_states()
+      let matched = monitor_review_match(files, task, review)
+      let verdict = match matched {
+        Some(item) if !(@jsonio.field(item.state, "reviewProtocol") is Null) =>
+          if @jsonio.field(review, "requestConfirmed") is True &&
+            @jsonio.field(review, "turn") == Json::string("completed") &&
+            @jsonio.field(review, "return") == Json::string("processed") {
+            let result = structured_result(run, item, now)
+
+            match monitor_review_match(read_states(), task, review) {
+              Some(fresh) if fresh.state == item.state &&
+                fresh.pending == item.pending &&
+                fresh.findings == item.findings => result
+              _ => Err("request_changed")
+            }
+          } else {
+            Err("return_unconfirmed")
+          }
+        None if files is Object(_) => Err("request_unconfirmed")
+        _ => verdict_for(task, url, review, metrics, now)
+      }
+
+      match verdict {
         Ok(record) =>
           for key in ["verdict", "source", "at"] {
             fields[key] = @jsonio.field(record, key)

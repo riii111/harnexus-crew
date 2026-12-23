@@ -288,10 +288,11 @@ harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/
 | `unreadableDocuments` | この端末の絶対パスのうち読めない資料。URLは確かめない                         |
 | `impact`              | 依頼に書かれた[影響の調査結果と条件](#影響の調査結果と条件)                   |
 
-`monitor list` は `$XDG_STATE_HOME/review-metrics/reviews.jsonl`（未設定時は `~/.local/state/review-metrics/reviews.jsonl`）を読み取る。
+旧方式の `monitor list` は `$XDG_STATE_HOME/review-metrics/reviews.jsonl`（未設定時は `~/.local/state/review-metrics/reviews.jsonl`）を読み取る。
 PRのリポジトリ、管理元（`documentRefs` の先頭）、タスクID、レビュー担当が一致する記録のうち、依頼時刻より後で一覧取得開始時までの判定が1件で、根拠の識別子に重複がない場合に照合する。
 依頼のbase・headと判定のbase・headが一致し、PRの現行headも同じで、返却が処理済みか、履歴にない返却を手動で確認済みの場合に判定を表示する。
 依頼時刻がない旧版の記録や照合不能な判定は、必要な原文を確認する。
+構造化レビューはホストの固定 ID の返却記録と送達結果、`review-record` の指摘記録を照合し、計測ファイルには依存しない。未記録の指摘や未確認の送達があれば合格を表示しない。
 返却の確認だけでは合格を示さない。判定は通知や停滞の判定には使わない。
 
 依頼にPRのURLがあれば、そのPRの現行版だけで根拠と条件を照合する。

@@ -571,6 +571,29 @@ pub async fn review_status(
     return unknown()
   }
 
+  if !(rs_field(matched.state, "reviewProtocol") is Null) {
+    if rs_field(matched.state, "reviewProtocol") != Json::number(1) {
+      return rs_result(input, "answered", "unknown", reviewer, base)
+    }
+
+    let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
+    let result = structured_result(run, matched, @env.now().to_double())
+    let latest = rs_matches(@status.state_command(env), input)
+    if !(latest is [fresh] &&
+      fresh.state == matched.state &&
+      fresh.pending == matched.pending &&
+      fresh.findings == matched.findings) {
+      return unknown()
+    }
+
+    let verdict = match result {
+      Ok(record) => @jsonio.as_text(rs_field(record, "verdict"))
+      Err(_) => "unknown"
+    }
+
+    return rs_result(input, "answered", verdict, reviewer, base)
+  }
+
   let url = match input.pr {
     Some(pr) => Some(pr)
     None => rs_text(matched.candidate, "prUrl")

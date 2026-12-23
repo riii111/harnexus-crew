@@ -97,7 +97,9 @@ async fn record_review_finding_in(
   let decision = decision_of(args.decision)
   let resolution = resolution_of(args.resolution)
 
-  if !valid_record_id(args.event) || !valid_record_id(args.finding) {
+  if !valid_record_id(args.event) ||
+    !valid_record_id(args.finding) ||
+    (args.review_event is Some(event) && !valid_record_id(event)) {
     @failure.fail(
       "event and finding must be 1 to 128 ASCII letters, digits, '.', '_' or '-'",
     )
@@ -143,6 +145,60 @@ async fn record_review_finding_in(
       @failure.fail("no confirmed review for this worker and task")
     }
     let path = "\{directory}/findings.json"
+
+    if args.review_event is Some(event) {
+      let registered = @store.read_json_or_null(
+        "\{directory}/protocol-\{event}.json",
+      )
+
+      if @jsonio.field(registered, "eventId") != Json::string(event) ||
+        @jsonio.field(registered, "workerThreadId") != Json::string(caller) ||
+        @jsonio.field(registered, "taskId") != Json::string(request.task_id) ||
+        @jsonio.field(registered, "base") != Json::string(args.base) ||
+        @jsonio.field(registered, "head") != Json::string(args.head) {
+        @failure.fail(
+          "review-event does not identify this worker and review version",
+        )
+      }
+
+      guard registered
+        is {
+          "parentThreadId": String(parent),
+          "generation": String(generation),
+          "requestEventId": String(request_event),
+          ..
+        } else {
+        @failure.fail("review-event registration is incomplete")
+      }
+      let result = (ctx.review_protocol)(
+        "review-status",
+        Some({
+          "parentThreadId": Json::string(parent),
+          "generation": Json::string(generation),
+          "eventId": Json::string(event),
+        }),
+      )
+      guard result is Some(returned) &&
+        @jsonio.field(returned, "parentThreadId") == Json::string(parent) &&
+        @jsonio.field(returned, "generation") == Json::string(generation) &&
+        @jsonio.field(returned, "eventId") == Json::string(event) &&
+        @jsonio.field(returned, "requestEventId") == Json::string(request_event) &&
+        @jsonio.field(returned, "workerThreadId") == Json::string(caller) &&
+        @jsonio.field(returned, "reviewerThreadId") == Json::string(reviewer) &&
+        @jsonio.field(returned, "taskId") == Json::string(request.task_id) &&
+        @jsonio.field(returned, "base") == Json::string(args.base) &&
+        @jsonio.field(returned, "head") == Json::string(args.head) &&
+        @jsonio.field(returned, "deliveryOutcome") == Json::string("done") &&
+        @jsonio.field(returned, "verdict")
+        is String("lgtm" | "changes" | "pending") &&
+        @jsonio.field(returned, "evidence") is String(evidence) &&
+        !evidence.trim().is_empty() &&
+        @jsonio.field(returned, "findingIds") is Array(ids) &&
+        ids.contains(Json::string(args.finding)) else {
+        @failure.fail("review-event return or finding is unconfirmed")
+      }
+    }
+
     let expected : Map[String, Json] = {
       "event": Json::string(args.event),
       "finding": Json::string(args.finding),
@@ -153,6 +209,10 @@ async fn record_review_finding_in(
       "taskId": Json::string(request.task_id),
       "worker": Json::string(caller),
       "reviewer": Json::string(reviewer),
+    }
+
+    if args.review_event is Some(event) {
+      expected["reviewEventId"] = Json::string(event)
     }
 
     let events = match @store.read_json_or_null(path) {
@@ -196,9 +256,22 @@ async fn record_review_finding_in(
       if finding == args.finding &&
         head == args.head &&
         base == args.base &&
-        named_reviewer == reviewer {
+        named_reviewer == reviewer &&
+        value_of(old, "reviewEventId") == value_of(expected, "reviewEventId") {
         prior = true
       }
+    }
+
+    if !prior &&
+      args.review_event is None &&
+      @jsonio.field(state, "reviewProtocol") == Json::number(1) {
+      @failure.fail("--review-event is required for a structured review")
+    }
+
+    if !prior &&
+      args.review_event is Some(event) &&
+      @jsonio.field(state, "autonomyReturnEventId") != Json::string(event) {
+      @failure.fail("an earlier review requires an existing finding record")
     }
 
     if !prior && !(args.head == current_head && args.base == current_base) {
