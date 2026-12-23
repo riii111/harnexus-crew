@@ -357,3 +357,27 @@ async test "delegation closes the plan and approval once" {
     assert_eq(l.read(), first)
   })
 }
+
+///|
+async test "cancelled plans or revoked approvals cannot prepare a launch until replanned" {
+  for result in ["plan_cancelled", "approval_revoked"] {
+    let item = ready()
+    array(fields(item)["attempts"]).push({ "result": Json(result) })
+    with_ledger(item, l => {
+      @store.prepare_directory(@path.dirname(l.request))
+      @store.write_atomic(l.request, "existing request")
+      l.reject("prepare_launch", launch_facts())
+      let current = l.read()
+      array(fields(current)["attempts"]).push({ "result": "planned" })
+      array(fields(current)["attempts"]).push({ "result": "approved" })
+      @store.write_atomic(l.path, current.stringify())
+      @store.prepare_directory(@path.dirname(l.memo))
+      @store.write_atomic(l.memo, "sample")
+
+      assert_eq(l.run("prepare_launch", launch_facts()), {
+        "result": "prepared",
+        "request": Json(l.request),
+      })
+    })
+  }
+}
