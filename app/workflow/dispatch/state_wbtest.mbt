@@ -366,13 +366,13 @@ async test "cancelled plans or revoked approvals cannot prepare a launch until r
     with_ledger(item, l => {
       @store.prepare_directory(@path.dirname(l.request))
       @store.write_atomic(l.request, "existing request")
+      @store.prepare_directory(@path.dirname(l.memo))
+      @store.write_atomic(l.memo, "sample")
       l.reject("prepare_launch", launch_facts())
       let current = l.read()
       array(fields(current)["attempts"]).push({ "result": "planned" })
       array(fields(current)["attempts"]).push({ "result": "approved" })
       @store.write_atomic(l.path, current.stringify())
-      @store.prepare_directory(@path.dirname(l.memo))
-      @store.write_atomic(l.memo, "sample")
 
       assert_eq(l.run("prepare_launch", launch_facts()), {
         "result": "prepared",
