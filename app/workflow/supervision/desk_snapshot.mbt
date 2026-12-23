@@ -29,15 +29,20 @@ fn desk_snapshot_matches_report(
     String(id) if id == worker => @jsonio.field(record, "workerPayload")
     _ => return false
   }
+
   let saved = @jsonio.field(progress, "questions")
   guard report_questions(saved) && saved is Array(items) else { return false }
+
   let visible = items.filter(item => {
     @jsonio.field(item, "recipient") == Json::string("person")
   })
+
   if visible.length() != questions.length() {
     return false
   }
+
   let seen : Set[String] = Set([])
+
   for question in questions {
     guard question
       is {
@@ -54,15 +59,18 @@ fn desk_snapshot_matches_report(
     }
     seen.add(id)
     let distinct : Set[String] = Set([])
+
     for option in options {
       guard option is String(text) && !distinct.contains(text) else {
         return false
       }
       distinct.add(text)
     }
+
     let matches = visible.filter(item => {
       @jsonio.field(item, "id") == Json::string(id)
     })
+
     guard matches is [item] &&
       @jsonio.field(item, "text") == Json::string(body) &&
       @jsonio.field(item, "options") is Array(saved_options) &&
@@ -70,5 +78,6 @@ fn desk_snapshot_matches_report(
       return false
     }
   }
+
   true
 }

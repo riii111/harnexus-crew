@@ -46,6 +46,7 @@ fn desk_test_snapshot() -> Json {
 test "snapshot binds person questions to the saved worker and report version" {
   let original = desk_test_snapshot()
   let record = desk_test_record()
+
   assert_true(desk_snapshot_matches_report("p", original, record))
   guard original is Object(fields) else { fail("fixture") }
   let identity_changes : Array[(String, Json)] = [
@@ -53,11 +54,13 @@ test "snapshot binds person questions to the saved worker and report version" {
     ("workerThreadId", "other"),
     ("reportRevision", 3),
   ]
+
   for (key, value) in identity_changes {
     let copy = fields.copy()
     copy[key] = value
     assert_false(desk_snapshot_matches_report("p", Json::object(copy), record))
   }
+
   let changes : Array[Json] = [
     {
       "taskId": "T",
@@ -118,6 +121,7 @@ test "snapshot binds person questions to the saved worker and report version" {
       ],
     },
   ]
+
   for changed in changes {
     assert_false(desk_snapshot_matches_report("p", changed, record))
   }
@@ -136,6 +140,7 @@ test "parent-only task uses its parent as the Desk worker" {
   guard snapshot is Object(snapshot_fields) else { fail("invalid fixture") }
   let self_snapshot = snapshot_fields.copy()
   self_snapshot["workerThreadId"] = "p"
+
   assert_true(
     desk_snapshot_matches_report(
       "p",
@@ -175,5 +180,6 @@ test "duplicate option labels are ambiguous even when report and registration ag
       },
     ],
   }
+
   assert_false(desk_snapshot_matches_report("p", snapshot, Json::object(copy)))
 }

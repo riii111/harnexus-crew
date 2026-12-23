@@ -8,6 +8,10 @@ USAGE = {
     "review-status": "  harnexus-crew review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]",
     "reports": "  harnexus-crew reports [--parent THREAD --generation ID [--task-id ID] [--selection JSON]]",
     "report-write": "  harnexus-crew report-write --input JSON",
+    "desk-get": "  harnexus-crew desk-get < JSON",
+    "desk-register": "  harnexus-crew desk-register < JSON",
+    "desk-send": "  harnexus-crew desk-send < JSON",
+    "desk-status": "  harnexus-crew desk-status < JSON",
     "state": "  harnexus-crew state [--request REQUEST [--compact] | --parent THREAD --generation ID]",
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",
@@ -26,7 +30,7 @@ FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/i
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, desk-get, desk-register, desk-send, desk-status, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
 )
 
 ROWS = [
@@ -39,6 +43,6 @@ ROWS = [
         argv=["launch"],
     ),
 ]
-for command in ["check", "environment", "launch", "name", "resolve", "review", "review-record", "reports", "report-write", "state", "watch"]:
+for command in ["check", "environment", "launch", "name", "resolve", "review", "review-record", "reports", "report-write", "desk-get", "desk-register", "desk-send", "desk-status", "state", "watch"]:
     text = "usage:\n" + USAGE[command] + "\n" + FOOTER
     ROWS.append(g.help("help-" + command, r.result(0, stdout=text), argv=[command, "--help"]))

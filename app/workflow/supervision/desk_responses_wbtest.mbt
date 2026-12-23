@@ -76,6 +76,7 @@ async test "Desk get confirms registered question against report and rejects cha
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut changed = false
   let mut capable = true
+
   let call : Query = (argv, _) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -92,14 +93,17 @@ async test "Desk get confirms registered question against report and rejects cha
         let record = desk_test_record()
         guard record is Object(fields) else { @failure.fail("fixture") }
         let copy = fields.copy()
+
         if changed {
           copy["revision"] = 3
         }
+
         { "exit": 0, "body": { "records": [Json::object(copy)] } }
       }
       _ => @failure.fail("unexpected host call")
     }
   }
+
   let result = desk_action_in(
     "desk-get",
     desk_key(),
@@ -110,6 +114,7 @@ async test "Desk get confirms registered question against report and rejects cha
     root,
     true,
   )
+
   assert_eq(result, desk_registration())
   changed = true
   let stale = Some(
@@ -126,6 +131,7 @@ async test "Desk get confirms registered question against report and rejects cha
   ) catch {
     _ => None
   }
+
   assert_true(stale is None)
   changed = false
   capable = false
@@ -143,6 +149,7 @@ async test "Desk get confirms registered question against report and rejects cha
   ) catch {
     _ => None
   }
+
   assert_true(unsupported is None)
 }
 
@@ -152,6 +159,7 @@ async test "unknown delivery remains blocked across calls and no new event is se
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut sends = 0
   let mut outcome = "not_recorded"
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -171,16 +179,19 @@ async test "unknown delivery remains blocked across calls and no new event is se
         }
       ["autonomy", "desk-send"] => {
         sends += 1
+
         if !(payload is Some(body) &&
           @jsonio.field(body, "reportRevision") is Null) {
           @failure.fail("incorrect host input")
         }
+
         outcome = "unknown"
         { "exit": 0, "body": { "outcome": "unknown" } }
       }
       _ => @failure.fail("unexpected host call")
     }
   }
+
   let result = desk_action_in(
     "desk-send",
     desk_send_input("one"),
@@ -191,7 +202,9 @@ async test "unknown delivery remains blocked across calls and no new event is se
     root,
     true,
   )
+
   assert_true(result is { "outcome": "unknown", .. })
+
   for event in ["one", "two"] {
     let blocked = Some(
       desk_action_in(
@@ -209,6 +222,7 @@ async test "unknown delivery remains blocked across calls and no new event is se
     }
     assert_true(blocked is None)
   }
+
   assert_eq(sends, 1)
 }
 
@@ -218,6 +232,7 @@ async test "only the same operation can retry a confirmed not_sent outcome" {
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut sends = 0
   let mut outcome = "not_recorded"
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -243,6 +258,7 @@ async test "only the same operation can retry a confirmed not_sent outcome" {
       _ => @failure.fail("unexpected host call")
     }
   }
+
   ignore(
     desk_action_in(
       "desk-send",
@@ -269,6 +285,7 @@ async test "only the same operation can retry a confirmed not_sent outcome" {
   ) catch {
     _ => None
   }
+
   assert_true(different is None)
   ignore(
     desk_action_in(
@@ -294,6 +311,7 @@ async test "only the same operation can retry a confirmed not_sent outcome" {
       true,
     ),
   )
+
   assert_eq(sends, 2)
 }
 
@@ -302,6 +320,7 @@ async test "disabled sends and mismatched status identities cannot reach the hos
   let root = @testkit.scratch("desk-disabled")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut calls = 0
+
   let call : Query = (argv, _) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -323,6 +342,7 @@ async test "disabled sends and mismatched status identities cannot reach the hos
       _ => @failure.fail("unexpected call")
     }
   }
+
   let disabled = Some(
     desk_action_in(
       "desk-send",
@@ -337,6 +357,7 @@ async test "disabled sends and mismatched status identities cannot reach the hos
   ) catch {
     _ => None
   }
+
   assert_true(disabled is None)
   let mismatched = Some(
     desk_action_in(
@@ -352,6 +373,7 @@ async test "disabled sends and mismatched status identities cannot reach the hos
   ) catch {
     _ => None
   }
+
   assert_true(mismatched is None)
   assert_eq(calls, 0)
 }
@@ -362,6 +384,7 @@ async test "a nonzero send with not_sent text stays unknown until status confirm
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut sends = 0
   let mut status = "not_recorded"
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -387,6 +410,7 @@ async test "a nonzero send with not_sent text stays unknown until status confirm
       _ => @failure.fail("unexpected call")
     }
   }
+
   let first = Some(
     desk_action_in(
       "desk-send",
@@ -401,6 +425,7 @@ async test "a nonzero send with not_sent text stays unknown until status confirm
   ) catch {
     _ => None
   }
+
   assert_true(first is None)
   let second = Some(
     desk_action_in(
@@ -416,6 +441,7 @@ async test "a nonzero send with not_sent text stays unknown until status confirm
   ) catch {
     _ => None
   }
+
   assert_true(second is None)
   assert_eq(sends, 1)
 }
@@ -449,6 +475,7 @@ async test "parent-only registration is restricted to the parent and tied to sel
     ],
   }
   let mut registered = 0
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -460,12 +487,14 @@ async test "parent-only registration is restricted to the parent and tied to sel
           @jsonio.field(value, "parentThreadId") is Null) {
           @failure.fail("invalid host input")
         }
+
         registered += 1
         { "exit": 0, "body": { "registered": true } }
       }
       _ => @failure.fail("unexpected call")
     }
   }
+
   let sessions : Json = {
     "parentThreadId": "p",
     "autonomyGeneration": "g",
@@ -485,6 +514,7 @@ async test "parent-only registration is restricted to the parent and tied to sel
   ) catch {
     _ => None
   }
+
   assert_true(denied is None)
   let accepted = desk_action_in(
     "desk-register",
@@ -496,6 +526,7 @@ async test "parent-only registration is restricted to the parent and tied to sel
     root,
     false,
   )
+
   assert_true(accepted is { "registered": true, .. })
   assert_eq(registered, 1)
 }
@@ -506,6 +537,7 @@ async test "report changes between validation and send block the transport" {
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut reads = 0
   let mut sends = 0
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -516,9 +548,11 @@ async test "report changes between validation and send block the transport" {
         let original = desk_test_record()
         guard original is Object(fields) else { @failure.fail("fixture") }
         let copy = fields.copy()
+
         if reads > 1 {
           copy["revision"] = 3
         }
+
         { "exit": 0, "body": { "records": [Json::object(copy)] } }
       }
       ["autonomy", "desk-status"] =>
@@ -538,6 +572,7 @@ async test "report changes between validation and send block the transport" {
       _ => @failure.fail("unexpected call")
     }
   }
+
   let blocked = Some(
     desk_action_in(
       "desk-send",
@@ -552,6 +587,7 @@ async test "report changes between validation and send block the transport" {
   ) catch {
     _ => None
   }
+
   assert_true(blocked is None)
   assert_eq(sends, 0)
 }
@@ -567,6 +603,7 @@ async test "a null operation file cannot erase an uncertain operation" {
   )
   @store.save_json(directory + "/operation.json", null, exclusive=false)
   let mut sends = 0
+
   let call : Query = (argv, _) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -578,6 +615,7 @@ async test "a null operation file cannot erase an uncertain operation" {
       _ => @failure.fail("unexpected call")
     }
   }
+
   let blocked = Some(
     desk_action_in(
       "desk-send",
@@ -592,6 +630,7 @@ async test "a null operation file cannot erase an uncertain operation" {
   ) catch {
     _ => None
   }
+
   assert_true(blocked is None)
   assert_eq(sends, 0)
 }
@@ -602,6 +641,7 @@ async test "a later distinct question can proceed after the old answer is confir
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut version = 1
   let mut sends = 0
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -610,6 +650,7 @@ async test "a later distinct question can proceed after the old answer is confir
         let original = desk_registration()
         guard original is Object(fields) else { @failure.fail("fixture") }
         let copy = fields.copy()
+
         if version == 2 {
           copy["revision"] = "v2"
           copy["reportRevision"] = 3
@@ -623,12 +664,14 @@ async test "a later distinct question can proceed after the old answer is confir
             },
           ]
         }
+
         { "exit": 0, "body": Json::object(copy) }
       }
       ["autonomy", "report-list"] => {
         let original = desk_test_record()
         guard original is Object(fields) else { @failure.fail("fixture") }
         let copy = fields.copy()
+
         if version == 2 {
           copy["revision"] = 3
           copy["workerPayload"] = {
@@ -643,6 +686,7 @@ async test "a later distinct question can proceed after the old answer is confir
             ],
           }
         }
+
         { "exit": 0, "body": { "records": [Json::object(copy)] } }
       }
       ["autonomy", "desk-status"] => {
@@ -673,6 +717,7 @@ async test "a later distinct question can proceed after the old answer is confir
       _ => @failure.fail("unexpected call")
     }
   }
+
   ignore(
     desk_action_in(
       "desk-send",
@@ -700,6 +745,7 @@ async test "a later distinct question can proceed after the old answer is confir
   ) catch {
     _ => None
   }
+
   assert_true(old_retry is None)
   let same_question = desk_send_input("different")
   guard same_question is Object(fields) else { fail("fixture") }
@@ -720,6 +766,7 @@ async test "a later distinct question can proceed after the old answer is confir
   ) catch {
     _ => None
   }
+
   assert_true(blocked is None)
   let next : Json = {
     "parentThreadId": "p",
@@ -741,6 +788,7 @@ async test "a later distinct question can proceed after the old answer is confir
     root,
     true,
   )
+
   assert_true(result is { "outcome": "done", .. })
   assert_eq(sends, 2)
 }
@@ -751,6 +799,7 @@ async test "oversized host input is rejected before saving and does not block a 
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut sends = 0
   let mut outcome = "not_recorded"
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -776,6 +825,7 @@ async test "oversized host input is rejected before saving and does not block a 
       _ => @failure.fail("unexpected call")
     }
   }
+
   let original = desk_send_input("one")
   guard original is Object(fields) else { fail("fixture") }
   let long_consultation = fields.copy()
@@ -797,6 +847,7 @@ async test "oversized host input is rejected before saving and does not block a 
   ) catch {
     _ => None
   }
+
   assert_true(oversized is None)
   let long_id = fields.copy()
   long_id["eventId"] = Json::string("x".repeat(257))
@@ -814,6 +865,7 @@ async test "oversized host input is rejected before saving and does not block a 
   ) catch {
     _ => None
   }
+
   assert_true(invalid_id is None)
   assert_true(
     desk_response_shape({
@@ -838,6 +890,7 @@ async test "oversized host input is rejected before saving and does not block a 
     root,
     true,
   )
+
   assert_true(result is { "outcome": "done", .. })
   assert_eq(sends, 1)
 }
@@ -852,6 +905,7 @@ async fn desk_superseded_operations_case(
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
   let mut version = 1
   let mut sends = 0
+
   let call : Query = (argv, payload) => {
     match argv {
       ["autonomy", "desk-capabilities"] =>
@@ -860,19 +914,23 @@ async fn desk_superseded_operations_case(
         let registration = desk_registration()
         guard registration is Object(fields) else { @failure.fail("fixture") }
         let copy = fields.copy()
+
         if version == 2 {
           copy["revision"] = "v2"
           copy["reportRevision"] = 3
         }
+
         { "exit": 0, "body": Json::object(copy) }
       }
       ["autonomy", "report-list"] => {
         let record = desk_test_record()
         guard record is Object(fields) else { @failure.fail("fixture") }
         let copy = fields.copy()
+
         if version == 2 {
           copy["revision"] = 3
         }
+
         { "exit": 0, "body": { "records": [Json::object(copy)] } }
       }
       ["autonomy", "desk-status"] => {
@@ -903,6 +961,7 @@ async fn desk_superseded_operations_case(
       _ => @failure.fail("unexpected host call")
     }
   }
+
   let fixture = desk_send_input("old")
   guard fixture is Object(fields) else { fail("fixture") }
   let first = fields.copy()
@@ -964,4 +1023,138 @@ async test "superseded not-sent consultations and answers permit only distinct o
     { "kind": "answer", "questionId": "q1", "option": "B" },
     false,
   )
+}
+
+///|
+async test "earlier not-sent consultation stays protected after another operation and reload" {
+  let root = @testkit.scratch("desk-operation-history")
+  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
+  let mut version = 1
+  let mut sends = 0
+  let outcomes : Map[String, String] = Map([])
+
+  let call : Query = (argv, payload) => {
+    match argv {
+      ["autonomy", "desk-capabilities"] =>
+        { "exit": 0, "body": { "deskProtocol": 1 } }
+      ["autonomy", "desk-get"] => {
+        let registration = desk_registration()
+        guard registration is Object(fields) else { @failure.fail("fixture") }
+        let copy = fields.copy()
+
+        if version == 2 {
+          copy["revision"] = "v2"
+          copy["reportRevision"] = 3
+        }
+
+        { "exit": 0, "body": Json::object(copy) }
+      }
+      ["autonomy", "report-list"] => {
+        let record = desk_test_record()
+        guard record is Object(fields) else { @failure.fail("fixture") }
+        let copy = fields.copy()
+
+        if version == 2 {
+          copy["revision"] = 3
+        }
+
+        { "exit": 0, "body": { "records": [Json::object(copy)] } }
+      }
+      ["autonomy", "desk-status"] => {
+        let event = @jsonio.as_text(
+          @jsonio.field(payload.unwrap_or(Json::null()), "eventId"),
+        )
+        {
+          "exit": 0,
+          "body": {
+            "parentThreadId": "p",
+            "generation": "g",
+            "eventId": Json::string(event),
+            "outcome": Json::string(
+              outcomes.get(event).unwrap_or("not_recorded"),
+            ),
+          },
+        }
+      }
+      ["autonomy", "desk-send"] => {
+        sends += 1
+        let event = @jsonio.as_text(
+          @jsonio.field(payload.unwrap_or(Json::null()), "eventId"),
+        )
+        let outcome = if sends == 1 { "not_sent" } else { "done" }
+        outcomes[event] = outcome
+        { "exit": 0, "body": { "outcome": Json::string(outcome) } }
+      }
+      _ => @failure.fail("unexpected call")
+    }
+  }
+
+  let fixture = desk_send_input("first")
+  guard fixture is Object(fields) else { fail("fixture") }
+  let first = fields.copy()
+  first["response"] = { "kind": "consultation", "text": "First" }
+  ignore(
+    desk_action_in(
+      "desk-send",
+      Json::object(first),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  )
+  version = 2
+  let second = fields.copy()
+  second["eventId"] = "answer"
+  second["revision"] = "v2"
+  second["reportRevision"] = 3
+  ignore(
+    desk_action_in(
+      "desk-send",
+      Json::object(second),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  )
+  let third = second.copy()
+  third["eventId"] = "repeated"
+  third["response"] = { "kind": "consultation", "text": " First " }
+  let blocked = Some(
+    desk_action_in(
+      "desk-send",
+      Json::object(third),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  ) catch {
+    _ => None
+  }
+
+  assert_true(blocked is None)
+  assert_eq(sends, 2)
+  third["eventId"] = "different"
+  third["response"] = { "kind": "consultation", "text": "Second" }
+  let result = desk_action_in(
+    "desk-send",
+    Json::object(third),
+    None,
+    call,
+    (_, _) => desk_sessions(),
+    () => desk_states(),
+    root,
+    true,
+  )
+
+  assert_true(result is { "outcome": "done", .. })
+  assert_eq(sends, 3)
 }

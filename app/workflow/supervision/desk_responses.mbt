@@ -8,6 +8,7 @@ pub async fn desk_action(
   let call : Query = (argv, payload) => {
     desk_host_call(env, argv, payload, which~)
   }
+
   desk_action_in(
     action,
     input,
@@ -85,6 +86,7 @@ async fn desk_action_in(
     !generation.trim().is_empty() else {
     @failure.fail("invalid Desk identity")
   }
+
   if action == "desk-status" {
     guard report_fields(input, ["parentThreadId", "generation", "eventId"]) &&
       report_text(@jsonio.field(input, "eventId")) else {
@@ -92,6 +94,7 @@ async fn desk_action_in(
     }
     return desk_receipt(call, input)
   }
+
   let capability = desk_success(call, "desk-capabilities", None)
   guard capability is { "deskProtocol": Number(1, ..), .. } else {
     @failure.fail("Desk response protocol unavailable")
@@ -105,6 +108,7 @@ async fn desk_action_in(
     "generation": Json::string(generation),
     "taskId": Json::string(task),
   }
+
   if action == "desk-get" {
     guard report_fields(input, ["parentThreadId", "generation", "taskId"]) else {
       @failure.fail("invalid Desk get request")
@@ -116,21 +120,27 @@ async fn desk_action_in(
       String("registered") => ()
       _ => @failure.fail("invalid Desk registration response")
     }
+
     let before = desk_report_context(
       parent, generation, task, call, read_sessions, read_states,
     )
+
     if !desk_registration_matches(key, registered, before) {
       @failure.fail("Desk registration and report differ")
     }
+
     let after = desk_report_context(
       parent, generation, task, call, read_sessions, read_states,
     )
+
     if before != after ||
       registered != desk_success(call, "desk-get", Some(key)) {
       @failure.fail("Desk registration or report changed during collection")
     }
+
     return registered
   }
+
   if action == "desk-register" {
     guard caller == Some(parent) &&
       report_fields(input, [
@@ -152,12 +162,14 @@ async fn desk_action_in(
     ) else {
       @failure.fail("Desk registration and report differ")
     }
+
     if before !=
       desk_report_context(
         parent, generation, task, call, read_sessions, read_states,
       ) {
       @failure.fail("Desk report changed during registration")
     }
+
     guard input is Object(fields) else {
       @failure.fail("invalid Desk registration")
     }
@@ -173,6 +185,7 @@ async fn desk_action_in(
     }
     return result
   }
+
   guard action == "desk-send" &&
     desk_id(Json::string(parent)) &&
     desk_id(Json::string(generation)) &&
@@ -189,6 +202,7 @@ async fn desk_action_in(
   }
   guard enabled else { @failure.fail("Desk sending is disabled") }
   let directory = @store.state_directory(root, "desk-response", key.stringify())
+
   @store.with_lock(directory, "send", () => {
     desk_send_locked(
       input, key, parent, generation, task, call, read_sessions, read_states, directory,
@@ -232,10 +246,12 @@ async fn desk_report_context(
     is [record] else {
     @failure.fail("Desk report unavailable or ambiguous")
   }
+
   let launches = items.filter(item => {
     @jsonio.field(item, "kind") == Json::string("launch") &&
     @jsonio.field(item, "taskId") == Json::string(task)
   })
+
   match @jsonio.field(record, "workerThreadId") {
     Null if launches.is_empty() => ()
     String(worker) => {
@@ -257,6 +273,7 @@ async fn desk_report_context(
     }
     _ => @failure.fail("Desk assignment unavailable")
   }
+
   { "record": record, "sessions": scope }
 }
 
@@ -300,17 +317,35 @@ async fn desk_send_locked(
   if prior is Null && @store.path_exists(state_path) {
     @failure.fail("Desk operation state invalid")
   }
+
+  let operations : Array[Json] = match prior {
+    Null => []
+    { "input": old, .. } if report_fields(prior, ["input"]) => [old]
+    { "operations": Array(items), .. } if report_fields(prior, ["operations"]) &&
+      !items.is_empty() => items.copy()
+    _ => @failure.fail("Desk operation state invalid")
+  }
+
+  let seen : Set[String] = Set([])
   let mut retry = false
-  if !(prior is Null) {
-    guard prior is { "input": old, .. } &&
-      @jsonio.field(old, "eventId") is String(old_event) else {
+
+  for old in operations {
+    guard @jsonio.field(old, "eventId") is String(old_event) &&
+      desk_id(Json::string(old_event)) &&
+      !seen.contains(old_event) &&
+      @jsonio.field(old, "parentThreadId") == Json::string(parent) &&
+      @jsonio.field(old, "generation") == Json::string(generation) &&
+      @jsonio.field(old, "taskId") == Json::string(task) &&
+      desk_response_shape(@jsonio.field(old, "response")) else {
       @failure.fail("Desk operation state invalid")
     }
+    seen.add(old_event)
     let status = desk_receipt(call, {
       "parentThreadId": Json::string(parent),
       "generation": Json::string(generation),
       "eventId": Json::string(old_event),
     })
+
     match @jsonio.field(status, "outcome") {
       String("done") => if old == input { return status }
       String("not_sent") if old == input => retry = true
@@ -321,7 +356,9 @@ async fn desk_send_locked(
         )
     }
   }
+
   let event = @jsonio.field(input, "eventId")
+
   if !retry {
     let status = desk_receipt(call, {
       "parentThreadId": Json::string(parent),
@@ -332,6 +369,7 @@ async fn desk_send_locked(
       @failure.fail("Desk event already recorded or unknown")
     }
   }
+
   let registration = desk_success(call, "desk-get", Some(key))
   let before = desk_report_context(
     parent, generation, task, call, read_sessions, read_states,
@@ -346,6 +384,7 @@ async fn desk_send_locked(
     desk_response_allowed(@jsonio.field(input, "response"), registration, retry) else {
     @failure.fail("Desk response no longer matches the registered report")
   }
+
   if before !=
     desk_report_context(
       parent, generation, task, call, read_sessions, read_states,
@@ -353,7 +392,16 @@ async fn desk_send_locked(
     registration != desk_success(call, "desk-get", Some(key)) {
     @failure.fail("Desk registration or assignment changed before send")
   }
-  @store.save_json(state_path, { "input": input }, exclusive=false)
+
+  if !retry {
+    operations.push(input)
+  }
+
+  @store.save_json(
+    state_path,
+    { "operations": Json::array(operations) },
+    exclusive=false,
+  )
   guard input is Object(fields) else { @failure.fail("invalid Desk response") }
   let host_input = fields.copy()
   host_input.remove("reportRevision")
@@ -446,6 +494,7 @@ fn desk_distinct_operation(old : Json, input : Json) -> Bool {
     @jsonio.field(old, "revision") != @jsonio.field(input, "revision") else {
     return false
   }
+
   match (@jsonio.field(old, "response"), @jsonio.field(input, "response")) {
     (
       { "kind": "answer", "questionId": String(a), .. },
