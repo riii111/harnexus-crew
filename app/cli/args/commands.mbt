@@ -17,6 +17,7 @@ pub enum Command {
   DispatchState(String)
   DispatchPurpose
   DispatchCheck
+  ReservationObserve
   Environment
   Check
 }
@@ -35,7 +36,7 @@ pub fn command_names() -> Array[String] {
     "launch", "review", "review-record", "review-status", "reports", "report-write",
     "desk-get", "desk-register", "desk-send", "desk-status", "state", "resolve",
     "name", "watch", "monitor", "dispatch-state", "dispatch-purpose", "dispatch-check",
-    "environment", "check", "record-rework", "codex-cloud-worker",
+    "reservation-observe", "environment", "check", "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -235,6 +236,7 @@ fn build_command(
     }
     "dispatch-purpose" => DispatchPurpose
     "dispatch-check" => DispatchCheck
+    "reservation-observe" => ReservationObserve
     "environment" => Environment
     _ => Check
   }

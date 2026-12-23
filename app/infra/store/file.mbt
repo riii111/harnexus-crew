@@ -46,6 +46,11 @@ pub fn read_regular_text(path : String) -> String raise FileFailed {
 }
 
 ///|
+pub fn read_regular_bytes_nofollow(path : String) -> Bytes raise FileFailed {
+  read_bytes(path, open_read_nofollow)
+}
+
+///|
 fn read_regular_file(path : String, how : Int32) -> String raise FileFailed {
   decode_text(read_bytes(path, how))
 }

@@ -37,6 +37,7 @@ pub enum Command {
   DispatchState(String)
   DispatchPurpose
   DispatchCheck
+  ReservationObserve
   Environment
   Check
 }

@@ -35,6 +35,8 @@ pub fn read_records(String) -> Records raise @failure.TaskFailed
 
 pub fn read_regular_bytes(String) -> Bytes raise FileFailed
 
+pub fn read_regular_bytes_nofollow(String) -> Bytes raise FileFailed
+
 pub fn read_regular_json(String) -> @json.Json raise @failure.TaskFailed
 
 pub fn read_regular_text(String) -> String raise FileFailed

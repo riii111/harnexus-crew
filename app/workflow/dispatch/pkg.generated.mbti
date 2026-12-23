@@ -12,6 +12,10 @@ pub fn assignments(@json.Json) -> @json.Json raise @failure.TaskFailed
 
 pub async fn input() -> @json.Json raise @failure.TaskFailed
 
+pub async fn reservation_input(@environment.Env) -> @json.Json raise @failure.TaskFailed
+
+pub async fn reservation_observe(@json.Json, @environment.Env) -> @json.Json raise @failure.TaskFailed
+
 pub fn select(@json.Json) -> @json.Json raise @failure.TaskFailed
 
 pub async fn state(String, @json.Json, @environment.Env) -> @json.Json raise @failure.TaskFailed

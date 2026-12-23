@@ -20,6 +20,7 @@ USAGE = {
     "dispatch-state": "  harnexus-crew dispatch-state ITEM",
     "dispatch-purpose": "  harnexus-crew dispatch-purpose",
     "dispatch-check": "  harnexus-crew dispatch-check",
+    "reservation-observe": "  harnexus-crew reservation-observe < JSON",
     "environment": "  harnexus-crew environment",
     "check": "  harnexus-crew check",
     "record-rework": "  harnexus-crew record-rework --input JSONL",
@@ -30,7 +31,7 @@ FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/i
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, desk-get, desk-register, desk-send, desk-status, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, desk-get, desk-register, desk-send, desk-status, state, resolve, name, watch, monitor, dispatch-state, dispatch-purpose, dispatch-check, reservation-observe, environment, check, record-rework, codex-cloud-worker\n",
 )
 
 ROWS = [

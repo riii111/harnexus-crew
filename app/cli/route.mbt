@@ -18,6 +18,8 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
     DispatchState(path) => @dispatch.state(path, @dispatch.input(), env)
     DispatchPurpose => @dispatch.select(@dispatch.input())
     DispatchCheck => @dispatch.assignments(@dispatch.input())
+    ReservationObserve =>
+      @dispatch.reservation_observe(@dispatch.reservation_input(env), env)
     Environment => @status.environment_command(env)
     State(Autonomy(parent~, generation~)) =>
       @status.autonomy_state_command(env, parent, generation, which~)

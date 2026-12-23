@@ -21,6 +21,7 @@ test "option values, repetition and termination" {
     ("dispatch-state", [], "usage: expected an item path"),
     ("dispatch-purpose", [], "dispatch-purpose"),
     ("dispatch-check", [], "dispatch-check"),
+    ("reservation-observe", [], "reservation-observe"),
     (
       "launch",
       ["--request", "a", "--"],
@@ -302,6 +303,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(DispatchState(path)) => "dispatch-state " + path
       Run(DispatchPurpose) => "dispatch-purpose"
       Run(DispatchCheck) => "dispatch-check"
+      Run(ReservationObserve) => "reservation-observe"
       Run(Check) => "check"
     }
   } catch {
