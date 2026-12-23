@@ -58,6 +58,7 @@ async test "continuation requires a clear autonomy lookup and preserves unresolv
       "note": "resume ref=old 種類=research",
     },
   ]
+
   with_ledger(item, l => {
     @store.prepare_directory(@path.dirname(l.request))
     @store.write_atomic(
@@ -68,6 +69,7 @@ async test "continuation requires a clear autonomy lookup and preserves unresolv
     fields(old)["ref"] = "old"
     fields(old)["turn_ended_at"] = "2026-12-17T08:30:00+09:00"
     let before = @store.read_regular_text(l.path)
+
     assert_eq(l.run("preview_continue", old), {
       "result": "confirm_delivery",
       "last_kind": "research",
@@ -77,6 +79,7 @@ async test "continuation requires a clear autonomy lookup and preserves unresolv
       "eligible": true,
       "reasons": [old],
     })
+
     assert_eq(@store.read_regular_text(l.path), before)
   })
 }

@@ -363,6 +363,7 @@ async test "cancelled plans or revoked approvals cannot prepare a launch until r
   for result in ["plan_cancelled", "approval_revoked"] {
     let item = ready()
     array(fields(item)["attempts"]).push({ "result": Json(result) })
+
     with_ledger(item, l => {
       @store.prepare_directory(@path.dirname(l.request))
       @store.write_atomic(l.request, "existing request")
