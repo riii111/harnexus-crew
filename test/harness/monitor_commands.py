@@ -14,7 +14,11 @@ def respond(command, args):
 
     if command == "harnexus":
         if args == ["autonomy", "review-capabilities"]:
-            return {"reviewProtocol": 0}
+            return {"reviewProtocol": 1, "sendProtocol": 1}
+
+        if args == ["autonomy", "review-register"]:
+            json.load(sys.stdin)
+            return {"registered": True}
 
         if args == ["autonomy", "review-status"]:
             json.load(sys.stdin)

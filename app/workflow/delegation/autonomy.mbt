@@ -15,6 +15,14 @@ fn check_autonomy_host(
 }
 
 ///|
+async fn require_send_protocol(ctx : Context) -> Unit raise @failure.TaskFailed {
+  match (ctx.review_protocol)("review-capabilities", None) {
+    Some({ "reviewProtocol": 1, "sendProtocol": 1, .. }) => ()
+    _ => @failure.fail("autonomy send capability unavailable; do not fall back")
+  }
+}
+
+///|
 fn launch_event_id(session_key : String) -> String {
   "crew-launch-\{@store.sha256_hex(session_key)}"
 }
@@ -170,7 +178,7 @@ fn worker_guidance(
   generation : String,
 ) -> String raise @failure.TaskFailed {
   @template.format(worker_return_guidance, {
-    "envelope": return_envelope(parent, generation),
+    "envelope": return_envelope(parent),
     "generation": generation,
   })
 }
@@ -183,9 +191,12 @@ fn reviewer_guidance(
   return_event : String,
 ) -> String raise @failure.TaskFailed {
   @template.format(reviewer_return_guidance, {
-    "envelope": return_envelope(worker, generation),
+    "envelope": Json::object({
+      "threadId": Json::string(worker),
+      "reviewId": Json::string(return_event),
+    }).stringify(),
     "parent": Json::string(parent).stringify(),
-    "event": Json::string(return_event).stringify(),
+    "generation": Json::string(generation).stringify(),
   })
 }
 
@@ -207,11 +218,8 @@ fn next_return_round(session : Session) -> Int32 raise @failure.TaskFailed {
 }
 
 ///|
-fn return_envelope(thread : String, generation : String) -> String {
-  Json::object({
-    "threadId": Json::string(thread),
-    "generation": Json::string(generation),
-  }).stringify()
+fn return_envelope(thread : String) -> String {
+  Json::object({ "threadId": Json::string(thread) }).stringify()
 }
 
 ///|
@@ -231,11 +239,11 @@ fn gate_ports(
         "eventId": Json::string(event_id),
       }
 
-      if parent is Some(id) {
-        payload["parentThreadId"] = Json::string(id)
-      }
-
       if tool == "create_thread" {
+        if parent is Some(id) {
+          payload["parentThreadId"] = Json::string(id)
+        }
+
         payload["arguments"] = Json::object(args)
         (ports.call)(caller, "autonomy_delegate", payload)
       } else {
@@ -243,7 +251,7 @@ fn gate_ports(
           payload[key] = value
         }
 
-        (ports.call)(caller, "autonomy_continue", payload)
+        (ports.call)(caller, "autonomy_send", payload)
       }
     },
   }

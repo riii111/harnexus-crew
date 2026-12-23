@@ -60,9 +60,9 @@ class AutonomyLaunch(unittest.TestCase):
         self.assertEqual(LAUNCH_EVENT, payload["eventId"])
         self.assertEqual(("opus", "xhigh", "project"), (sent["model"], sent["thinking"], sent["target"]["projectId"]))
         # To let the wording change, check each rule the worker must keep by its key phrase.
-        self.assertIn(json.dumps({"threadId": "caller", "generation": GEN}, separators=(",", ":")), sent["prompt"])
-        self.assertIn("harnexus autonomy event", sent["prompt"])
-        self.assertIn("autonomy_event", sent["prompt"])
+        self.assertIn(json.dumps({"threadId": "caller"}, separators=(",", ":")), sent["prompt"])
+        self.assertIn("harnexus autonomy send --request", sent["prompt"])
+        self.assertIn("autonomy_send", sent["prompt"])
         self.assertIn("current_thread_id", sent["prompt"])
         self.assertIn("CLIを使えなければレビューを依頼済みにせず", sent["prompt"])
         self.assertIn("追加の worker と通常経路の reviewer は起動しない", sent["prompt"])
@@ -75,7 +75,7 @@ class AutonomyLaunch(unittest.TestCase):
         self.assertIn("停止・世代違いと分かっているときも、届いた指摘はこのPRの範囲で直して push する", sent["prompt"])
         self.assertIn("親への報告・相談と再レビューの依頼は送らず", sent["prompt"])
         self.assertIn("範囲外の指摘は手を付けずに残す", sent["prompt"])
-        self.assertIn("再送でも変えない", sent["prompt"])
+        self.assertIn("同じファイルと内容", sent["prompt"])
         self.assertIn("別経路での送信・起動もしない", sent["prompt"])
         self.assertIn(f"--autonomy-generation {GEN}", sent["prompt"])
         self.assertIn("送信元と base・head", sent["prompt"])
@@ -149,7 +149,7 @@ class AutonomyReview(unittest.TestCase):
             {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "w1"}},
             review["bridge"][0],
             {"match": {"tool": "autonomy_delegate"}, "answer": {"outcome": "done", "threadId": "r1"}},
-            {"match": {"tool": "autonomy_continue"}, "answer": {"outcome": "done", "threadId": "r1"}},
+            {"match": {"tool": "autonomy_send"}, "answer": {"outcome": "done", "threadId": "r1"}},
         ]
         review_args = ["review", "--request", "review.json", "--autonomy-generation", GEN]
 
@@ -158,17 +158,27 @@ class AutonomyReview(unittest.TestCase):
             rig.sandbox.env["CODEX_THREAD_ID"] = "w1"
             first = rig.run(review_args)
             duplicate = rig.run(review_args)
+            first_state = json.loads(rig.run(["state", "--request", "review.json"])["stdout"])
+            receipt = Path(rig.sandbox.root) / "return.json"
+            receipt.write_text(json.dumps({"parentThreadId": "caller", "generation": GEN,
+                "eventId": first_state["autonomyReturnEventId"], "requestEventId": first_state["autonomyEventId"],
+                "workerThreadId": "w1", "reviewerThreadId": "r1", "taskId": "TR1",
+                "base": first_state["base"], "head": first_state["head"], "verdict": "lgtm",
+                "findingIds": [], "evidence": "checked", "deliveryOutcome": "done"}))
+            rig.sandbox.env["FAKE_AUTONOMY_RETURN"] = str(receipt)
             rig.commit("test: candidate 2", "{{home}}/.codex/worktrees/ab12/repo")
             second = rig.run([*review_args, "--model", "changed-reviewer", "--thinking", "xhigh"])
             state = rig.run(["state", "--request", "review.json"])
             returned = json.loads(state["stdout"])["returnDelivery"]["eventId"]
-            history = Path(rig.sandbox.root) / "history.json"
-            rig.sandbox.env["FAKE_AUTONOMY_HISTORY"] = str(history)
+            saved = json.loads(receipt.read_text())
+            shown = json.loads(state["stdout"])
+            saved.update(eventId=shown["autonomyReturnEventId"], requestEventId=shown["autonomyEventId"],
+                         base=shown["base"], head=shown["head"])
+            history = receipt
             views = []
 
             for outcome in ("pending", "done"):
-                history.write_text(json.dumps([{"generation": GEN, "eventId": returned, "caller": "r1",
-                                                "kind": "event", "outcome": outcome}]))
+                history.write_text(json.dumps(dict(saved, deliveryOutcome=outcome)))
                 views.append(rig.run(["state", "--request", "review.json", "--compact"]))
 
             rig.sandbox.env["CODEX_THREAD_ID"] = "caller"
@@ -180,16 +190,17 @@ class AutonomyReview(unittest.TestCase):
         requests = [json.loads(line) for line in seen.requests]
 
         self.assertEqual([0, 0, 1, 0, 0], [x["code"] for x in seen.result[:5]], seen.result)
-        self.assertIn("already sent", duplicate["stderr"])
-        self.assertEqual(["autonomy_delegate", "list_projects", "autonomy_delegate", "autonomy_continue"],
+        self.assertIn("previous structured review return is unconfirmed", duplicate["stderr"])
+        self.assertEqual(["autonomy_delegate", "list_projects", "autonomy_delegate", "autonomy_send"],
                          [x["tool"] for x in requests])
         listed, created, continued = requests[1:]
 
         self.assertEqual("w1", listed["threadId"])
         self.assertEqual(("w1", "caller", GEN),
                          (created["threadId"], created["arguments"]["parentThreadId"], created["arguments"]["generation"]))
-        self.assertEqual(("w1", "caller", "r1"),
-                         (continued["threadId"], continued["arguments"]["parentThreadId"], continued["arguments"]["threadId"]))
+        self.assertEqual(("w1", "r1"),
+                         (continued["threadId"], continued["arguments"]["threadId"]))
+        self.assertNotIn("parentThreadId", continued["arguments"])
         self.assertNotEqual(created["arguments"]["eventId"], continued["arguments"]["eventId"])
         sent = created["arguments"]["arguments"]
         prompt = sent["prompt"]
@@ -199,11 +210,11 @@ class AutonomyReview(unittest.TestCase):
         # Reviewer templates link to this heading in place of the worker-direct reply.
         self.assertTrue(prompt.startswith("## autonomy-review-return\n"))
         self.assertIn('"threadId":"w1"', prompt)
-        self.assertIn('parentThreadId', prompt)
-        self.assertIn('autonomy_event', prompt)
+        self.assertIn('reviewId', prompt)
+        self.assertIn('autonomy_send', prompt)
         self.assertIn('"caller"', prompt)
         self.assertIn("- impact (from the review request): " + json.dumps(impact, separators=(",", ":")), prompt)
-        self.assertIn("再送でも入力を変えない", prompt)
+        self.assertIn("同じファイルと内容", prompt)
         self.assertIn("別経路への転送もしない", prompt)
         shown = json.loads(state["stdout"])
 
@@ -212,7 +223,7 @@ class AutonomyReview(unittest.TestCase):
         self.assertIn(shown["head"], continued["arguments"]["prompt"])
         returned = shown["returnDelivery"]
 
-        self.assertEqual(("unverifiable", "history_unavailable"), (returned["status"], returned["reason"]))
+        self.assertEqual(("unverifiable", "verdict_unavailable"), (returned["status"], returned["reason"]))
         self.assertIn(json.dumps(returned["eventId"]), continued["arguments"]["prompt"])
         self.assertNotIn(returned["eventId"], prompt)
         self.assertIn("crew-return-", prompt)

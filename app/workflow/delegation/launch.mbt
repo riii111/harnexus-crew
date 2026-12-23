@@ -79,6 +79,8 @@ async fn launch_locked(
 
   if args.autonomy_generation is None {
     refuse_manual_after_autonomous_history(session)
+  } else {
+    require_send_protocol(ctx)
   }
 
   let environment : Map[String, Json] = { "type": Json::string("worktree") }
