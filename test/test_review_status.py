@@ -52,12 +52,12 @@ print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
                          "structuredContent": {"threadId": REVIEWER, "turnId": "turn-1"}}}},
         }
         self.thread = {"thread": {"id": REVIEWER}, "page": {"hasMore": False}, "turns": [{
-            "id": "turn-1", "status": "completed", "items": [
+            "id": "turn-1", "startedAt": 10, "status": "completed", "items": [
                 {"type": "userMessage", "content": [{"type": "text", "text": PROMPT}]},
                 {"type": "agentMessage", "phase": "final_answer", "text": f"LGTM {BASE} {HEAD}"},
             ]}]}
         self.metric = {"repo": "o/r", "manager": "manager", "task": "7", "reviewer": REVIEWER,
-                       "base": BASE, "head": HEAD, "at": 1, "source": "Codex /root/review",
+                       "base": BASE, "head": HEAD, "at": 12000, "source": "Codex /root/review",
                        "verdict": "lgtm"}
 
     def query(self, records=None, pr=PR):
@@ -66,32 +66,54 @@ print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
         self.metrics.write_text("".join(json.dumps(m) + "\n" for m in (records or [self.metric])))
         args = [require_binary("HARNEXUS_CREW_NATIVE"), "review-status", "--task", TASK,
                 "--worker", WORKER, "--head", HEAD]
+
         if pr is not None:
             args += ["--pr", pr]
+
         result = subprocess.run(args, env=self.env, capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
     def test_confirmed_review_and_latest_metric(self):
         result = self.query()
+
         self.assertEqual(result, {"status": "answered", "verdict": "lgtm", "reviewer": REVIEWER,
                                   "base": BASE, "head": HEAD, "worker": WORKER, "task": TASK, "pr": PR})
-        self.assertEqual(self.query([self.metric, dict(self.metric, at=2, verdict="changes")])["verdict"], "changes")
-        self.assertEqual(self.query([self.metric, dict(self.metric, at=2, reviewer="other", verdict="changes")])["verdict"], "unknown")
-        self.assertEqual(self.query([self.metric, dict(self.metric, at=2)])["verdict"], "lgtm")
+        self.assertEqual(self.query([self.metric, dict(self.metric, at=13000, verdict="changes")])["verdict"], "changes")
+        self.assertEqual(self.query([self.metric, dict(self.metric, at=13000, reviewer="other", verdict="changes")])["verdict"], "unknown")
+        self.assertEqual(self.query([self.metric, dict(self.metric, at=13000)])["verdict"], "lgtm")
         self.assertEqual(self.query([self.metric, dict(self.metric)])["verdict"], "unknown")
+
+    def test_repeated_head_needs_a_verdict_after_this_request(self):
+        turn = self.thread["turns"][0]
+        turn["items"][1]["text"] = f"Changes requested {BASE} {HEAD}"
+        turn["startedAt"] = 13
+
+        self.assertEqual(self.query()["verdict"], "unknown")
+        self.assertEqual(self.query([dict(self.metric, at=13001)])["verdict"], "unknown")
+        del turn["startedAt"]
+
+        self.assertEqual(self.query()["verdict"], "unknown")
+        self.record["requestedAt"] = 13000
+
+        self.assertEqual(self.query()["verdict"], "unknown")
+        self.assertEqual(self.query([dict(self.metric, at=13001, verdict="changes")])["verdict"], "changes")
 
     def test_delivery_version_and_findings_are_required(self):
         self.record["sent"]["answer"]["result"]["structuredContent"]["turnId"] = "other"
+
         self.assertEqual(self.query()["status"], "unknown")
         self.record["sent"]["answer"]["result"]["structuredContent"]["turnId"] = "turn-1"
         self.thread["turns"][0]["status"] = "inProgress"
+
         self.assertEqual(self.query()["status"], "waiting")
         self.thread["turns"][0]["status"] = "completed"
         finding = {"taskId": "7", "worker": WORKER, "reviewer": REVIEWER, "finding": "B1",
                    "at": "2026-12-22T00:00:00.000Z", "decision": "accepted", "resolution": "unresolved"}
         (self.state / "findings.json").write_text(json.dumps([finding]))
+
         self.assertEqual(self.query()["verdict"], "changes")
         (self.state / "findings.json").write_text(json.dumps([finding, dict(finding, resolution="resolved")]))
+
         self.assertEqual(self.query()["verdict"], "unknown")
 
     def test_pending_only_and_pr_mismatch(self):
@@ -101,9 +123,11 @@ print(json.dumps({"outcome": "done", "result": {"structuredContent": data}}))
         args = [require_binary("HARNEXUS_CREW_NATIVE"), "review-status", "--task", TASK,
                 "--worker", WORKER, "--head", HEAD, "--pr", PR]
         result = subprocess.run(args, env=self.env, capture_output=True, text=True, check=True)
+
         self.assertEqual(json.loads(result.stdout)["status"], "failed")
         (self.state / "pending.json").unlink()
         self.record["candidate"]["prUrl"] = "https://github.com/o/r/pull/13"
+
         self.assertEqual(self.query()["status"], "unknown")
 
 
