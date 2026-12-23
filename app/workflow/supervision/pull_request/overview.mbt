@@ -60,7 +60,7 @@ async fn observe(
       "mergeStateStatus": String(merge),
       ..
     } &&
-    actual == url &&
+    actual.to_lower() == url.to_lower() &&
     state is ("OPEN" | "MERGED" | "CLOSED") else {
     @failure.fail("PR head unavailable")
   }
@@ -100,7 +100,9 @@ async fn observe(
   let confirmed = query(run, "overview", url)
   let current = @jsonio.field(confirmed, "pullRequest")
 
-  guard ["url", "headRefOid", "state", "mergeStateStatus"].all(key => {
+  guard @jsonio.as_text(@jsonio.field(current, "url")).to_lower() ==
+    actual.to_lower() &&
+    ["headRefOid", "state", "mergeStateStatus", "isDraft"].all(key => {
       @jsonio.field(current, key) == @jsonio.field(pr, key)
     }) &&
     @jsonio.field(confirmed, "checks") == checks &&

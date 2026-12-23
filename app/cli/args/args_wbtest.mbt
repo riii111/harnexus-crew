@@ -282,6 +282,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
         "review request=\{a.request} update_base=\{a.update_base} discard=\{a.discard_pending} ask=\{show_option(a.ask)}"
       Run(ReviewStatus(_, _, _, _, _)) => "review-status"
       Run(Reports(_, _, _, _)) => "reports"
+      Run(ReportWrite(_)) => "report-write"
       Run(ReviewRecord(_)) => "review-record"
       Run(State(All)) => "state all"
       Run(State(Request(path, compact~))) =>

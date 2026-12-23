@@ -19,6 +19,7 @@ fn overview(
   head~ : String = "head",
   state~ : String = "OPEN",
   merge~ : String = "CLEAN",
+  draft~ : Bool = false,
   failed~ : Int32 = 0,
   pending~ : Int32 = 1,
   threads~ : Int32 = 0,
@@ -31,7 +32,7 @@ fn overview(
       "headRefOid": Json::string(head),
       "mergeStateStatus": Json::string(merge),
       "baseRefOid": "base",
-      "isDraft": false,
+      "isDraft": Json::boolean(draft),
       "reviewDecision": "REVIEW_REQUIRED",
     },
     "checks": {
@@ -48,6 +49,26 @@ fn overview(
     },
     "reviewThreads": { "unresolved": @json.to_json(threads) },
   }
+}
+
+///|
+async test "a draft state change during observation is unavailable" {
+  let calls = []
+  let result = Some(
+    report_observation(
+      fake(calls, [
+        overview(draft=true),
+        { "reviews": [] },
+        overview(draft=false),
+      ]),
+      URL,
+      ["a/b"],
+    ),
+  ) catch {
+    _ => None
+  }
+
+  assert_true(result is None)
 }
 
 ///|
