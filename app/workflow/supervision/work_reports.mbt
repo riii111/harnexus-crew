@@ -441,7 +441,7 @@ async fn work_reports_in(
 
   if task is Some(_) && tasks.is_empty() {
     @failure.fail(
-      "task not found in launch records; parent-only tasks are not recorded",
+      "task could not be found in available report and launch records",
     )
   }
 
@@ -465,7 +465,8 @@ async fn work_reports_in(
       report_session_snapshot(state, raw, wanted, launch_only=false) {
       @failure.fail("crew sessions changed during collection")
     }
-  } else if final_sessions != state || final_raw != raw {
+  } else if report_scoped_snapshot(final_sessions, final_raw, None) !=
+    report_scoped_snapshot(state, raw, None) {
     @failure.fail("crew sessions changed during collection")
   }
   if report_selected_records(load_reports(parent, generation), task) !=

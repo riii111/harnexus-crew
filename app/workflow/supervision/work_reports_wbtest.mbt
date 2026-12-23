@@ -297,6 +297,41 @@ async test "a generation change during collection fails closed" {
 }
 
 ///|
+async test "parent report ignores other parents but detects a changed launch record" {
+  for change_target in [false, true] {
+    let mut reads = 0
+    let result = Some(
+      work_reports_in(
+        Some("p"),
+        Some("g"),
+        None,
+        None,
+        (_, _) => report_parents(),
+        (_, _) => report_sessions(),
+        () => {
+          reads += 1
+          guard report_records() is Object(fields) else { abort("fixture") }
+          let copy = fields.copy()
+          copy["/other/state.json"] = Json::number(reads.to_double())
+          if change_target && reads > 1 {
+            copy["one"] = {
+              "parentThreadId": "p",
+              "autonomyGeneration": "g",
+              "request": { "taskId": "T", "completionTarget": "merge" },
+            }
+          }
+          Json::object(copy)
+        },
+        _ => @failure.fail("unexpected review"),
+      ),
+    ) catch {
+      _ => None
+    }
+    assert_eq(result is None, change_target)
+  }
+}
+
+///|
 async test "multiple repositories are observed and review evidence cannot replace a completion claim" {
   let head = "0123456789abcdef0123456789abcdef01234567"
   let urls = ["https://github.com/a/b/pull/1", "https://github.com/a/c/pull/2"]

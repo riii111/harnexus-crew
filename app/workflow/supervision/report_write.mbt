@@ -171,10 +171,13 @@ async fn report_write_in(
     initial {
     @failure.fail("launch records changed")
   }
-  let answer = run(["harnexus", "autonomy", "report-write"], Some(input))
-  guard answer is { "revision": Number(next, ..), "updatedAt": String(at), .. } &&
-    next > 0 &&
-    @timestamp.parse(at) is Some(_) else {
+  let answer = run(["harnexus", "autonomy", "report-write"], Some(input)) catch {
+    _ =>
+      @failure.fail(
+        "report write outcome unknown; retry the same event and input",
+      )
+  }
+  guard report_valid_write_answer(answer, revision) else {
     @failure.fail(
       "report write failed or outcome unknown; retry the same event",
     )
@@ -197,30 +200,64 @@ async fn report_write_in(
 }
 
 ///|
+fn report_valid_write_answer(answer : Json, previous : Double) -> Bool {
+  answer is { "revision": Number(next, repr~), "updatedAt": String(at), .. } &&
+  next == previous + 1 &&
+  (
+    repr is None ||
+    (
+      repr is Some(text) &&
+      !text.contains(".") &&
+      !text.contains("e") &&
+      !text.contains("E")
+    )
+  ) &&
+  @timestamp.parse(at) is Some(_)
+}
+
+///|
 fn report_session_snapshot(
   sessions : Json,
   raw : Json,
   task : String,
   launch_only~ : Bool = true,
 ) -> Json raise @failure.TaskFailed {
-  guard sessions is { "sessions": Array(items), .. } && raw is Object(_) else {
+  report_scoped_snapshot(sessions, raw, Some(task), launch_only~)
+}
+
+///|
+fn report_scoped_snapshot(
+  sessions : Json,
+  raw : Json,
+  task : String?,
+  launch_only~ : Bool = false,
+) -> Json raise @failure.TaskFailed {
+  guard sessions is { "sessions": Array(items), .. } && raw is Object(records) else {
     @failure.fail("launch records unavailable")
   }
   let selected : Array[Json] = []
   for item in items {
-    if @jsonio.field(item, "taskId") == Json::string(task) &&
+    if (
+        task is None ||
+        (task is Some(id) && @jsonio.field(item, "taskId") == Json::string(id))
+      ) &&
       (!launch_only || @jsonio.field(item, "kind") == Json::string("launch")) {
       let path = @jsonio.field(item, "statePath")
       let pending = @jsonio.field(item, "pendingPath")
-      let state = match path {
-        String(name) => @jsonio.field(raw, name)
-        _ => Json::null()
+      let prefix = match path {
+        String(name) if name.has_suffix("/state.json") =>
+          name[:name.length() - "state.json".length()].to_owned()
+        _ => ""
       }
-      let waiting = match pending {
-        String(name) => @jsonio.field(raw, name)
-        _ => Json::null()
+      let related : Map[String, Json] = Map([])
+      for name, value in records {
+        if Json::string(name) == path ||
+          Json::string(name) == pending ||
+          (!prefix.is_empty() && name.has_prefix(prefix)) {
+          related[name] = value
+        }
       }
-      selected.push({ "session": item, "state": state, "pending": waiting })
+      selected.push({ "session": item, "records": Json::object(related) })
     }
   }
   selected.sort_by((a, b) => {

@@ -50,6 +50,91 @@ test "payload rejects caller supplied verification and mismatched ownership" {
 }
 
 ///|
+test "questions and progress satisfy the Desk input contract" {
+  let valid : Json = [
+    {
+      "id": "q",
+      "recipient": "person",
+      "kind": "decision",
+      "text": "Choose",
+      "options": [{ "text": "A", "recommended": true }, { "text": "B" }],
+    },
+  ]
+  assert_true(report_questions(valid))
+  let invalid_questions : Array[Json] = [
+    {
+      "id": "q",
+      "recipient": "worker",
+      "kind": "decision",
+      "text": "Choose",
+      "options": [],
+    },
+    {
+      "id": "q",
+      "recipient": "person",
+      "kind": "other",
+      "text": "Choose",
+      "options": [],
+    },
+    {
+      "id": "q",
+      "recipient": "person",
+      "kind": "decision",
+      "text": "Choose",
+      "options": [{ "text": "A", "recommended": null }],
+    },
+  ]
+  for question in invalid_questions {
+    assert_false(report_questions([question]))
+  }
+  guard test_report_progress() is Object(fields) else { abort("fixture") }
+  for key in ["progress", "claimed"] {
+    let invalid = fields.copy()
+    invalid[key] = "  "
+    assert_false(report_progress_fields(Json::object(invalid), ["a/b"]))
+  }
+}
+
+///|
+test "parent scope tracks its own session records and ignores another parent" {
+  let sessions : Json = {
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
+    "sessions": [
+      {
+        "kind": "launch",
+        "taskId": "T",
+        "statePath": "/one/state.json",
+        "pendingPath": "/one/pending.json",
+      },
+    ],
+  }
+  let first : Json = {
+    "/one/state.json": { "worker": "w" },
+    "/one/history.json": [],
+    "/other/state.json": { "n": 1 },
+  }
+  let other : Json = {
+    "/one/state.json": { "worker": "w" },
+    "/one/history.json": [],
+    "/other/state.json": { "n": 2 },
+  }
+  let changed : Json = {
+    "/one/state.json": { "worker": "w" },
+    "/one/history.json": [1],
+    "/other/state.json": { "n": 1 },
+  }
+  assert_eq(
+    report_scoped_snapshot(sessions, first, None),
+    report_scoped_snapshot(sessions, other, None),
+  )
+  assert_true(
+    report_scoped_snapshot(sessions, first, None) !=
+    report_scoped_snapshot(sessions, changed, None),
+  )
+}
+
+///|
 async test "parent-only report retains its update time and remains unverified" {
   let record : Json = {
     "taskId": "R",

@@ -30,15 +30,16 @@ fn report_questions(value : Json) -> Bool {
         ..
       } &&
       !id.trim().is_empty() &&
-      !recipient.trim().is_empty() &&
-      !kind.trim().is_empty() &&
+      ["person", "coordinator"].contains(recipient) &&
+      ["decision", "action"].contains(kind) &&
       !body.trim().is_empty() &&
       !ids.contains(id) &&
       options.all(option => {
         report_fields(option, ["text", "recommended"]) &&
         option is { "text": String(text), .. } &&
         !text.trim().is_empty() &&
-        @jsonio.field(option, "recommended") is (Null | True | False)
+        option is Object(fields) &&
+        fields.get("recommended") is (None | Some(True) | Some(False))
       }) else {
       return false
     }
@@ -56,12 +57,12 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
   guard report_fields(value, fields) &&
     value
     is {
-      "progress": String(_),
+      "progress": String(progress),
       "artifacts": Array(_),
       "validation": Array(_),
       "blocker": String(_),
       "nextActor": String(actor),
-      "claimed": String(_),
+      "claimed": String(claimed),
       "complete": True
       | False,
       "questions": Array(_),
@@ -69,6 +70,8 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
       "heads": Object(heads),
       ..
     } &&
+    !progress.trim().is_empty() &&
+    !claimed.trim().is_empty() &&
     ["person", "coordinator", "worker", "none", "unknown"].contains(actor) &&
     report_text_array(@jsonio.field(value, "artifacts")) &&
     report_text_array(@jsonio.field(value, "validation")) &&

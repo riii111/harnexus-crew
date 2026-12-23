@@ -1,11 +1,15 @@
 ///|
-fn report_write_input(payload : Json, worker : Json) -> Json {
+fn report_write_input(
+  payload : Json,
+  worker : Json,
+  revision~ : Int32 = 0,
+) -> Json {
   {
     "parentThreadId": "p",
     "generation": "g",
     "taskId": "T",
     "eventId": "event-1",
-    "expectedRevision": 0,
+    "expectedRevision": @json.to_json(revision),
     "workerThreadId": worker,
     "payload": payload,
   }
@@ -19,6 +23,40 @@ fn assigned_parent() -> Json {
     "target": "draft_pr",
     "expectedPullRequests": [],
   }
+}
+
+///|
+test "a host write response must identify exactly the next integer revision" {
+  let at = "2026-12-23T01:00:00Z"
+  assert_true(
+    report_valid_write_answer(
+      { "revision": 1, "updatedAt": Json::string(at) },
+      0,
+    ),
+  )
+  assert_true(
+    report_valid_write_answer(
+      { "revision": 2, "updatedAt": Json::string(at) },
+      1,
+    ),
+  )
+  assert_false(
+    report_valid_write_answer(
+      { "revision": 2, "updatedAt": Json::string(at) },
+      0,
+    ),
+  )
+  assert_false(
+    report_valid_write_answer(
+      { "revision": 0.5, "updatedAt": Json::string(at) },
+      0,
+    ),
+  )
+  let fractional = @jsonio.parse(
+    "{\"revision\":1.0,\"updatedAt\":\"2026-12-23T01:00:00Z\"}",
+    preserve_number_repr=true,
+  )
+  assert_false(report_valid_write_answer(fractional, 0))
 }
 
 ///|
@@ -219,7 +257,7 @@ async test "worker update reaches the host and rejects an unknown host outcome" 
       _ => @failure.fail("unexpected command")
     }
   }
-  let input = report_write_input(test_report_progress(), "w")
+  let input = report_write_input(test_report_progress(), "w", revision=1)
   ignore(report_write_in(input, "w", run, (_, _) => sessions, () => states))
   assert_eq(sent, input)
   host_ok = false
