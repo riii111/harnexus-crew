@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -88,6 +89,16 @@ class ReservationObserveTest(unittest.TestCase):
             self.assertTrue(observed["clear"])
             self.assertEqual(observed["validUntil"] - observed["observedAt"], 15000)
             self.assertEqual(json.loads((desk / "items" / "item.yaml").read_text()), item)
+
+            adapter_dir = home / ".config" / "harnexus" / "adapters"
+            adapter_dir.mkdir(parents=True, mode=0o700)
+            adapter = adapter_dir / "reservation-observe"
+            adapter.write_text("#!/bin/sh\nexec " + shlex.quote(binary) + " reservation-observe\n")
+            adapter.chmod(0o700)
+            forwarded = subprocess.run([str(adapter)], input=json.dumps({"kind":"preflight","taskId":"org/repo#7","slotId":"morning","reservationId":"r1","revision":"v1"}), text=True, capture_output=True, env=env)
+
+            self.assertEqual(forwarded.returncode, 0, forwarded.stderr)
+            self.assertTrue(json.loads(forwarded.stdout)["clear"])
             query_config = {"limits":config["limits"], "sources":[{"name":"main", "query":"repo:org/repo is:issue is:open assignee:@me"}]}
             (desk / "config.yaml").write_text(json.dumps(query_config))
 
