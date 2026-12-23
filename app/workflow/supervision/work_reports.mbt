@@ -403,7 +403,41 @@ async fn work_reports_in(
       }
     }
 
-    let verified = report_verified(parent_payload, progress_payload, reviewed)
+    let mut goal_observations = reviewed
+
+    if @jsonio.field(parent_payload, "target") == Json::string("implementation") &&
+      @jsonio.field(parent_payload, "implementationTarget")
+      is { "pr": String(url), "head": String(head), .. } &&
+      commit_id(Json::string(head)) {
+      let fixed_checks = run(
+        [
+          "gh-loupe", "pr", "checks", url, "--required", "--wait", "--head", head,
+          "--wait-timeout", "5",
+        ],
+        None,
+      ) catch {
+        _ => Json::null()
+      }
+
+      goal_observations = reviewed.map(item => {
+        if @jsonio.as_text(@jsonio.field(item, "url")).to_lower() ==
+          url.to_lower() &&
+          item is Object(fields) {
+          let copy = fields.copy()
+          copy["fixedChecks"] = fixed_checks
+          Json::object(copy)
+        } else {
+          item
+        }
+      })
+    }
+
+    let assessment = report_goal_assessment(
+      parent_payload,
+      progress_payload,
+      @jsonio.field(saved_report, "workerThreadId"),
+      goal_observations,
+    )
 
     tasks.push({
       "identity": {
@@ -417,6 +451,7 @@ async fn work_reports_in(
       "progress": report_value(progress_payload, "progress", "不明"),
       "artifacts": report_value(progress_payload, "artifacts", []),
       "validation": report_value(progress_payload, "validation", []),
+      "researchResult": @jsonio.field(progress_payload, "researchResult"),
       "blocker": if !(progress_payload is Null) {
         @jsonio.field(progress_payload, "blocker")
       } else if refused {
@@ -429,7 +464,9 @@ async fn work_reports_in(
       "completion": {
         "target": report_value(parent_payload, "target", "unknown"),
         "claimed": report_value(progress_payload, "claimed", "不明"),
-        "verified": Json::boolean(verified),
+        "verified": @jsonio.field(assessment, "verified"),
+        "reason": @jsonio.field(assessment, "reason"),
+        "evidence": @jsonio.field(assessment, "evidence"),
       },
       "permittedTargets": Json::array(permissions),
       "questions": report_value(progress_payload, "questions", []),
@@ -448,7 +485,7 @@ async fn work_reports_in(
         },
         "pullRequests": "incomplete",
       },
-      "observations": Json::array(reviewed),
+      "observations": Json::array(goal_observations),
     })
   }
 
