@@ -1055,7 +1055,9 @@ async test "a mismatched returned event can only be replaced after delivery is r
               Some({ "registered": true })
             }
             "review-status" => {
-              guard registrations[0] is Object(saved) else { return None }
+              guard registrations[registrations.length() - 1] is Object(saved) else {
+                return None
+              }
               let returned = saved.copy()
               returned["verdict"] = "not_recorded"
               returned["deliveryOutcome"] = Json::null()
@@ -1066,22 +1068,34 @@ async test "a mismatched returned event can only be replaced after delivery is r
         },
         history: _ => {
           let first = registrations[0]
-          Some([
-            {
+          let original_request : Json = {
+            "generation": "first",
+            "eventId": @jsonio.field(first, "requestEventId"),
+            "caller": "child",
+            "kind": "delegate",
+            "outcome": "done",
+          }
+          let wrong : Json = {
+            "generation": "first",
+            "eventId": "wrong-event",
+            "caller": "reviewer",
+            "kind": "event",
+            "outcome": Json::string(delivery.val),
+          }
+
+          if registrations.length() == 1 {
+            Some([wrong, original_request])
+          } else {
+            let latest = registrations[registrations.length() - 1]
+            let latest_request : Json = {
               "generation": "first",
-              "eventId": @jsonio.field(first, "requestEventId"),
+              "eventId": @jsonio.field(latest, "requestEventId"),
               "caller": "child",
-              "kind": "delegate",
+              "kind": "continue",
               "outcome": "done",
-            },
-            {
-              "generation": "first",
-              "eventId": "wrong-event",
-              "caller": "reviewer",
-              "kind": "event",
-              "outcome": Json::string(delivery.val),
-            },
-          ])
+            }
+            Some([latest_request, wrong, original_request])
+          }
         },
       }
       ignore(review_autonomously(ctx, review))
@@ -1116,6 +1130,18 @@ async test "a mismatched returned event can only be replaced after delivery is r
         @jsonio.field(registrations[0], "eventId") !=
         @jsonio.field(registrations[1], "eventId"),
       )
+
+      let stale = @apptestkit.failure_of(() => {
+        review_autonomously(
+          ctx,
+          review,
+          options=autonomy_options + ["--replace-return", "wrong-event"],
+        )
+      })
+
+      assert_true(stale.contains("delivery is unconfirmed"))
+      assert_eq(registrations.length(), 2)
+      assert_eq(rig.calls.length(), 3)
     },
   )
 }
@@ -1149,8 +1175,9 @@ test "return recovery rejects missing history and competing receipts" {
     )
   }
 
-  assert_true(check([request, wrong]))
+  assert_true(check([wrong, request]))
+  assert_false(check([request, wrong]))
   assert_false(check([wrong]))
-  assert_false(check([request, wrong, original]))
-  assert_false(check([request, wrong, wrong]))
+  assert_false(check([wrong, request, original]))
+  assert_false(check([wrong, wrong, request]))
 }

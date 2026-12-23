@@ -257,6 +257,10 @@ async fn record_review_finding_in(
       }
 
       if event == args.event {
+        if old.contains("reviewEventId") != expected.contains("reviewEventId") {
+          @failure.fail("event already exists with different fields")
+        }
+
         for key, value in expected {
           if old.get(key) != Some(value) {
             @failure.fail("event already exists with different fields")

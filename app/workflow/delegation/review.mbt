@@ -813,6 +813,7 @@ fn recoverable_return(
 
     if id == request {
       if request_done ||
+        !other_done ||
         caller != worker ||
         !(kind == "delegate" || kind == "continue") ||
         !(outcome == "done" || outcome == "recovered") {

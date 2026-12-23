@@ -261,6 +261,12 @@ async test "structured finding records keep the return event across identical ve
     )
     let current = { ..first, review_event: Some("second"), event: "update-2", }
     ignore(record_review_finding_in(ctx, current))
+
+    assert_true(
+      @apptestkit.failure_of(() => {
+        record_review_finding_in(ctx, { ..current, review_event: None, })
+      }).contains("different fields"),
+    )
     ignore(
       record_review_finding_in(ctx, {
         ..current,
