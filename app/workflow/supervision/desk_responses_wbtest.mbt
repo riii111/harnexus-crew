@@ -841,3 +841,127 @@ async test "oversized host input is rejected before saving and does not block a 
   assert_true(result is { "outcome": "done", .. })
   assert_eq(sends, 1)
 }
+
+///|
+async fn desk_superseded_operations_case(
+  old_response : Json,
+  new_response : Json,
+  allowed : Bool,
+) -> Unit {
+  let root = @testkit.scratch("desk-superseded-operations")
+  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
+  let mut version = 1
+  let mut sends = 0
+  let call : Query = (argv, payload) => {
+    match argv {
+      ["autonomy", "desk-capabilities"] =>
+        { "exit": 0, "body": { "deskProtocol": 1 } }
+      ["autonomy", "desk-get"] => {
+        let registration = desk_registration()
+        guard registration is Object(fields) else { @failure.fail("fixture") }
+        let copy = fields.copy()
+        if version == 2 {
+          copy["revision"] = "v2"
+          copy["reportRevision"] = 3
+        }
+        { "exit": 0, "body": Json::object(copy) }
+      }
+      ["autonomy", "report-list"] => {
+        let record = desk_test_record()
+        guard record is Object(fields) else { @failure.fail("fixture") }
+        let copy = fields.copy()
+        if version == 2 {
+          copy["revision"] = 3
+        }
+        { "exit": 0, "body": { "records": [Json::object(copy)] } }
+      }
+      ["autonomy", "desk-status"] => {
+        let event = @jsonio.field(payload.unwrap_or(Json::null()), "eventId")
+        {
+          "exit": 0,
+          "body": {
+            "parentThreadId": "p",
+            "generation": "g",
+            "eventId": event,
+            "outcome": if event == Json::string("old") && sends > 0 {
+              "not_sent"
+            } else if event == Json::string("new") && sends > 1 {
+              "done"
+            } else {
+              "not_recorded"
+            },
+          },
+        }
+      }
+      ["autonomy", "desk-send"] => {
+        sends += 1
+        {
+          "exit": 0,
+          "body": { "outcome": if sends == 1 { "not_sent" } else { "done" } },
+        }
+      }
+      _ => @failure.fail("unexpected host call")
+    }
+  }
+  let fixture = desk_send_input("old")
+  guard fixture is Object(fields) else { fail("fixture") }
+  let first = fields.copy()
+  first["response"] = old_response
+  ignore(
+    desk_action_in(
+      "desk-send",
+      Json::object(first),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  )
+  version = 2
+  let second = fields.copy()
+  second["eventId"] = "new"
+  second["revision"] = "v2"
+  second["reportRevision"] = 3
+  second["response"] = new_response
+  let result = Some(
+    desk_action_in(
+      "desk-send",
+      Json::object(second),
+      None,
+      call,
+      (_, _) => desk_sessions(),
+      () => desk_states(),
+      root,
+      true,
+    ),
+  ) catch {
+    _ => None
+  }
+  assert_eq(result is Some(_), allowed)
+  assert_eq(sends, if allowed { 2 } else { 1 })
+}
+
+///|
+async test "superseded not-sent consultations and answers permit only distinct operations" {
+  let answer : Json = { "kind": "answer", "questionId": "q1", "option": "A" }
+  let consult : Json = { "kind": "consultation", "text": "First" }
+  desk_superseded_operations_case(consult, answer, true)
+  desk_superseded_operations_case(answer, consult, true)
+  desk_superseded_operations_case(
+    consult,
+    { "kind": "consultation", "text": "Second" },
+    true,
+  )
+  desk_superseded_operations_case(
+    consult,
+    { "kind": "consultation", "text": "  First  " },
+    false,
+  )
+  desk_superseded_operations_case(
+    answer,
+    { "kind": "answer", "questionId": "q1", "option": "B" },
+    false,
+  )
+}

@@ -314,7 +314,7 @@ async fn desk_send_locked(
     match @jsonio.field(status, "outcome") {
       String("done") => if old == input { return status }
       String("not_sent") if old == input => retry = true
-      String("not_sent") if desk_distinct_question(old, input) => ()
+      String("not_sent") if desk_distinct_operation(old, input) => ()
       _ =>
         @failure.fail(
           "previous Desk operation unresolved; do not resend or use a new event",
@@ -437,17 +437,28 @@ fn desk_response_shape(response : Json) -> Bool {
 }
 
 ///|
-fn desk_distinct_question(old : Json, input : Json) -> Bool {
-  @jsonio.field(old, "parentThreadId") == @jsonio.field(input, "parentThreadId") &&
-  @jsonio.field(old, "generation") == @jsonio.field(input, "generation") &&
-  @jsonio.field(old, "taskId") == @jsonio.field(input, "taskId") &&
-  @jsonio.field(old, "eventId") != @jsonio.field(input, "eventId") &&
-  @jsonio.field(old, "revision") != @jsonio.field(input, "revision") &&
-  @jsonio.field(old, "response")
-  is { "kind": "answer", "questionId": String(previous), .. } &&
-  @jsonio.field(input, "response")
-  is { "kind": "answer", "questionId": String(next), .. } &&
-  previous != next
+fn desk_distinct_operation(old : Json, input : Json) -> Bool {
+  guard @jsonio.field(old, "parentThreadId") ==
+    @jsonio.field(input, "parentThreadId") &&
+    @jsonio.field(old, "generation") == @jsonio.field(input, "generation") &&
+    @jsonio.field(old, "taskId") == @jsonio.field(input, "taskId") &&
+    @jsonio.field(old, "eventId") != @jsonio.field(input, "eventId") &&
+    @jsonio.field(old, "revision") != @jsonio.field(input, "revision") else {
+    return false
+  }
+  match (@jsonio.field(old, "response"), @jsonio.field(input, "response")) {
+    (
+      { "kind": "answer", "questionId": String(a), .. },
+      { "kind": "answer", "questionId": String(b), .. },
+    ) => a != b
+    (
+      { "kind": "consultation", "text": String(a), .. },
+      { "kind": "consultation", "text": String(b), .. },
+    ) => a.trim() != b.trim()
+    ({ "kind": "answer", .. }, { "kind": "consultation", .. })
+    | ({ "kind": "consultation", .. }, { "kind": "answer", .. }) => true
+    _ => false
+  }
 }
 
 ///|
@@ -456,12 +467,10 @@ fn desk_response_allowed(
   registration : Json,
   retry : Bool,
 ) -> Bool {
-  guard desk_response_shape(response) else { return false }
   match response {
     { "kind": "consultation", .. } => true
     { "kind": "answer", "questionId": String(id), "option": String(option), .. } => {
-      guard report_fields(response, ["kind", "questionId", "option"]) &&
-        @jsonio.field(registration, "questions") is Array(questions) &&
+      guard @jsonio.field(registration, "questions") is Array(questions) &&
         questions.filter(q => @jsonio.field(q, "id") == Json::string(id))
         is [question] &&
         @jsonio.field(question, "options") is Array(options) else {
