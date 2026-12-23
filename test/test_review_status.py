@@ -182,11 +182,17 @@ else:
         self.record["sent"]["answer"]["result"]["structuredContent"]["threadId"] = REVIEWER
         self.env["TEST_VERDICT_FAILURE"] = "1"
 
-        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        unavailable = self.query(pr=None)
+
+        self.assertEqual((unavailable["status"], unavailable["verdict"], unavailable["reason"]),
+                         ("unknown", "unknown", "verdict_unavailable"))
         del self.env["TEST_VERDICT_FAILURE"]
         self.env["TEST_VERDICT"] = json.dumps(dict(returned, verdict="not_recorded"))
 
-        self.assertEqual(self.query(pr=None)["verdict"], "unknown")
+        missing_return = self.query(pr=None)
+
+        self.assertEqual((missing_return["status"], missing_return["verdict"], missing_return["reason"]),
+                         ("unknown", "unknown", "verdict_missing"))
         self.env["TEST_VERDICT"] = json.dumps(returned)
         self.env["TEST_CHANGE_STATE"] = str(self.state / "state.json")
         self.env["TEST_CHANGED_RECORD"] = json.dumps(dict(self.record, autonomyEventId="new-request"))

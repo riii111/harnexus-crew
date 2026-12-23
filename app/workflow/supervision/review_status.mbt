@@ -585,7 +585,7 @@ pub async fn review_status(
       Err(reason) =>
         rs_result(
           input,
-          "answered",
+          "unknown",
           "unknown",
           reviewer,
           base,
