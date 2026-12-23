@@ -68,15 +68,15 @@ Worker 用 request の例を示す。
 
 `processed` が示すのはホストの送信処理までである。
 Worker の受理、レビューの合否、タスクの完了は実スレッドで確かめる。
-`not_sent` のときは、レビュアーが同じ ID と入力で再送できる。
+`not_sent` のときは、レビュアーが同じ要求ファイルと内容で再送できる。Cursor では同じ JSON を使う。
 `unknown` のときは再送しない。
 
-Crew は依頼ごとに返却用の `eventId` を決めて保存し、レビュアーへの指示文に入れる。
+Crew は依頼ごとに返却用の ID を決めて保存し、レビュアーへの指示文に `reviewId` として入れる。
 ID は親、世代、タスク、Worker、依頼回、固定した base と head から決まる。
 未送信と確認できた依頼をやり直すと、同じ ID になる。
 拒否後の再依頼と、同じ head を含む新たな依頼は、別の ID になる。
 
-ホストが構造化レビューに対応する場合、Crew は送信前に依頼と返却 ID を登録する。`state --request` の `reviewProtocol` が `1` の依頼では、レビュアーは `review` に固定された base・head、`verdict`、`findingIds`、`evidence` を含める。Worker は `autonomyReturnEventId` を `review-record --review-event` に渡し、更新自体の一意な ID を `--event` に渡す。過去の指摘を更新するときも元の返却 ID を使う。ホストに対応する返却と指摘が記録されていなければ受け付けない。
+自律レビューでは構造化レビューと send に対応したホストが必要であり、Crew は送信前に依頼と返却 ID を登録する。`state --request` の `reviewProtocol` が `1` の依頼では、レビュアーは `review` に固定された base・head、`verdict`、`findingIds`、`evidence` を含める。Worker は `autonomyReturnEventId` を `review-record --review-event` に渡し、更新自体の一意な ID を `--event` に渡す。過去の指摘を更新するときも元の返却 ID を使う。ホストに対応する返却と指摘が記録されていなければ受け付けない。
 
 `harnexus-crew review-status --task-id <タスクID> --worker <Worker ID> --head <完全な SHA>` は、実際のタスク ID と担当・対象版が完全に一致する単一の依頼を照会する。既存の `--task` は `gh:`・`manual:` のキーで照会し、`--task-id` と同時には指定できない。
 
@@ -89,7 +89,7 @@ ID は親、世代、タスク、Worker、依頼回、固定した base と head
 旧方式の照合ではホストの送達履歴 `harnexus autonomy history` を読む。
 新方式では固定 ID の `harnexus autonomy review-status` で判定と `deliveryOutcome` を照合する。
 世代、送信者、種別、ID が一致する受領記録だけを依頼に結び付ける。
-送信者は記録済みのレビュアー、種別は `event` である。
+旧方式の履歴では、送信者は記録済みのレビュアー、種別は `event` である。
 返却本文は読まず、照会で記録を更新しない。
 
 `unverifiable` の理由は `reason` に入る。新方式では判定を照会できないとき `verdict_unavailable`、送達結果が読めないとき `delivery_unavailable` となる。

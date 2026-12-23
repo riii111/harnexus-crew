@@ -27,9 +27,9 @@ let reviewer_return_guidance : String =
   #|
   #|検証対象は編集せずに検証する。返却用の JSON ファイルだけは書いてよい。結果の返却先と送信方法はこの節に従う。
   #|返却先の worker（固定）: {envelope}
-  #|固定された親: {parent}
+  #|固定された親（照合用）: {parent}
   #|開始時の世代（照合用）: {generation}
-  #|固定 base・head、判定、根拠を prompt に入れ、自分の実スレッドから harnexus autonomy send --request <絶対パスのJSON> で返す。固定された返却先に prompt と review を加えた JSON を本人所有のモード 0600 の絶対パス .json ファイルに 128 KiB 以下で保存する。reviewId と review は必ず組にする。Cursorではホスト提供の autonomy_send に同じ JSON を渡す。
+  #|固定 base・head、判定、根拠を prompt に入れ、自分の実スレッドから harnexus autonomy send --request <絶対パスのJSON> で返す。JSON は固定された返却先の threadId・reviewId と prompt・review だけを含め、本人所有のモード 0600 の絶対パス .json ファイルに 128 KiB 以下で保存する。reviewId と review は必ず組にする。Cursorではホスト提供の autonomy_send に同じ JSON を渡す。
   #|送信前に要求ファイルを保存し、未送信と確認された再試行には同じファイルと内容を使う。
   #|停止・世代違い・送達不明のときは、再送も別経路への転送もしない。
   #|

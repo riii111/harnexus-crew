@@ -97,7 +97,7 @@ async fn review_locked(
   check_review_generation(session, request.task_id, autonomy)
   verify_previous_structured_findings(ctx, session, args.replace_return)
 
-  let offered_protocol = match autonomy {
+  let protocol = match autonomy {
     Some(_) => {
       require_send_protocol(ctx)
       1
@@ -105,15 +105,13 @@ async fn review_locked(
     None => 0
   }
 
-  if args.replace_return is Some(_) && offered_protocol != 1 {
+  if args.replace_return is Some(_) && autonomy is None {
     @failure.fail("structured review capability unavailable; do not fall back")
   }
 
   if args.retry_refused && refused_protocol(session, autonomy) != 1 {
     @failure.fail("legacy review retry is unsupported; do not fall back")
   }
-
-  let protocol = offered_protocol
 
   let (candidate, data) = resolve_review_candidate(
     ctx, request, session, args, autonomy, protocol,
