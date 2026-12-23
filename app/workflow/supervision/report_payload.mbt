@@ -83,7 +83,7 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
   }
   let seen : Set[String] = Set([])
   for pr in prs {
-    let url = @jsonio.as_text(pr)
+    let url = @jsonio.as_text(pr).to_lower()
     if seen.contains(url) {
       return false
     }
@@ -92,10 +92,15 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
   if heads.length() != prs.length() {
     return false
   }
+  let head_urls : Set[String] = Set([])
   for key, head in heads {
-    if !seen.contains(key) || !commit_id(head) {
+    let canonical = key.to_lower()
+    if !seen.contains(canonical) ||
+      head_urls.contains(canonical) ||
+      !commit_id(head) {
       return false
     }
+    head_urls.add(canonical)
   }
   true
 }
@@ -127,7 +132,7 @@ fn report_parent_payload(
   }
   let seen : Set[String] = Set([])
   for pr in prs {
-    let url = @jsonio.as_text(pr)
+    let url = @jsonio.as_text(pr).to_lower()
     if seen.contains(url) {
       return false
     }
@@ -180,11 +185,31 @@ fn report_verified(
     @jsonio.field(progress, "pullRequests") is Array(claimed) &&
     expected.length() == claimed.length() &&
     observed.length() == expected.length() &&
-    expected.all(url => claimed.contains(url)) else {
+    expected.all(url => {
+      claimed.any(item => {
+        @jsonio.as_text(item).to_lower() == @jsonio.as_text(url).to_lower()
+      })
+    }) else {
+    return false
+  }
+  let expected_urls : Set[String] = Set([])
+  for url in expected {
+    expected_urls.add(@jsonio.as_text(url).to_lower())
+  }
+  let claimed_urls : Set[String] = Set([])
+  for url in claimed {
+    claimed_urls.add(@jsonio.as_text(url).to_lower())
+  }
+  if expected_urls.length() != expected.length() ||
+    claimed_urls.length() != claimed.length() ||
+    heads.length() != claimed.length() {
     return false
   }
   expected.all(url => {
-    let matches = observed.filter(item => @jsonio.field(item, "url") == url)
+    let canonical = @jsonio.as_text(url).to_lower()
+    let matches = observed.filter(item => {
+      @jsonio.as_text(@jsonio.field(item, "url")).to_lower() == canonical
+    })
     guard matches is [item] &&
       @jsonio.field(item, "observation")
       is {
@@ -216,6 +241,10 @@ fn report_verified(
       review_head == head else {
       return false
     }
-    heads.get(@jsonio.as_text(url)) == Some(Json::string(head))
+    let matching_heads = heads
+      .iter()
+      .filter(fn(entry) { entry.0.to_lower() == canonical })
+      .collect()
+    matching_heads is [(_, value)] && value == Json::string(head)
   })
 }

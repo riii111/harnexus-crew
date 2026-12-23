@@ -338,3 +338,174 @@ test "draft verification requires every declared PR and current passing evidence
   }
   assert_false(report_verified(parent, progress, [Json::object(changed)]))
 }
+
+///|
+test "PR case aliases cannot create duplicates or conflicting heads" {
+  let low = "https://github.com/a/b/pull/1"
+  let upper = "https://github.com/A/B/pull/1"
+  let head = "0123456789abcdef0123456789abcdef01234567"
+  let duplicate : Json = {
+    "title": "Task",
+    "goal": "Goal",
+    "target": "draft_pr",
+    "expectedPullRequests": [Json::string(low), Json::string(upper)],
+  }
+  assert_false(report_parent_payload(duplicate, ["a/b"], false))
+  guard test_report_progress() is Object(fields) else { abort("fixture") }
+  let progress = fields.copy()
+  progress["pullRequests"] = [Json::string(low), Json::string(upper)]
+  progress["heads"] = Json::object(
+    Map::from_array([(low, Json::string(head)), (upper, Json::string(head))]),
+  )
+  assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
+  progress["pullRequests"] = [Json::string(low)]
+  assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
+  progress["heads"] = Json::object(
+    Map::from_array([
+      (low, Json::string(head)),
+      (upper, "1111111111111111111111111111111111111111"),
+    ]),
+  )
+  assert_false(report_progress_fields(Json::object(progress), ["a/b"]))
+}
+
+///|
+async test "reported and reviewed PR aliases share one observation across tasks" {
+  let low = "https://github.com/a/b/pull/1"
+  let upper = "https://github.com/A/B/pull/1"
+  let head = "0123456789abcdef0123456789abcdef01234567"
+  guard test_report_progress() is Object(fields) else { abort("fixture") }
+  let progress = fields.copy()
+  progress["pullRequests"] = [Json::string(low)]
+  progress["heads"] = Json::object(
+    Map::from_array([(upper, Json::string(head))]),
+  )
+  let progress = Json::object(progress)
+  let parent : Json = {
+    "title": "Task",
+    "goal": "Goal",
+    "target": "draft_pr",
+    "expectedPullRequests": [Json::string(upper)],
+  }
+  let own : Json = {
+    "title": "Research",
+    "goal": "Goal",
+    "target": "research",
+    "expectedPullRequests": [],
+    "selfReport": progress,
+  }
+  let records : Array[Json] = [
+    {
+      "taskId": "T",
+      "workerThreadId": "w",
+      "revision": 2,
+      "updatedAt": "2026-12-23T01:00:00Z",
+      "parentPayload": parent,
+      "workerPayload": progress,
+    },
+    {
+      "taskId": "R",
+      "workerThreadId": null,
+      "revision": 1,
+      "updatedAt": "2026-12-23T01:00:00Z",
+      "parentPayload": own,
+      "workerPayload": null,
+    },
+  ]
+  let sessions : Json = {
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
+    "sessions": [
+      {
+        "kind": "launch",
+        "taskId": "T",
+        "threadId": "w",
+        "statePath": "one",
+        "pendingPath": "pending",
+        "pending": null,
+        "autonomyBound": true,
+        "recordConflict": false,
+      },
+      {
+        "kind": "review",
+        "taskId": "T",
+        "workerThreadId": "w",
+        "prUrl": Json::string(upper),
+      },
+    ],
+  }
+  let raw : Json = {
+    "one": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": { "taskId": "T", "completionTarget": "draft_pr" },
+    },
+  }
+  let mut overviews = 0
+  let mut reviewed_pr : String? = None
+  let report = work_reports_in(
+    Some("p"),
+    Some("g"),
+    None,
+    None,
+    (argv, _) => {
+      match argv {
+        ["harnexus", "autonomy", "list"] => report_parents()
+        ["gh-loupe", "pr", "overview", _] => {
+          overviews += 1
+          {
+            "schemaVersion": 1,
+            "data": {
+              "pullRequest": {
+                "url": Json::string(upper),
+                "state": "OPEN",
+                "headRefOid": Json::string(head),
+                "mergeStateStatus": "CLEAN",
+                "isDraft": true,
+              },
+              "checks": {
+                "required": 1,
+                "passed": 1,
+                "pending": 0,
+                "failed": 0,
+                "all": { "total": 1, "passed": 1, "pending": 0, "failed": 0 },
+              },
+              "reviewThreads": { "unresolved": 0 },
+            },
+          }
+        }
+        ["gh-loupe", "pr", "reviews", _] =>
+          { "schemaVersion": 1, "data": { "reviews": [] } }
+        _ => @failure.fail("unexpected query")
+      }
+    },
+    (_, _) => sessions,
+    () => raw,
+    input => {
+      reviewed_pr = input.pr
+      {
+        "status": "answered",
+        "verdict": "lgtm",
+        "head": Json::string(input.head),
+      }
+    },
+    load_reports=(_, _) => Some(records),
+  )
+  guard report is { "tasks": [research, implementation], .. } else {
+    abort("missing tasks")
+  }
+  assert_eq(
+    @jsonio.field(research, "pullRequests"),
+    @jsonio.field(implementation, "pullRequests"),
+  )
+  assert_true(
+    @jsonio.field(implementation, "pullRequests")
+    is [{ "url": String(url), .. }] &&
+    url == low,
+  )
+  assert_true(
+    @jsonio.field(implementation, "completion") is { "verified": True, .. },
+  )
+  assert_eq(overviews, 2)
+  assert_eq(reviewed_pr, Some(upper))
+}

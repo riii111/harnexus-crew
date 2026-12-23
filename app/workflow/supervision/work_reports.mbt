@@ -282,9 +282,10 @@ async fn work_reports_in(
           continue
         }
 
-        if @jsonio.field(review, "prUrl") is String(url) &&
-          !urls.contains(url) &&
-          @pull_request.authorized_url(url, repos) {
+        if @jsonio.field(review, "prUrl") is String(original_url) &&
+          !urls.contains(original_url.to_lower()) &&
+          @pull_request.authorized_url(original_url, repos) {
+          let url = original_url.to_lower()
           urls.add(url)
 
           let observation = match pr_observations.get(url) {
@@ -308,7 +309,8 @@ async fn work_reports_in(
           for candidate in sessions {
             if @jsonio.field(candidate, "kind") == Json::string("review") &&
               @jsonio.field(candidate, "taskId") == Json::string(id) &&
-              @jsonio.field(candidate, "prUrl") == Json::string(url) &&
+              @jsonio.as_text(@jsonio.field(candidate, "prUrl")).to_lower() ==
+              url &&
               @jsonio.field(candidate, "workerThreadId") is String(author) {
               review_workers.add(author)
             }
@@ -323,7 +325,7 @@ async fn work_reports_in(
               raw_id: true,
               worker: w,
               head,
-              pr: Some(url),
+              pr: Some(original_url),
             }) catch {
               _ => Json::null()
             }
@@ -364,7 +366,7 @@ async fn work_reports_in(
 
     if @jsonio.field(progress_payload, "pullRequests") is Array(claimed_prs) {
       for item in claimed_prs {
-        let url = @jsonio.as_text(item)
+        let url = @jsonio.as_text(item).to_lower()
         if !urls.contains(url) {
           urls.add(url)
           let observation = match pr_observations.get(url) {
@@ -455,18 +457,8 @@ async fn work_reports_in(
 
   let final_sessions = read_sessions(parent, generation)
   let final_raw = read_states()
-  if task is Some(wanted) {
-    if report_session_snapshot(
-        final_sessions,
-        final_raw,
-        wanted,
-        launch_only=false,
-      ) !=
-      report_session_snapshot(state, raw, wanted, launch_only=false) {
-      @failure.fail("crew sessions changed during collection")
-    }
-  } else if report_scoped_snapshot(final_sessions, final_raw, None) !=
-    report_scoped_snapshot(state, raw, None) {
+  if report_scoped_snapshot(final_sessions, final_raw, task) !=
+    report_scoped_snapshot(state, raw, task) {
     @failure.fail("crew sessions changed during collection")
   }
   if report_selected_records(load_reports(parent, generation), task) !=
