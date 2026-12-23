@@ -26,6 +26,7 @@ pub enum Command {
   ReviewStatus(String, Bool, String, String, String?)
   Reports(String?, String?, String?, String?)
   ReportWrite(String)
+  Desk(String)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)

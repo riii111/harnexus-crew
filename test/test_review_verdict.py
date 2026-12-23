@@ -10,7 +10,7 @@ from harness.wake import GENERATION, Monitor, scenario
 class ReviewVerdict(unittest.TestCase):
     def test_only_the_current_request_supplies_the_verdict(self):
         case = scenario()
-        case["bridge"].append({"match": {"tool": "autonomy_continue"},
+        case["bridge"].append({"match": {"tool": "autonomy_send"},
                                "answer": {"outcome": "done", "threadId": "r1"}})
         with_rig(case, self.exercise)
 
@@ -21,6 +21,10 @@ class ReviewVerdict(unittest.TestCase):
         ledger = root / "review-metrics/reviews.jsonl"
         ledger.parent.mkdir()
         state, = root.glob("harnexus-crew/review/*/state.json")
+
+        legacy = json.loads(state.read_text())
+        legacy.pop("reviewProtocol")
+        state.write_text(json.dumps(legacy))
 
         def result(verdict, source):
             saved = json.loads(state.read_text())
@@ -52,6 +56,9 @@ class ReviewVerdict(unittest.TestCase):
         sent = rig.run(["review", "--request", "review.json", "--autonomy-generation", GENERATION])
         self.assertEqual(sent["code"], 0, sent)
         monitor.env.pop("CODEX_THREAD_ID")
+        legacy = json.loads(state.read_text())
+        legacy.pop("reviewProtocol")
+        state.write_text(json.dumps(legacy))
         passed = result("lgtm", "second")
         review = check(changes, passed, expected="lgtm")
         self.assertEqual((review["round"], review["worker"], review["reviewer"], review["source"], review["at"]),

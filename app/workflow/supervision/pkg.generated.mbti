@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub async fn desk_action(String, @json.Json, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
+
 pub async fn monitor(@workflow.MonitorInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
 pub async fn report_write(String, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
