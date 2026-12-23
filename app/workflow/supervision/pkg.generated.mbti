@@ -17,7 +17,7 @@ pub async fn report_write(String, @environment.Env, which~ : (String) -> String?
 
 pub async fn review_status(ReviewStatusInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
-pub async fn run_command(@environment.Env, Array[String], @json.Json?, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
+pub async fn run_command(@environment.Env, Array[String], @json.Json?, which~ : (String) -> String?, require_success? : Bool) -> @json.Json raise @failure.TaskFailed
 
 pub async fn work_reports(String?, String?, String?, String?, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 

@@ -5,6 +5,7 @@ pub async fn run_command(
   argv : Array[String],
   payload : Json?,
   which~ : (String) -> String?,
+  require_success~ : Bool = false,
 ) -> Json raise @failure.TaskFailed {
   match argv {
     ["harnexus-crew", "state", "--parent", parent, "--generation", generation] =>
@@ -34,6 +35,10 @@ pub async fn run_command(
         _ => @failure.fail(failure)
       }
       guard result.ended is Exit else { @failure.fail(failure) }
+
+      if require_success && result.status != 0 {
+        @failure.fail(failure)
+      }
 
       if argv is ["harnexus", "autonomy", "report-list" | "report-write"] &&
         result.status != 0 {

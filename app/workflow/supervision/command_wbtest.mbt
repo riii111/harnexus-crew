@@ -101,3 +101,24 @@ async test "missing, unstartable and invalid responses fail observation" {
     assert_eq(message, "harnexus observation failed")
   }
 }
+
+///|
+async test "strict read rejects nonzero JSON while delivery keeps its outcome" {
+  let env = @environment.Env::new({
+    "FAKE_OUTCOME": "not_sent",
+    "PATH": "/bin:/usr/bin",
+  })
+  let result = Some(
+    run_command(
+      env,
+      ["harnexus", "observer", "event", "fake observer"],
+      Some({ "prompt": "a & b" }),
+      which=_ => Some(mock_path()),
+      require_success=true,
+    ),
+  ) catch {
+    _ => None
+  }
+
+  assert_true(result is None)
+}

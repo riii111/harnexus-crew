@@ -26,6 +26,7 @@ fn observe_policy() -> Json {
 ///|
 test "reservation candidate accepts the same issue and alias identity as comparison" {
   let result = reservation_candidate(observe_policy(), "org/repo#7", "morning")
+
   assert_eq(@jsonio.field(result, "slotLimit"), 1)
   assert_eq(
     reservation_identity("https://github.com/Org/Repo/issues/7"),
@@ -39,8 +40,8 @@ test "reservation candidate rejects ambiguous identities" {
   let policy = observe_policy()
   let candidates = array(@jsonio.field(policy, "candidates"))
   candidates.push({
-    "taskId": "manual:other",
-    "identities": ["manual:example"],
+    "taskId": "manual/other",
+    "identities": ["manual:other", "manual:example"],
     "repositories": ["org/repo"],
     "issues": [],
     "operations": ["research"],
@@ -49,6 +50,7 @@ test "reservation candidate rejects ambiguous identities" {
   let rejected = Some(reservation_candidate(policy, "org/repo#7", "morning")) catch {
     _ => None
   }
+
   assert_true(rejected is None)
 }
 
@@ -74,6 +76,7 @@ test "reservation PR comparison distinguishes known unrelated and unknown associ
       ],
     },
   ]
+
   assert_false(reservation_pr_conflicts(other, candidate, "org/repo"))
   let unknown : Json = [
     {
@@ -87,6 +90,7 @@ test "reservation PR comparison distinguishes known unrelated and unknown associ
   let result = Some(reservation_pr_conflicts(unknown, candidate, "org/repo")) catch {
     _ => None
   }
+
   assert_true(result is None)
   let matching : Json = [
     {
@@ -97,6 +101,7 @@ test "reservation PR comparison distinguishes known unrelated and unknown associ
       "closingIssuesReferences": [],
     },
   ]
+
   assert_true(reservation_pr_conflicts(matching, candidate, "org/repo"))
 }
 
@@ -125,6 +130,7 @@ async test "reservation snapshot reads isolated configuration and rejects a limi
     "PATH": @env.get_env_var("PATH").unwrap(),
   })
   let (_, conflict, _) = reservation_snapshot(env, "org/repo#7", "morning")
+
   assert_false(conflict)
   let changed : Json = {
     "limits": { "max_waiting_reviews": 1, "max_continues": 1 },
@@ -133,6 +139,7 @@ async test "reservation snapshot reads isolated configuration and rejects a limi
   let outcome = Some(reservation_snapshot(env, "org/repo#7", "morning")) catch {
     _ => None
   }
+
   assert_true(outcome is None)
 }
 
@@ -152,21 +159,27 @@ test "reservation launch history excludes other tasks and holds matching identit
     },
   }
   reservation_launch_conflict(unrelated, candidate)
-  let matched : Json = {
-    "/state/launch/example/state.json": {
+
+  for file in ["state.json", "pending.json"] {
+    let record : Json = {
       "request": {
         "taskId": "other",
-        "documentRefs": ["https://github.com/org/repo/issues/7"],
+        "documentRefs": ["https://github.com/org/repo/issues/7/"],
       },
-    },
+    }
+    let matched = Json::object(
+      Map::from_array([("/state/launch/example/" + file, record)]),
+    )
+
+    let outcome = try {
+      reservation_launch_conflict(matched, candidate)
+      false
+    } catch {
+      _ => true
+    }
+
+    assert_true(outcome)
   }
-  let outcome = try {
-    reservation_launch_conflict(matched, candidate)
-    false
-  } catch {
-    _ => true
-  }
-  assert_true(outcome)
 }
 
 ///|
@@ -184,6 +197,7 @@ test "reservation active assignment matches aliases" {
       "issues": ["manual:example"],
     },
   ]
+
   assert_true(reservation_assignment_conflict(active, candidate))
 }
 
@@ -192,12 +206,14 @@ async test "reservation PR adapter uses only the fixed read-only arguments" {
   let mock = "\{@env.current_dir().unwrap()}/app/workflow/dispatch/reservation_gh_mock.sh"
   let env = @environment.Env::new({ "PATH": "/bin:/usr/bin" })
   let result = reservation_pull_requests(env, "org/repo", which=_ => Some(mock))
+
   assert_eq(result, [])
   let invalid = Some(
     reservation_pull_requests(env, "org/repo --state all", which=_ => Some(mock)),
   ) catch {
     _ => None
   }
+
   assert_true(invalid is None)
 }
 
@@ -210,10 +226,12 @@ test "reservation observation expires from the start of collection" {
   let expired = Some(reservation_observation_window(1000.0, 16000.0)) catch {
     _ => None
   }
+
   assert_true(expired is None)
   let backwards = Some(reservation_observation_window(1000.0, 999.0)) catch {
     _ => None
   }
+
   assert_true(backwards is None)
 }
 
@@ -222,6 +240,7 @@ async test "reservation authentication adapter uses fixed options without token 
   let mock = "\{@env.current_dir().unwrap()}/app/workflow/dispatch/reservation_auth_mock.sh"
   let env = @environment.Env::new({ "PATH": "/bin:/usr/bin" })
   let result = reservation_auth_status(env, which=_ => Some(mock))
+
   assert_eq(result, { "hosts": {} })
 }
 
@@ -239,6 +258,7 @@ test "reservation authentication requires one active successful account" {
       ],
     },
   }
+
   assert_eq(reservation_authenticated_login(account), "example-user")
   let invalid : Array[Json] = [
     { "hosts": { "github.com": [] } },
@@ -280,6 +300,7 @@ test "reservation authentication requires one active successful account" {
       },
     },
   ]
+
   for status in invalid {
     let result = Some(reservation_authenticated_login(status)) catch {
       _ => None
@@ -295,6 +316,7 @@ async test "reservation preflight combines isolated issue, assignments and PR ob
     "org/repo#7",
     "morning",
   )
+
   let read : async (Array[String]) -> Json raise @failure.TaskFailed = args => {
     match args {
       ["harnexus", "autonomy", "list"] => []
@@ -317,11 +339,15 @@ async test "reservation preflight combines isolated issue, assignments and PR ob
       _ => @failure.fail("unexpected observation")
     }
   }
+
   let clear = reservation_preflight(candidate, false, {}, "owner", read, _ => [])
+
   assert_true(clear)
+
   let occupied = reservation_preflight(candidate, true, {}, "owner", read, _ => {
     []
   })
+
   assert_false(occupied)
   let unknown = Some(
     reservation_preflight(candidate, false, {}, "owner", read, _ => {
@@ -338,6 +364,7 @@ async test "reservation preflight combines isolated issue, assignments and PR ob
   ) catch {
     _ => None
   }
+
   assert_true(unknown is None)
 }
 
@@ -354,7 +381,13 @@ async test "reservation source membership rejects incomplete searches" {
       ],
     },
   }
-  let source = reservation_source(snapshot)
+  let candidate = reservation_candidate(
+    observe_policy(),
+    "org/repo#7",
+    "morning",
+  )
+  let source = reservation_sources(snapshot, candidate)[0]
+
   let good : async (Array[String]) -> Json raise @failure.TaskFailed = _ => {
     "data": {
       "repository": "org/repo",
@@ -364,7 +397,9 @@ async test "reservation source membership rejects incomplete searches" {
       "incompleteResults": false,
     },
   }
+
   reservation_source_membership(source, good)
+
   let incomplete : async (Array[String]) -> Json raise @failure.TaskFailed = _ => {
     "data": {
       "repository": "org/repo",
@@ -374,12 +409,14 @@ async test "reservation source membership rejects incomplete searches" {
       "incompleteResults": true,
     },
   }
+
   let rejected = try {
     reservation_source_membership(source, incomplete)
     false
   } catch {
     _ => true
   }
+
   assert_true(rejected)
 }
 
@@ -405,6 +442,7 @@ test "reservation PR references distinguish repositories and reject inconsistent
       ],
     },
   ]
+
   assert_false(reservation_pr_conflicts(other, candidate, "org/repo"))
   let inconsistent : Json = [
     {
@@ -426,6 +464,7 @@ test "reservation PR references distinguish repositories and reject inconsistent
   ) catch {
     _ => None
   }
+
   assert_true(rejected is None)
 }
 
@@ -447,8 +486,10 @@ test "reservation observations reject unidentified assignments and truncated PR 
   let unknown = Some(reservation_assignment_conflict(active, candidate)) catch {
     _ => None
   }
+
   assert_true(unknown is None)
   let references : Array[Json] = []
+
   for _ in 0..<100 {
     references.push({
       "number": 8,
@@ -456,6 +497,7 @@ test "reservation observations reject unidentified assignments and truncated PR 
       "repository": { "name": "repo", "owner": { "login": "org" } },
     })
   }
+
   let pull : Json = [
     {
       "url": "https://github.com/org/repo/pull/14",
@@ -468,5 +510,23 @@ test "reservation observations reject unidentified assignments and truncated PR 
   let truncated = Some(reservation_pr_conflicts(pull, candidate, "org/repo")) catch {
     _ => None
   }
+
   assert_true(truncated is None)
+}
+
+///|
+test "reservation references require the complete issue number" {
+  let key = "gh:org/repo#7"
+  for
+    value in [
+      "Fixes #7", "Fixes org/repo#7", "https://github.com/org/repo/issues/7/",
+    ] {
+    assert_true(reference_text(value, key, "org/repo"))
+  }
+  for
+    value in [
+      "Fixes #70", "Fixes org/repo#70", "https://github.com/org/repo/issues/70",
+    ] {
+    assert_false(reference_text(value, key, "org/repo"))
+  }
 }

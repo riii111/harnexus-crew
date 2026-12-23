@@ -28,6 +28,7 @@ fn unique_strings(
     @failure.fail("invalid list")
   }
   let result : Array[String] = []
+
   for value in values {
     let s = string(value)
     guard s != "" &&
@@ -38,6 +39,7 @@ fn unique_strings(
     }
     result.push(s)
   }
+
   result
 }
 
@@ -47,6 +49,7 @@ fn reservation_instant(value : String) -> Double? {
   guard length >= 20 && value[10] == 'T' && !value.contains(",") else {
     return None
   }
+
   if value[19] == '.' {
     let mut end = 20
     while end < length && value[end] >= '0' && value[end] <= '9' {
@@ -56,6 +59,7 @@ fn reservation_instant(value : String) -> Double? {
       return None
     }
   }
+
   guard value[length - 1] == 'Z' ||
     (
       length >= 25 &&
@@ -81,6 +85,7 @@ fn reservation_candidate(
   let windows : Array[(Double, Double)] = []
   let task_names : Set[String] = Set([])
   let identities : Set[String] = Set([])
+
   for slot in slots {
     let id = line(slot, "id")
     guard id.length() <= 256 && !slot_names.contains(id) else {
@@ -94,20 +99,24 @@ fn reservation_candidate(
       a < b else {
       @failure.fail("invalid slot window")
     }
+
     for (other_start, other_end) in windows {
       guard a >= other_end || b <= other_start else {
         @failure.fail("overlapping slot windows")
       }
     }
+
     windows.push((a, b))
     guard count(slot, "slotLimit") > 0 else {
       @failure.fail("invalid slot limit")
     }
     ignore(count(slot, "continuationLimit"))
+
     if id == slot_id {
       selected_slot = Some(slot)
     }
   }
+
   for candidate in candidates {
     let id = line(candidate, "taskId")
     guard id.length() <= 256 && !task_names.contains(id) else {
@@ -119,6 +128,7 @@ fn reservation_candidate(
       @failure.fail("invalid identities")
     }
     let mut found = false
+
     for identity in aliases {
       guard string(identity).length() <= 256 else {
         @failure.fail("invalid identity")
@@ -128,10 +138,12 @@ fn reservation_candidate(
         @failure.fail("ambiguous identity")
       }
       identities.add(key)
+
       if reservation_task_id(key) == id {
         found = true
       }
     }
+
     guard found else { @failure.fail("task identity mismatch") }
     ignore(candidate_issues(candidate))
     let operations = unique_strings(@jsonio.field(candidate, "operations"))
@@ -144,13 +156,16 @@ fn reservation_candidate(
       }) else {
       @failure.fail("invalid operation")
     }
+
     for name in unique_strings(@jsonio.field(candidate, "slots")) {
       guard slot_names.contains(name) else { @failure.fail("unknown slot") }
     }
+
     if id == task {
       selected_candidate = Some(candidate)
     }
   }
+
   guard (selected_candidate, selected_slot) is (Some(candidate), Some(slot)) &&
     unique_strings(@jsonio.field(candidate, "slots")).contains(slot_id) else {
     @failure.fail("candidate unavailable")
@@ -265,6 +280,7 @@ async fn reservation_snapshot(
   let identity_list = array(@jsonio.field(candidate, "identities")).map(
     reservation_identity,
   )
+
   for name in names {
     guard name.has_suffix(".yaml") else { @failure.fail("unknown item record") }
     let item = reservation_yaml(env, root + "/items/" + name)
@@ -276,9 +292,11 @@ async fn reservation_snapshot(
       "discovered", "ready", "running", "needs_decision", "review_ready", "done",
     ])
     let worker = line_or_empty(item, "worker_thread")
+
     if status == "running" {
       running += 1
     }
+
     if identity_list.contains(key) {
       guard !matched else { @failure.fail("multiple items for candidate") }
       matched = true
@@ -288,11 +306,13 @@ async fn reservation_snapshot(
         !candidate_repositories(candidate).contains(implementation.to_lower()) {
         @failure.fail("implementation repository outside candidate scope")
       }
+
       if worker != "" || status != "ready" || line_or_empty(item, "pr") != "" {
         conflict = true
       }
     }
   }
+
   guard matched else { @failure.fail("candidate item unavailable") }
   (
     candidate,
@@ -408,6 +428,7 @@ fn candidate_issues(
 ) -> Array[String] raise @failure.TaskFailed {
   let repos = candidate_repositories(candidate)
   let issues : Array[String] = []
+
   for raw in unique_strings(@jsonio.field(candidate, "issues"), nonempty=false) {
     let key = reservation_identity(Json(raw))
     guard key.has_prefix("gh:") &&
@@ -418,12 +439,14 @@ fn candidate_issues(
     }
     issues.push(key)
   }
+
   for raw in array(@jsonio.field(candidate, "identities")) {
     let key = reservation_identity(raw)
     if key.has_prefix("gh:") && !issues.contains(key) {
       @failure.fail("candidate issue missing from scope")
     }
   }
+
   issues
 }
 
@@ -433,15 +456,55 @@ fn issue_url(key : String) -> String {
 }
 
 ///|
+fn reference_token(text : String, token : String) -> Bool {
+  let size = token.length()
+  if size > text.length() {
+    return false
+  }
+
+  for start in 0..<(text.length() - size + 1) {
+    let end = start + size
+    if text[start:end] != token[:] {
+      continue
+    }
+
+    let before = if start == 0 {
+      true
+    } else {
+      let c = text[start - 1]
+      !@text.is_ascii_alphanumeric(c.to_int()) &&
+      c != '_' &&
+      c != '-' &&
+      c != '/'
+    }
+
+    let after = if end == text.length() {
+      true
+    } else {
+      let c = text[end]
+      !@text.is_ascii_alphanumeric(c.to_int()) && c != '_'
+    }
+
+    if before && after {
+      return true
+    }
+  }
+
+  false
+}
+
+///|
 fn reference_text(text : String, key : String, repo : String) -> Bool {
   let value = text.to_lower()
   let task = key[3:].to_owned()
-  if value.contains(task) || value.contains(issue_url(key)) {
+  if reference_token(value, task) || reference_token(value, issue_url(key)) {
     return true
   }
+
   if task.split_once("#") is Some((issue_repo, number)) && issue_repo == repo {
-    return value.contains("#\{number}")
+    return reference_token(value, "#\{number}")
   }
+
   false
 }
 
@@ -460,6 +523,7 @@ fn reservation_pr_conflicts(
     @failure.fail("pull request association unknown")
   }
   let mut conflict = false
+
   for pr in pulls {
     guard pr
       is {
@@ -476,11 +540,13 @@ fn reservation_pr_conflicts(
     }
     let mut unrelated = false
     let mut relevant = false
+
     for key in issues {
       if reference_text(body, key, repo) || reference_text(title, key, repo) {
         relevant = true
       }
     }
+
     for entry in refs {
       guard entry
         is {
@@ -502,19 +568,23 @@ fn reservation_pr_conflicts(
       guard reference_url.to_lower() == issue_url(issue) else {
         @failure.fail("pull request references inconsistent")
       }
+
       if issues.contains(issue) {
         relevant = true
       } else {
         unrelated = true
       }
     }
+
     if !relevant && !unrelated {
       @failure.fail("pull request association unknown")
     }
+
     if relevant {
       conflict = true
     }
   }
+
   conflict
 }
 
@@ -527,11 +597,13 @@ fn reservation_assignment_conflict(
     guard registration is { "active": True | False, .. } else {
       @failure.fail("active assignments incomplete")
     }
+
     if registration is { "active": true, "issues": Array(issues), .. } &&
       issues.is_empty() {
       @failure.fail("active assignment identity unavailable")
     }
   }
+
   let parsed = assignments(registrations)
   guard array(@jsonio.field(parsed, "unresolved")).is_empty() else {
     @failure.fail("active assignments incomplete")
@@ -552,11 +624,13 @@ fn reservation_launch_conflict(
     reservation_identity,
   )
   let task_ids = identities.map(reservation_task_id)
+
   for path, record in fields(states) {
     if !path.contains("/launch/") ||
       !(path.has_suffix("/state.json") || path.has_suffix("/pending.json")) {
       continue
     }
+
     let request = @jsonio.field(record, "request")
     guard request is { "taskId": String(id), "documentRefs": Array(refs), .. } &&
       refs.all(reference => reference is String(_)) &&
@@ -567,6 +641,7 @@ fn reservation_launch_conflict(
     if task_ids.contains(normalized) || identities.contains(normalized) {
       @failure.fail("matching launch has no verified completion")
     }
+
     for identity in identities {
       if identity.has_prefix("gh:") {
         let issue = identity[3:].to_owned()
@@ -574,8 +649,9 @@ fn reservation_launch_conflict(
           (normalized == number.to_owned() || normalized == "#\{number}") {
           @failure.fail("launch identity is ambiguous")
         }
+
         for reference in refs {
-          if string(reference).to_lower() == issue_url(identity) {
+          if issue_key(string(reference), []) is Some(key) && key == identity {
             @failure.fail("matching launch has no verified completion")
           }
         }
@@ -636,6 +712,7 @@ async fn reservation_preflight(
   let assigned = reservation_assignment_conflict(registrations, candidate)
   reservation_launch_conflict(states, candidate)
   let mut conflict = local_conflict || assigned
+
   for key in identities {
     let expected = issue_url(key)
     let overview = read(["gh-loupe", "issue", "overview", expected])
@@ -657,10 +734,12 @@ async fn reservation_preflight(
       assignees.all(person => person is String(_)) else {
       @failure.fail("issue observation incomplete")
     }
+
     if state != "OPEN" ||
       assignees.any(person => string(person).to_lower() != login) {
       conflict = true
     }
+
     let relations = read([
       "gh-loupe", "issue", "relations", expected, "--limit", "100",
     ])
@@ -681,15 +760,18 @@ async fn reservation_preflight(
       blockers.all(blocker => blocker is { "state": "OPEN" | "CLOSED", .. }) else {
       @failure.fail("issue dependencies incomplete")
     }
+
     if blockers.any(blocker => blocker is { "state": "OPEN", .. }) {
       conflict = true
     }
   }
+
   for repo in repos {
     if reservation_pr_conflicts(pulls(repo), candidate, repo) {
       conflict = true
     }
   }
+
   !conflict
 }
 
@@ -708,6 +790,7 @@ pub async fn reservation_observe(
       ])
     _ => @failure.fail("invalid observation kind")
   }
+
   let task = line(request, "taskId")
   let slot = line(request, "slotId")
   let (candidate, local_conflict, before) = reservation_snapshot(
@@ -715,9 +798,13 @@ pub async fn reservation_observe(
   )
   let which = @which.in_env(env)
   let read = async fn(argv : Array[String]) -> Json raise @failure.TaskFailed {
-    @supervision.run_command(env, argv, None, which~)
+    @supervision.run_command(env, argv, None, which~, require_success=true)
   }
-  reservation_source_membership(reservation_source(before), read)
+
+  for source in reservation_sources(before, candidate) {
+    reservation_source_membership(source, read)
+  }
+
   if kind == "candidate" {
     let (_, _, after) = reservation_snapshot(env, task, slot)
     guard before == after else {
@@ -726,6 +813,7 @@ pub async fn reservation_observe(
     ignore(reservation_observation_window(started, @env.now().to_double()))
     return { "candidate": candidate }
   }
+
   let reservation = line(request, "reservationId")
   let revision = line(request, "revision")
   let login = reservation_authenticated_login(
@@ -756,58 +844,102 @@ pub async fn reservation_observe(
 }
 
 ///|
-fn reservation_source(snapshot : Json) -> Json raise @failure.TaskFailed {
+fn reservation_sources(
+  snapshot : Json,
+  candidate : Json,
+) -> Array[Json] raise @failure.TaskFailed {
   let item = @jsonio.field(snapshot, "selected")
-  let key = reservation_identity(@jsonio.field(item, "key"))
-  if key.has_prefix("manual:") {
-    return Json::null()
+  let preferred = line_or_empty(item, "source")
+  let keys = array(@jsonio.field(candidate, "identities")).map(
+    reservation_identity,
+  )
+
+  if !keys.any(key => key.has_prefix("gh:")) {
+    return []
   }
-  let source_name = line(item, "source")
+
   let sources = array(
     @jsonio.field(@jsonio.field(snapshot, "config"), "sources"),
   )
-  let mut source : Json? = None
-  for row in sources {
-    if line(row, "name") == source_name {
-      guard source is None else { @failure.fail("ambiguous source") }
-      source = Some(row)
-    }
-  }
-  guard source is Some(source) else { @failure.fail("item source unavailable") }
-  let additions = match @jsonio.field(source, "add") {
-    Null => []
-    value => unique_strings(value, nonempty=false)
-  }
-  if additions.any(value => value.to_lower() == key[3:].to_owned()) {
-    return Json::null()
-  }
-  guard key[3:].split_once("#") is Some((repo, _)) else {
-    @failure.fail("invalid item key")
-  }
-  let mut scoped = false
-  let terms : Array[String] = []
-  for word in line(source, "query").split(" ") {
-    if word.is_empty() {
+  let queries : Array[Json] = []
+
+  for key in keys {
+    if !key.has_prefix("gh:") {
       continue
     }
-    let term = word.to_owned()
-    if term.to_lower().has_prefix("repo:") {
-      guard !scoped && term.to_lower() == "repo:\{repo}" else {
-        @failure.fail("item source repository unavailable")
-      }
-      scoped = true
-    } else if term.to_lower() != "is:issue" {
-      terms.push(term)
+
+    guard key[3:].split_once("#") is Some((repo, _)) else {
+      @failure.fail("invalid item key")
     }
+    let mut additions = 0
+    let matching : Array[Json] = []
+
+    for row in sources {
+      let name = line(row, "name")
+      if preferred != "" && name != preferred {
+        continue
+      }
+
+      let added = match @jsonio.field(row, "add") {
+        Null => []
+        value => unique_strings(value, nonempty=false)
+      }
+
+      if added.any(value => value.to_lower() == key[3:].to_owned()) {
+        additions += 1
+        continue
+      }
+
+      let raw = match @jsonio.field(row, "query") {
+        String(value) if value != "" && !value.contains("\n") => value
+        _ => continue
+      }
+
+      let mut scoped = false
+      let mut invalid_scope = false
+      let terms : Array[String] = []
+
+      for word in raw.split(" ") {
+        if word.is_empty() {
+          continue
+        }
+
+        let term = word.to_owned()
+        if term.to_lower().has_prefix("repo:") {
+          if scoped || term.to_lower() != "repo:\{repo}" {
+            invalid_scope = true
+          }
+
+          scoped = true
+        } else if term.to_lower() != "is:issue" {
+          terms.push(term)
+        }
+      }
+
+      if scoped && !invalid_scope && !terms.is_empty() {
+        matching.push({
+          "key": Json(key),
+          "repo": Json(repo.to_owned()),
+          "query": Json(terms.join(" ")),
+        })
+      }
+    }
+
+    if additions > 1 {
+      @failure.fail("ambiguous item source")
+    }
+
+    if additions == 1 {
+      continue
+    }
+
+    guard matching is [query] else {
+      @failure.fail("item source unavailable or ambiguous")
+    }
+    queries.push(query)
   }
-  guard scoped && !terms.is_empty() else {
-    @failure.fail("item source query unavailable")
-  }
-  {
-    "key": Json(key),
-    "repo": Json(repo.to_owned()),
-    "query": Json(terms.join(" ")),
-  }
+
+  queries
 }
 
 ///|
@@ -818,6 +950,7 @@ async fn reservation_source_membership(
   if source is Null {
     return
   }
+
   let repo = line(source, "repo")
   let key = line(source, "key")
   let response = read([
@@ -847,6 +980,7 @@ async fn reservation_source_membership(
     issues.all(issue => issue is { "url": String(_), .. }) else {
     @failure.fail("item source search incomplete")
   }
+
   guard issues.any(issue => {
     @jsonio.field(issue, "url") is String(url) &&
     url.to_lower() == issue_url(key)
