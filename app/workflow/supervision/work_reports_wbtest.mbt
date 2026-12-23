@@ -67,7 +67,6 @@ async fn report_fixture(
     Some("p"),
     Some("g"),
     task,
-    None,
     (argv, _) => {
       if argv == ["harnexus", "autonomy", "status", "p"] {
         match parents {
@@ -92,6 +91,7 @@ async test "multiple launches retain the one task identity and distinguish allow
     report_records(),
   )
 
+  assert_eq(@jsonio.field(report, "coverage"), { "parentTasks": "unknown" })
   assert_true(
     report
     is {
@@ -118,7 +118,7 @@ async test "multiple launches retain the one task identity and distinguish allow
           ..
         },
       ],
-      "legacyMappings": [],
+      "version": 1,
       ..
     },
   )
@@ -280,7 +280,6 @@ async test "a generation change during collection fails closed" {
       Some("p"),
       Some("g"),
       None,
-      None,
       (_, _) => {
         calls += 1
 
@@ -345,7 +344,6 @@ async test "detail reads stopped and expired registrations only while status rem
         Some("p"),
         Some("g"),
         None,
-        None,
         (_, _) => {
           calls += 1
 
@@ -381,7 +379,6 @@ async test "parent report ignores other parents but detects a changed launch rec
       work_reports_in(
         Some("p"),
         Some("g"),
-        None,
         None,
         (_, _) => report_registration(),
         (_, _) => report_sessions(),
@@ -450,7 +447,6 @@ async test "multiple repositories are observed and review evidence cannot replac
     Some("p"),
     Some("g"),
     Some("T"),
-    None,
     (argv, _) => {
       match argv {
         ["harnexus", "autonomy", "status", "p"] => report_registration()
@@ -544,44 +540,6 @@ async test "multiple repositories are observed and review evidence cannot replac
 }
 
 ///|
-async test "legacy selection keeps unverified mapping out of the migration input" {
-  let root = @testkit.scratch("work-report-selection")
-  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
-  let path = root + "/selection.json"
-  let selection : Json = {
-    "reportThread": "old",
-    "items": [
-      {
-        "item": "one",
-        "identity": { "parentThreadId": "p", "generation": "g", "taskId": "T" },
-      },
-      { "item": "two" },
-    ],
-  }
-  @store.write_atomic(path, selection.stringify())
-  let result = work_reports_in(
-    Some("p"),
-    Some("g"),
-    None,
-    Some(path),
-    (_, _) => report_registration(),
-    (_, _) => report_sessions(),
-    () => report_records(),
-    _ => @failure.fail("unexpected review"),
-  )
-
-  assert_true(
-    result
-    is {
-      "tasks": [_],
-      "legacyMappings": [],
-      "coverage": { "legacyUnmatched": [_, _], .. },
-      ..
-    },
-  )
-}
-
-///|
 async test "tasks sharing a PR use one observation including an unavailable result" {
   let url = "https://github.com/a/b/pull/1"
   let head = "0123456789abcdef0123456789abcdef01234567"
@@ -635,7 +593,6 @@ async test "tasks sharing a PR use one observation including an unavailable resu
     let result = work_reports_in(
       Some("p"),
       Some("g"),
-      None,
       None,
       (argv, _) => {
         match argv {

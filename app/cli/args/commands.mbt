@@ -4,9 +4,8 @@ pub enum Command {
   Review(@workflow.ReviewInput)
   ReviewRecord(@workflow.ReviewRecordInput)
   ReviewStatus(String, Bool, String, String, String?)
-  Reports(String?, String?, String?, String?)
+  Reports(String?, String?, String?)
   ReportWrite(String)
-  Desk(String)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
@@ -33,9 +32,8 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "review-record", "review-status", "reports", "report-write",
-    "desk-get", "desk-register", "desk-send", "desk-status", "state", "resolve",
-    "name", "watch", "monitor", "dispatch-state", "dispatch-purpose", "dispatch-check",
-    "environment", "check", "record-rework", "codex-cloud-worker",
+    "state", "resolve", "name", "watch", "monitor", "dispatch-state", "dispatch-purpose",
+    "dispatch-check", "environment", "check", "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -103,8 +101,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "head": Text,
         "pr": Text,
       }
-    "reports" =>
-      { "parent": Text, "generation": Text, "task-id": Text, "selection": Text }
+    "reports" => { "parent": Text, "generation": Text, "task-id": Text }
     "report-write" => { "input": Text }
     "review-record" =>
       {
@@ -176,20 +173,17 @@ fn build_command(
       let parent = options.text("parent")
       let generation = options.text("generation")
       let task = options.text("task-id")
-      let selection = options.text("selection")
 
       if (parent is None) != (generation is None) ||
-        (task is Some(_) && parent is None) ||
-        (selection is Some(_) && parent is None) {
+        (task is Some(_) && parent is None) {
         raise UsageError(
           "--parent and --generation are required together for a report",
         )
       }
 
-      Reports(parent, generation, task, selection)
+      Reports(parent, generation, task)
     }
     "report-write" => ReportWrite(require_text(options, "input"))
-    "desk-get" | "desk-register" | "desk-send" | "desk-status" => Desk(command)
     "review-record" =>
       ReviewRecord({
         request: require_text(options, "request"),

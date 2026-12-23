@@ -3,7 +3,6 @@ pub async fn work_reports(
   parent : String?,
   generation : String?,
   task : String?,
-  selection : String?,
   env : @environment.Env,
   which~ : (String) -> String?,
 ) -> Json raise @failure.TaskFailed {
@@ -12,7 +11,6 @@ pub async fn work_reports(
     parent,
     generation,
     task,
-    selection,
     run,
     (p, g) => @status.autonomy_state_command(env, p, g, which~),
     () => @status.state_command(env),
@@ -42,7 +40,6 @@ async fn work_reports_in(
   parent : String?,
   generation : String?,
   task : String?,
-  selection : String?,
   run : Query,
   read_sessions : async (String, String) -> Json raise @failure.TaskFailed,
   read_states : () -> Json raise @failure.TaskFailed,
@@ -508,14 +505,6 @@ async fn work_reports_in(
     )
   }
 
-  let (selected, unmatched) = report_selection(selection, tasks)
-
-  let shown_tasks = if selection is Some(_) {
-    tasks.filter(t => selected.any(id => id == @jsonio.field(t, "identity")))
-  } else {
-    tasks
-  }
-
   let final_sessions = read_sessions(parent, generation)
   let final_raw = read_states()
   if report_scoped_snapshot(final_sessions, final_raw, task) !=
@@ -535,12 +524,8 @@ async fn work_reports_in(
 
   {
     "version": 1,
-    "tasks": Json::array(shown_tasks),
-    "legacyMappings": [],
-    "coverage": {
-      "parentTasks": "unknown",
-      "legacyUnmatched": Json::array(unmatched),
-    },
+    "tasks": Json::array(tasks),
+    "coverage": { "parentTasks": "unknown" },
   }
 }
 
@@ -601,49 +586,4 @@ fn report_selected_records(
       )
     _ => records
   }
-}
-
-///|
-fn report_selection(
-  path : String?,
-  tasks : Array[Json],
-) -> (Array[Json], Array[Json]) raise @failure.TaskFailed {
-  let selected : Array[Json] = []
-  let unmatched : Array[Json] = []
-  guard path is Some(path) else { return (selected, unmatched) }
-  let selection = @store.read_regular_json(path)
-  guard selection
-    is { "reportThread": String(thread), "items": Array(items), .. } &&
-    !thread.trim().is_empty() else {
-    @failure.fail("invalid legacy selection")
-  }
-  let seen : Set[String] = Set([])
-  let targets : Set[String] = Set([])
-
-  for item in items {
-    guard item is { "item": String(key), .. } &&
-      !key.trim().is_empty() &&
-      !seen.contains(key) else {
-      @failure.fail("invalid or duplicate legacy item")
-    }
-    seen.add(key)
-    let identity = @jsonio.field(item, "identity")
-    if !(identity is Null) {
-      let identity_key = identity.stringify()
-      guard tasks.any(t => @jsonio.field(t, "identity") == identity) &&
-        !targets.contains(identity_key) else {
-        @failure.fail("legacy identity missing or ambiguous")
-      }
-      targets.add(identity_key)
-      selected.push(identity)
-    }
-
-    unmatched.push({
-      "reportThread": Json::string(thread),
-      "item": Json::string(key),
-      "identity": identity,
-    })
-  }
-
-  (selected, unmatched)
 }
