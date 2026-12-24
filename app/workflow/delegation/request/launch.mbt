@@ -33,6 +33,7 @@ pub async fn LaunchRequest::from_json(
     completion_target.name(),
     document_refs,
   )
+
   let stack_pull_request = match members.get("stackPullRequest") {
     None => None
     Some(Null) => Some(Json::null())
@@ -72,9 +73,11 @@ pub fn LaunchRequest::to_json(self : LaunchRequest) -> Json {
   }
   add_optional(members, "startingBranch", self.starting_branch)
   add_optional(members, "displayName", self.display_name)
+
   if self.report is Some(report) {
     members["report"] = report
   }
+
   if self.stack_pull_request is Some(value) {
     members["stackPullRequest"] = value
   }
@@ -117,12 +120,14 @@ pub fn parse_launch_report(
     @failure.fail("invalid report target or expected PRs")
   }
   let seen : Set[String] = Set([])
+
   for pr in prs {
     guard pr is String(url) && !seen.contains(url.to_lower()) else {
       @failure.fail("duplicate expected PR")
     }
     seen.add(url.to_lower())
   }
+
   Some(report)
 }
 

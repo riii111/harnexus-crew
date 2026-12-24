@@ -5,6 +5,7 @@ async test "report registration failure preserves the successful launch and retr
     { "threadId": "worker", "reportRegistrationInput": input },
     _ => @failure.fail("outcome unknown"),
   )
+
   assert_eq(result, {
     "threadId": "worker",
     "reportRegistration": {

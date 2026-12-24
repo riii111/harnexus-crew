@@ -20,10 +20,12 @@ fn Item::reconcile(self : Item, facts : Json) -> Json raise @failure.TaskFailed 
   }
 
   let pr = required(facts, "pr", allowed=["open", "closed", "merged", "none"])
+
   if facts is { "scheduled_parent_active": value, .. } &&
     !(value is (True | False)) {
     @failure.fail("invalid scheduled parent observation")
   }
+
   let url = self.get("pr")
   guard (url == "") == (pr == "none") else {
     @failure.fail("PR observation does not match ledger")

@@ -364,6 +364,7 @@ async test "a report is prepared only after the autonomous worker is bound" {
           rig.context([]),
           launch_args(path, extra=autonomy_options),
         )
+
         if bound {
           assert_true(
             @jsonio.field(result, "reportRegistrationInput")
@@ -387,10 +388,12 @@ async test "a report is prepared only after the autonomous worker is bound" {
             "not_attempted_unbound",
           )
         }
+
         let existing = launch_in(
           rig.context([]),
           launch_args(path, extra=autonomy_options),
         )
+
         assert_eq(
           @jsonio.field(existing, "reportRegistration"),
           "not_attempted",

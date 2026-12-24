@@ -26,6 +26,7 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @delegation.show_request_state(request, env, which~, compact~)
     Launch(args) => {
       let result = @delegation.launch(args, env, which~)
+
       complete_launch_report(result, input => {
         @supervision.report_write_for_launch(input, env, which~)
       })
@@ -72,6 +73,7 @@ async fn complete_launch_report(
         }
     }
   }
+
   result
 }
 

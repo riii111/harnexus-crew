@@ -717,13 +717,14 @@ async test "a confirmed stack is passed only when both PRs and their matching co
     },
   }
   for
-    (selected, same_base, no_stack, parent_state) in [
-      (None, true, false, "OPEN"),
-      (Some("B"), true, false, "OPEN"),
-      (None, false, false, "OPEN"),
-      (None, false, true, "OPEN"),
-      (None, true, true, "OPEN"),
-      (None, true, true, "MERGED"),
+    (selected, same_base, no_stack, parent_state, expected) in [
+      (None, true, false, "OPEN", Json::array([Json::string(parent_url)])),
+      (Some("B"), true, false, "OPEN", Json::null()),
+      (None, false, false, "OPEN", Json::null()),
+      (None, false, true, "OPEN", Json::array([])),
+      (None, true, true, "OPEN", Json::null()),
+      (None, true, true, "MERGED", Json::array([])),
+      (None, true, false, "MERGED", Json::null()),
     ] {
     if records is Object(record_fields) &&
       record_fields["two"] is Object(child_record) &&
@@ -734,6 +735,7 @@ async test "a confirmed stack is passed only when both PRs and their matching co
         Json::string(parent_url)
       }
     }
+
     let result = work_reports_in(
       Some("p"),
       Some("g"),
@@ -793,21 +795,14 @@ async test "a confirmed stack is passed only when both PRs and their matching co
     guard @jsonio.field(result, "tasks") is Array(tasks) else {
       abort("missing tasks")
     }
+
     let child = tasks.filter(task => {
       @jsonio.field(@jsonio.field(task, "identity"), "taskId") == "B"
     })
+
     guard child is [task] && @jsonio.field(task, "pullRequests") is [pr] else {
       abort("missing child")
     }
-    assert_eq(
-      @jsonio.field(pr, "dependsOn"),
-      if no_stack && (!same_base || parent_state == "MERGED") {
-        []
-      } else if !no_stack && selected is None && same_base {
-        [Json::string(parent_url)]
-      } else {
-        Json::null()
-      },
-    )
+    assert_eq(@jsonio.field(pr, "dependsOn"), expected)
   }
 }

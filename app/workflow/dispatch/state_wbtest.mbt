@@ -132,14 +132,17 @@ async test "scheduled parent retains ownership after issue and PR observations" 
       "turn": "question",
       "detail": "Question for the parent",
     }
+
     assert_eq(l.run("reconcile", facts), { "result": "unchanged" })
     fields(facts)["scheduled_parent_active"] = false
+
     assert_eq(l.run("reconcile", facts), { "result": "changed" })
     assert_true(l.read() is { "status": "needs_decision", .. })
     @store.write_atomic(l.path, running().stringify())
     fields(facts)["scheduled_parent_active"] = true
     fields(facts)["discovered_pr"] = "example"
     fields(facts)["pr"] = "open"
+
     assert_eq(l.run("reconcile", facts), { "result": "changed" })
     assert_true(l.read() is { "status": "review_ready", .. })
   })

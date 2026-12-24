@@ -218,7 +218,7 @@ async fn work_reports_in(
     let permissions : Array[Json] = []
     let mut title = id
     let mut refused = false
-    let mut stack = Json::null()
+    let mut stack : Json? = None
     let saved_report = stored_by_task.get(id).unwrap_or(Json::null())
 
     for session in group {
@@ -253,11 +253,11 @@ async fn work_reports_in(
         @failure.fail("launch record changed or unavailable")
       }
       let request = @jsonio.field(record, "request")
-      if group.length() == 1 &&
-        request is Object(request_fields) &&
-        request_fields.get("stackPullRequest") is Some(declared) {
-        stack = if declared is Null { [] } else { declared }
+
+      if group.length() == 1 && request is Object(request_fields) {
+        stack = request_fields.get("stackPullRequest")
       }
+
       let worker = @jsonio.field(session, "threadId")
       if worker is String(w) && !w.is_empty() {
         if workers.contains(w) {
@@ -400,20 +400,21 @@ async fn work_reports_in(
       }
     }
 
+    let declaration = if group.length() == 1 && prs.length() == 1 {
+      match stack {
+        Some(Null) => Json::array([])
+        Some(String(parent_url)) if @pull_request.authorized_url(
+            parent_url, repos,
+          ) => Json::string(parent_url.to_lower())
+        _ => Json::null()
+      }
+    } else {
+      Json::null()
+    }
+
     for pr in prs {
       let url = @jsonio.as_text(@jsonio.field(pr, "url"))
-      let declaration = if group.length() == 1 &&
-        prs.length() == 1 &&
-        stack is [] {
-        stack
-      } else if group.length() == 1 &&
-        prs.length() == 1 &&
-        stack is String(parent_url) &&
-        @pull_request.authorized_url(parent_url, repos) {
-        Json::string(parent_url.to_lower())
-      } else {
-        Json::null()
-      }
+
       match stack_declarations.get(url) {
         None => stack_declarations[url] = declaration
         Some(previous) if previous != declaration =>
@@ -512,6 +513,8 @@ async fn work_reports_in(
     if stack_declarations.get(url) is Some(String(parent_url)) &&
       parent_url != url &&
       pr_items.get(parent_url) is Some(parent_pr) &&
+      @jsonio.field(@jsonio.field(parent_pr, "snapshot"), "state")
+      is String("OPEN" | "CLOSED") &&
       @jsonio.field(@jsonio.field(pr, "snapshot"), "base") is String(base) &&
       @jsonio.field(@jsonio.field(parent_pr, "snapshot"), "head") ==
       Json::string(base) &&
@@ -583,10 +586,12 @@ async fn report_pr_item(
       observed
     }
   }
+
   let item = items.get_or_init(url, () => {
     "url": Json::string(url),
     "snapshot": report_pr_snapshot(observation),
   })
+
   (item, observation)
 }
 
