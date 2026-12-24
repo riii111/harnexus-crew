@@ -806,3 +806,170 @@ async test "a confirmed stack is passed only when both PRs and their matching co
     assert_eq(@jsonio.field(pr, "dependsOn"), expected)
   }
 }
+
+///|
+async test "parent registered PRs are observed without supplying a worker claim" {
+  let url = "https://github.com/a/b/pull/1"
+  let head = "0123456789abcdef0123456789abcdef01234567"
+  for
+    (reported, reviewed, unavailable) in [
+      (false, false, false),
+      (false, false, true),
+      (true, true, false),
+    ] {
+    let entries : Array[Json] = [
+      {
+        "kind": "launch",
+        "taskId": "T",
+        "threadId": "w1",
+        "statePath": "one",
+        "pendingPath": "one-pending",
+        "pending": null,
+        "autonomyBound": true,
+        "recordConflict": false,
+      },
+    ]
+
+    if reviewed {
+      entries.push({
+        "kind": "review",
+        "taskId": "T",
+        "workerThreadId": "w1",
+        "prUrl": Json::string(url),
+      })
+    }
+
+    let sessions : Json = {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "sessions": Json::array(entries),
+    }
+    let records : Json = {
+      "one": {
+        "parentThreadId": "p",
+        "autonomyGeneration": "g",
+        "request": { "taskId": "T", "completionTarget": "draft_pr" },
+      },
+    }
+    guard test_report_progress() is Object(progress_fields) else {
+      abort("fixture")
+    }
+
+    let progress = progress_fields.copy()
+
+    if reported {
+      let variant = "https://github.com/A/B/pull/1"
+      progress["pullRequests"] = [Json::string(variant)]
+      let heads : Map[String, Json] = Map([])
+      heads[variant] = Json::string(head)
+      progress["heads"] = Json::object(heads)
+    }
+
+    let stored : Array[Json] = [
+      {
+        "taskId": "T",
+        "workerThreadId": "w1",
+        "revision": 1,
+        "updatedAt": "2026-12-24T00:00:00Z",
+        "parentPayload": {
+          "title": "Task",
+          "goal": "Ship",
+          "target": "draft_pr",
+          "expectedPullRequests": [Json::string(url)],
+        },
+        "workerPayload": if reported {
+          Json::object(progress)
+        } else {
+          Json::null()
+        },
+      },
+    ]
+    let mut overviews = 0
+    let result = work_reports_in(
+      Some("p"),
+      Some("g"),
+      Some("T"),
+      (argv, _) => {
+        match argv {
+          ["harnexus", "autonomy", "status", "p"] => report_registration()
+          ["gh-loupe", "pr", "overview", actual] => {
+            overviews += 1
+
+            if unavailable {
+              @failure.fail("unavailable")
+            }
+
+            {
+              "schemaVersion": 1,
+              "data": {
+                "pullRequest": {
+                  "url": Json::string(actual),
+                  "state": "OPEN",
+                  "headRefOid": Json::string(head),
+                  "mergeStateStatus": "CLEAN",
+                  "isDraft": true,
+                },
+                "checks": {
+                  "required": 1,
+                  "passed": 1,
+                  "pending": 0,
+                  "failed": 0,
+                  "all": { "total": 1, "passed": 1, "pending": 0, "failed": 0 },
+                },
+                "reviewThreads": { "unresolved": 0 },
+              },
+            }
+          }
+          ["gh-loupe", "pr", "reviews", _] =>
+            { "schemaVersion": 1, "data": { "reviews": [] } }
+          _ => @failure.fail("unexpected query")
+        }
+      },
+      (_, _) => sessions,
+      () => records,
+      input => {
+        "status": "answered",
+        "verdict": "lgtm",
+        "head": Json::string(input.head),
+      },
+      load_reports=(_, _) => Some(stored),
+    )
+    guard result is { "tasks": [task], .. } else { abort("missing task") }
+
+    guard @jsonio.field(task, "pullRequests") is [pr] else {
+      abort("expected one PR")
+    }
+
+    assert_eq(@jsonio.field(pr, "url"), Json::string(url))
+    assert_eq(overviews, if unavailable { 1 } else { 2 })
+    assert_eq(
+      @jsonio.field(@jsonio.field(task, "completion"), "verified"),
+      Json::boolean(reported && reviewed && !unavailable),
+    )
+
+    if unavailable {
+      assert_eq(
+        @jsonio.field(@jsonio.field(pr, "snapshot"), "head"),
+        Json::null(),
+      )
+    } else {
+      assert_eq(
+        @jsonio.field(@jsonio.field(pr, "snapshot"), "head"),
+        Json::string(head),
+      )
+      assert_eq(
+        @jsonio.field(@jsonio.field(pr, "snapshot"), "ci"),
+        Json::string("CI成功"),
+      )
+    }
+
+    assert_true(@jsonio.field(task, "observations") is [_])
+
+    if !reported {
+      assert_eq(
+        @jsonio.field(@jsonio.field(task, "coverage"), "claims"),
+        Json::string("unavailable"),
+      )
+    }
+  }
+}

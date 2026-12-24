@@ -400,29 +400,6 @@ async fn work_reports_in(
       }
     }
 
-    let declaration = if group.length() == 1 && prs.length() == 1 {
-      match stack {
-        Some(Null) => Json::array([])
-        Some(String(parent_url)) if @pull_request.authorized_url(
-            parent_url, repos,
-          ) => Json::string(parent_url.to_lower())
-        _ => Json::null()
-      }
-    } else {
-      Json::null()
-    }
-
-    for pr in prs {
-      let url = @jsonio.as_text(@jsonio.field(pr, "url"))
-
-      match stack_declarations.get(url) {
-        None => stack_declarations[url] = declaration
-        Some(previous) if previous != declaration =>
-          stack_declarations[url] = Json::null()
-        _ => ()
-      }
-    }
-
     let mut goal_observations = reviewed
 
     if @jsonio.field(parent_payload, "target") == Json::string("implementation") &&
@@ -458,6 +435,48 @@ async fn work_reports_in(
       @jsonio.field(saved_report, "workerThreadId"),
       goal_observations,
     )
+
+    // 親の登録を担当の完了根拠に混ぜないため、判定後に表示へ加える。
+    if @jsonio.field(parent_payload, "expectedPullRequests") is Array(expected) {
+      for item in expected {
+        let url = @jsonio.as_text(item).to_lower()
+        if !urls.contains(url) {
+          urls.add(url)
+          let (pr, observation) = report_pr_item(
+            run, url, repos, pr_observations, pr_items,
+          )
+          prs.push(pr)
+          goal_observations.push({
+            "url": Json::string(url),
+            "observation": observation,
+            "review": null,
+          })
+        }
+      }
+    }
+
+    let declaration = if group.length() == 1 && prs.length() == 1 {
+      match stack {
+        Some(Null) => Json::array([])
+        Some(String(parent_url)) if @pull_request.authorized_url(
+            parent_url, repos,
+          ) => Json::string(parent_url.to_lower())
+        _ => Json::null()
+      }
+    } else {
+      Json::null()
+    }
+
+    for pr in prs {
+      let url = @jsonio.as_text(@jsonio.field(pr, "url"))
+
+      match stack_declarations.get(url) {
+        None => stack_declarations[url] = declaration
+        Some(previous) if previous != declaration =>
+          stack_declarations[url] = Json::null()
+        _ => ()
+      }
+    }
 
     tasks.push({
       "identity": {
