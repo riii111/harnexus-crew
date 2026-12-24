@@ -339,6 +339,69 @@ async test "launch reports and persists the creation binding including a stopped
 }
 
 ///|
+async test "a report is prepared only after the autonomous worker is bound" {
+  for bound in [true, false] {
+    with_rig(
+      "autonomy-launch-report",
+      [
+        @bridge.CallAnswer::new(Done, [
+          ("threadId", "child"),
+          ("bound", Json::boolean(bound)),
+        ]),
+      ],
+      rig => {
+        let path = rig.write_launch_file()
+        let request = @jsonio.parse(launch_request_text())
+        guard request is Object(fields) else { abort("fixture") }
+        fields["report"] = {
+          "title": "Investigation",
+          "goal": "Choose an approach",
+          "target": "research",
+          "expectedPullRequests": [],
+        }
+        write_text(path, request.stringify())
+        let result = launch_in(
+          rig.context([]),
+          launch_args(path, extra=autonomy_options),
+        )
+        if bound {
+          assert_true(
+            @jsonio.field(result, "reportRegistrationInput")
+            is {
+              "parentThreadId": "w1",
+              "generation": "first",
+              "taskId": "TR1",
+              "workerThreadId": "child",
+              "expectedRevision": 0,
+              "payload": {
+                "goal": "Choose an approach",
+                "target": "research",
+                ..
+              },
+              ..
+            },
+          )
+        } else {
+          assert_eq(
+            @jsonio.field(result, "reportRegistration"),
+            "not_attempted_unbound",
+          )
+        }
+        let existing = launch_in(
+          rig.context([]),
+          launch_args(path, extra=autonomy_options),
+        )
+        assert_eq(
+          @jsonio.field(existing, "reportRegistration"),
+          "not_attempted",
+        )
+        assert_eq(rig.calls.length(), 1)
+      },
+    )
+  }
+}
+
+///|
 async test "explicit resolve recovers the original child receipt, without launching or waking anything" {
   let id = launch_event_id("project\nTR1")
   with_rig(

@@ -22,6 +22,9 @@ async fn launch_in(
     @store.read_regular_json(args.request),
     ctx.probe,
   )
+  if request.report is Some(_) && args.autonomy_generation is None {
+    @failure.fail("report registration requires an autonomous launch")
+  }
 
   if args.autonomy_generation is None {
     open_launch_session(ctx.env, ctx.ports, request).check_idle()
@@ -73,6 +76,9 @@ async fn launch_locked(
     if state.get("autonomyGeneration") is Some(String(_)) {
       existing["autonomyBound"] = recorded_creation_binding(Json::object(state))
     }
+    if request.report is Some(_) {
+      existing["reportRegistration"] = "not_attempted"
+    }
 
     return Json::object(existing)
   }
@@ -98,8 +104,14 @@ async fn launch_locked(
   }
 
   let fields = request.build_worker_fields(ctx.probe)
+  let report_prompt = match request.report {
+    Some(report) =>
+      "\n親が明示した作業報告の目標: \{report.stringify()}\n"
+    None => ""
+  }
   let prompt = (ctx.prompt)(Worker, fields) +
-    "\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\n"
+    "\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\n" +
+    report_prompt
 
   let sent : Map[String, Json] = {
     "prompt": Json::string(prompt),
@@ -133,7 +145,28 @@ async fn launch_locked(
     session
   }
 
-  session.send(caller, "create_thread", sent, records)
+  let result = session.send(caller, "create_thread", sent, records)
+  if request.report is Some(report) &&
+    args.autonomy_generation is Some(generation) &&
+    result is Object(fields) {
+    if @jsonio.field(result, "autonomyBound") is True &&
+      @jsonio.field(result, "threadId") is String(worker) {
+      fields["reportRegistrationInput"] = {
+        "parentThreadId": Json::string(caller),
+        "generation": Json::string(generation),
+        "taskId": Json::string(request.task_id),
+        "eventId": Json::string(
+          "crew-report-\{@store.sha256_hex(request.session_key())}",
+        ),
+        "expectedRevision": 0,
+        "workerThreadId": Json::string(worker),
+        "payload": report,
+      }
+    } else {
+      fields["reportRegistration"] = "not_attempted_unbound"
+    }
+  }
+  result
 }
 
 ///|

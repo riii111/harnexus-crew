@@ -358,30 +358,23 @@ async test "a post-write assignment race is reported as saved without retry" {
     }
   }
 
-  let message = try {
-    ignore(
-      report_write_in(
-        report_write_input(test_report_parent(), null),
-        "p",
-        run,
-        (_, _) => {
-          reads += 1
+  let result = report_write_result_in(
+    report_write_input(test_report_parent(), null),
+    "p",
+    run,
+    (_, _) => {
+      reads += 1
 
-          if reads < 3 {
-            first
-          } else {
-            changed
-          }
-        },
-        () => Json::empty_object(),
-      ),
-    )
-    "unexpected success"
-  } catch {
-    error => error.message()
-  }
+      if reads < 3 {
+        first
+      } else {
+        changed
+      }
+    },
+    () => Json::empty_object(),
+  )
 
-  assert_true(message.contains("report saved but assignment"))
+  assert_true(result is SavedInconsistent)
   assert_eq(writes, 1)
 }
 
@@ -457,5 +450,18 @@ test "the task snapshot detects reassignment and ignores another task" {
   assert_eq(
     report_session_snapshot(first, raw, "T"),
     report_session_snapshot(other, raw, "T"),
+  )
+}
+
+///|
+async fn report_write_in(
+  input : Json,
+  caller : String,
+  run : Query,
+  read_sessions : async (String, String) -> Json raise @failure.TaskFailed,
+  read_states : () -> Json raise @failure.TaskFailed,
+) -> Json raise @failure.TaskFailed {
+  report_write_value(
+    report_write_result_in(input, caller, run, read_sessions, read_states),
   )
 }

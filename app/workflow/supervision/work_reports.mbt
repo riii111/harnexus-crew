@@ -162,6 +162,8 @@ async fn work_reports_in(
   let tasks : Array[Json] = []
   let groups : Map[String, Array[Json]] = Map([])
   let pr_observations : Map[String, Json] = Map([])
+  let pr_items : Map[String, Json] = Map([])
+  let stack_declarations : Map[String, Json] = Map([])
 
   for session in sessions {
     if @jsonio.field(session, "kind") != Json::string("launch") {
@@ -216,6 +218,7 @@ async fn work_reports_in(
     let permissions : Array[Json] = []
     let mut title = id
     let mut refused = false
+    let mut stack = Json::null()
     let saved_report = stored_by_task.get(id).unwrap_or(Json::null())
 
     for session in group {
@@ -250,6 +253,11 @@ async fn work_reports_in(
         @failure.fail("launch record changed or unavailable")
       }
       let request = @jsonio.field(record, "request")
+      if group.length() == 1 &&
+        request is Object(request_fields) &&
+        request_fields.get("stackPullRequest") is Some(declared) {
+        stack = if declared is Null { [] } else { declared }
+      }
       let worker = @jsonio.field(session, "threadId")
       if worker is String(w) && !w.is_empty() {
         if workers.contains(w) {
@@ -305,22 +313,12 @@ async fn work_reports_in(
           let url = original_url.to_lower()
           urls.add(url)
 
-          let observation = match pr_observations.get(url) {
-            Some(observed) => observed
-            None => {
-              let observed = @pull_request.report_observation(run, url, repos) catch {
-                _ => Json::null()
-              }
-              pr_observations[url] = observed
-              observed
-            }
-          }
+          let (item, observation) = report_pr_item(
+            run, url, repos, pr_observations, pr_items,
+          )
 
           let facts = @jsonio.field(observation, "pr")
-          prs.push({
-            "url": Json::string(url),
-            "snapshot": report_pr_snapshot(observation),
-          })
+          prs.push(item)
           let review_workers : Set[String] = Set([])
 
           for candidate in sessions {
@@ -389,27 +387,38 @@ async fn work_reports_in(
         if !urls.contains(url) {
           urls.add(url)
 
-          let observation = match pr_observations.get(url) {
-            Some(observed) => observed
-            None => {
-              let observed = @pull_request.report_observation(run, url, repos) catch {
-                _ => Json::null()
-              }
-              pr_observations[url] = observed
-              observed
-            }
-          }
-
-          prs.push({
-            "url": Json::string(url),
-            "snapshot": report_pr_snapshot(observation),
-          })
+          let (pr, observation) = report_pr_item(
+            run, url, repos, pr_observations, pr_items,
+          )
+          prs.push(pr)
           reviewed.push({
             "url": Json::string(url),
             "observation": observation,
             "review": null,
           })
         }
+      }
+    }
+
+    for pr in prs {
+      let url = @jsonio.as_text(@jsonio.field(pr, "url"))
+      let declaration = if group.length() == 1 &&
+        prs.length() == 1 &&
+        stack is [] {
+        stack
+      } else if group.length() == 1 &&
+        prs.length() == 1 &&
+        stack is String(parent_url) &&
+        @pull_request.authorized_url(parent_url, repos) {
+        Json::string(parent_url.to_lower())
+      } else {
+        Json::null()
+      }
+      match stack_declarations.get(url) {
+        None => stack_declarations[url] = declaration
+        Some(previous) if previous != declaration =>
+          stack_declarations[url] = Json::null()
+        _ => ()
       }
     }
 
@@ -465,9 +474,9 @@ async fn work_reports_in(
       "blocker": if !(progress_payload is Null) {
         @jsonio.field(progress_payload, "blocker")
       } else if refused {
-        "起動拒否の履歴あり。完了申告と根拠は未記録"
+        "起動拒否の履歴あり"
       } else {
-        "完了申告と根拠は未記録"
+        null
       },
       "nextActor": report_value(progress_payload, "nextActor", "unknown"),
       "updatedAt": @jsonio.field(saved_report, "updatedAt"),
@@ -499,6 +508,33 @@ async fn work_reports_in(
     })
   }
 
+  for url, pr in pr_items {
+    if stack_declarations.get(url) is Some(String(parent_url)) &&
+      parent_url != url &&
+      pr_items.get(parent_url) is Some(parent_pr) &&
+      @jsonio.field(@jsonio.field(pr, "snapshot"), "base") is String(base) &&
+      @jsonio.field(@jsonio.field(parent_pr, "snapshot"), "head") ==
+      Json::string(base) &&
+      commit_id(Json::string(base)) &&
+      pr is Object(fields) {
+      fields["dependsOn"] = [Json::string(parent_url)]
+    } else if stack_declarations.get(url) is Some([]) &&
+      @jsonio.field(@jsonio.field(pr, "snapshot"), "base") is String(base) &&
+      commit_id(Json::string(base)) &&
+      !pr_items
+      .iter()
+      .any(pair => {
+        pair.0 != url &&
+        @jsonio.field(@jsonio.field(pair.1, "snapshot"), "state") !=
+        Json::string("MERGED") &&
+        @jsonio.field(@jsonio.field(pair.1, "snapshot"), "head") ==
+        Json::string(base)
+      }) &&
+      pr is Object(fields) {
+      fields["dependsOn"] = []
+    }
+  }
+
   if task is Some(_) && tasks.is_empty() {
     @failure.fail(
       "task could not be found in available report and launch records",
@@ -527,6 +563,31 @@ async fn work_reports_in(
     "tasks": Json::array(tasks),
     "coverage": { "parentTasks": "unknown" },
   }
+}
+
+///|
+async fn report_pr_item(
+  run : Query,
+  url : String,
+  repos : Array[String],
+  cache : Map[String, Json],
+  items : Map[String, Json],
+) -> (Json, Json) noraise {
+  let observation = match cache.get(url) {
+    Some(observed) => observed
+    None => {
+      let observed = @pull_request.report_observation(run, url, repos) catch {
+        _ => Json::null()
+      }
+      cache[url] = observed
+      observed
+    }
+  }
+  let item = items.get_or_init(url, () => {
+    "url": Json::string(url),
+    "snapshot": report_pr_snapshot(observation),
+  })
+  (item, observation)
 }
 
 ///|

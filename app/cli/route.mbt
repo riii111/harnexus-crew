@@ -24,7 +24,12 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
     State(All) => @status.state_command(env)
     State(Request(request, compact~)) =>
       @delegation.show_request_state(request, env, which~, compact~)
-    Launch(args) => @delegation.launch(args, env, which~)
+    Launch(args) => {
+      let result = @delegation.launch(args, env, which~)
+      complete_launch_report(result, input => {
+        @supervision.report_write_for_launch(input, env, which~)
+      })
+    }
     Review(args) =>
       @delegation.review(args, env, which~, cloud=args => {
         @cloud.review(args, env)
@@ -48,6 +53,26 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @prompt.check_templates(env)
     }
   }
+}
+
+///|
+async fn complete_launch_report(
+  result : Json,
+  write : async (Json) -> Json raise @failure.TaskFailed,
+) -> Json noraise {
+  if result is Object(fields) &&
+    fields.get("reportRegistrationInput") is Some(input) {
+    fields.remove("reportRegistrationInput")
+    fields["reportRegistration"] = write(input) catch {
+      @failure.TaskFailed(message) =>
+        {
+          "status": "unconfirmed",
+          "reason": Json::string(message),
+          "input": input,
+        }
+    }
+  }
+  result
 }
 
 ///|

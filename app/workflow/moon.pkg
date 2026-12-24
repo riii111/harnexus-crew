@@ -1,6 +1,7 @@
 import {
   "riii111/harnexus-crew/app/infra/environment",
   "riii111/harnexus-crew/share/failure",
+  "riii111/harnexus-crew/share/jsonio",
 }
 
 supported_targets = "+native"

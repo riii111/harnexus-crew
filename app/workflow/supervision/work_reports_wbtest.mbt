@@ -104,6 +104,7 @@ async test "multiple launches retain the one task identity and distinguish allow
             ..
           },
           "permittedTargets": ["draft_pr", "merge"],
+          "blocker": Null,
           "completion": {
             "target": "unknown",
             "claimed": "不明",
@@ -113,6 +114,8 @@ async test "multiple launches retain the one task identity and distinguish allow
           "coverage": {
             "parentTasks": "unknown",
             "pullRequests": "incomplete",
+            "claims": "unavailable",
+            "questions": "unavailable",
             ..
           },
           ..
@@ -212,7 +215,7 @@ async test "an archived refusal remains visible alongside another launched task"
       "tasks": [
         {
           "identity": { "taskId": "A", .. },
-          "blocker": "起動拒否の履歴あり。完了申告と根拠は未記録",
+          "blocker": "起動拒否の履歴あり",
           "completion": { "verified": false, .. },
           ..
         },
@@ -656,5 +659,155 @@ async test "tasks sharing a PR use one observation including an unavailable resu
         is [{ "review": { "worker": "w2", .. }, .. }],
       )
     }
+  }
+}
+
+///|
+async test "a confirmed stack is passed only when both PRs and their matching commits are present" {
+  let parent_url = "https://github.com/a/b/pull/1"
+  let child_url = "https://github.com/a/b/pull/2"
+  let parent_head = "1111111111111111111111111111111111111111"
+  let child_head = "2222222222222222222222222222222222222222"
+  let sessions : Json = {
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
+    "sessions": [
+      {
+        "kind": "launch",
+        "taskId": "A",
+        "threadId": "w1",
+        "statePath": "one",
+        "pendingPath": "one-pending",
+      },
+      {
+        "kind": "launch",
+        "taskId": "B",
+        "threadId": "w2",
+        "statePath": "two",
+        "pendingPath": "two-pending",
+      },
+      {
+        "kind": "review",
+        "taskId": "A",
+        "workerThreadId": "w1",
+        "prUrl": Json::string(parent_url),
+      },
+      {
+        "kind": "review",
+        "taskId": "B",
+        "workerThreadId": "w2",
+        "prUrl": Json::string(child_url),
+      },
+    ],
+  }
+  let records : Json = {
+    "one": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": { "taskId": "A", "completionTarget": "draft_pr" },
+    },
+    "two": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": {
+        "taskId": "B",
+        "completionTarget": "draft_pr",
+        "stackPullRequest": Json::string(parent_url),
+      },
+    },
+  }
+  for
+    (selected, same_base, no_stack, parent_state) in [
+      (None, true, false, "OPEN"),
+      (Some("B"), true, false, "OPEN"),
+      (None, false, false, "OPEN"),
+      (None, false, true, "OPEN"),
+      (None, true, true, "OPEN"),
+      (None, true, true, "MERGED"),
+    ] {
+    if records is Object(record_fields) &&
+      record_fields["two"] is Object(child_record) &&
+      child_record["request"] is Object(request) {
+      request["stackPullRequest"] = if no_stack {
+        Json::null()
+      } else {
+        Json::string(parent_url)
+      }
+    }
+    let result = work_reports_in(
+      Some("p"),
+      Some("g"),
+      selected,
+      (argv, _) => {
+        match argv {
+          ["harnexus", "autonomy", "status", "p"] => report_registration()
+          ["gh-loupe", "pr", "overview", url] =>
+            {
+              "schemaVersion": 1,
+              "data": {
+                "pullRequest": {
+                  "url": Json::string(url),
+                  "state": Json::string(
+                    if url == parent_url {
+                      parent_state
+                    } else {
+                      "OPEN"
+                    },
+                  ),
+                  "isDraft": true,
+                  "headRefOid": Json::string(
+                    if url == parent_url {
+                      parent_head
+                    } else {
+                      child_head
+                    },
+                  ),
+                  "baseRefOid": Json::string(
+                    if same_base {
+                      parent_head
+                    } else {
+                      child_head
+                    },
+                  ),
+                  "mergeStateStatus": "CLEAN",
+                },
+                "checks": {
+                  "required": 1,
+                  "passed": 1,
+                  "pending": 0,
+                  "failed": 0,
+                  "all": { "total": 1, "passed": 1, "pending": 0, "failed": 0 },
+                },
+                "reviewThreads": { "unresolved": 0 },
+              },
+            }
+          ["gh-loupe", "pr", "reviews", _] =>
+            { "schemaVersion": 1, "data": { "reviews": [] } }
+          _ => @failure.fail("unexpected query")
+        }
+      },
+      (_, _) => sessions,
+      () => records,
+      _ => Json::null(),
+    )
+    guard @jsonio.field(result, "tasks") is Array(tasks) else {
+      abort("missing tasks")
+    }
+    let child = tasks.filter(task => {
+      @jsonio.field(@jsonio.field(task, "identity"), "taskId") == "B"
+    })
+    guard child is [task] && @jsonio.field(task, "pullRequests") is [pr] else {
+      abort("missing child")
+    }
+    assert_eq(
+      @jsonio.field(pr, "dependsOn"),
+      if no_stack && (!same_base || parent_state == "MERGED") {
+        []
+      } else if !no_stack && selected is None && same_base {
+        [Json::string(parent_url)]
+      } else {
+        Json::null()
+      },
+    )
   }
 }

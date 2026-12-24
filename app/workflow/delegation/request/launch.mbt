@@ -6,6 +6,8 @@ pub struct LaunchRequest {
   starting_branch : OptionalText
   priv document_refs : Array[String]
   priv completion_target : CompletionTarget
+  report : Json?
+  stack_pull_request : Json?
 }
 
 ///|
@@ -16,7 +18,7 @@ pub async fn LaunchRequest::from_json(
   let members = read_request(
     json,
     ["taskId", "documentRefs", "completionTarget", "projectId"],
-    ["startingBranch", "displayName"],
+    ["startingBranch", "displayName", "report", "stackPullRequest"],
   )
   let task_id = parse_task_id(members.get("taskId"))
   let display_name = parse_display_name(members.get("displayName"))
@@ -26,6 +28,24 @@ pub async fn LaunchRequest::from_json(
   let completion_target = parse_completion_target(
     members.get("completionTarget"),
   )
+  let report = parse_launch_report(
+    members.get("report"),
+    completion_target.name(),
+    document_refs,
+  )
+  let stack_pull_request = match members.get("stackPullRequest") {
+    None => None
+    Some(Null) => Some(Json::null())
+    Some(String(url)) if url.has_prefix("https://github.com/") &&
+      is_pull_request_url(url) &&
+      !url.has_suffix("/") &&
+      document_refs.contains(url) &&
+      starting_branch is Text(_) => Some(Json::string(url))
+    _ =>
+      @failure.fail(
+        "stackPullRequest requires a matching PR reference and startingBranch",
+      )
+  }
 
   {
     task_id,
@@ -34,6 +54,8 @@ pub async fn LaunchRequest::from_json(
     starting_branch,
     document_refs,
     completion_target,
+    report,
+    stack_pull_request,
   }
 }
 
@@ -50,8 +72,58 @@ pub fn LaunchRequest::to_json(self : LaunchRequest) -> Json {
   }
   add_optional(members, "startingBranch", self.starting_branch)
   add_optional(members, "displayName", self.display_name)
+  if self.report is Some(report) {
+    members["report"] = report
+  }
+  if self.stack_pull_request is Some(value) {
+    members["stackPullRequest"] = value
+  }
 
   Json::object(members)
+}
+
+///|
+pub fn parse_launch_report(
+  value : Json?,
+  permission : String,
+  refs : Array[String],
+) -> Json? raise @failure.TaskFailed {
+  guard value is Some(report) else { return None }
+  let fields = read_request(
+    report,
+    ["title", "goal", "target", "expectedPullRequests"],
+    [],
+  )
+  guard fields.get("title") is Some(String(title)) &&
+    !title.trim().is_empty() &&
+    fields.get("goal") is Some(String(goal)) &&
+    !goal.trim().is_empty() else {
+    @failure.fail("report title and goal must be nonempty strings")
+  }
+  let target = parse_single_line(fields.get("target"), "report.target")
+  let launch : Json = {
+    "completionTarget": Json::string(permission),
+    "documentRefs": Json::array(refs.map(Json::string)),
+  }
+  guard ["research", "implementation", "draft_pr", "merge"].contains(target) &&
+    @workflow.report_target_allowed(Json::string(target), launch) &&
+    fields.get("expectedPullRequests") is Some(Array(prs)) &&
+    prs.all(pr => {
+      pr is String(url) &&
+      url.has_prefix("https://github.com/") &&
+      !url.has_suffix("/") &&
+      is_pull_request_url(url)
+    }) else {
+    @failure.fail("invalid report target or expected PRs")
+  }
+  let seen : Set[String] = Set([])
+  for pr in prs {
+    guard pr is String(url) && !seen.contains(url.to_lower()) else {
+      @failure.fail("duplicate expected PR")
+    }
+    seen.add(url.to_lower())
+  }
+  Some(report)
 }
 
 ///|
