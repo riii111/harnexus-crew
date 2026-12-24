@@ -817,42 +817,32 @@ async test "parent registered PRs are observed without supplying a worker claim"
       (false, false, true),
       (true, true, false),
     ] {
+    let entries : Array[Json] = [
+      {
+        "kind": "launch",
+        "taskId": "T",
+        "threadId": "w1",
+        "statePath": "one",
+        "pendingPath": "one-pending",
+        "pending": null,
+        "autonomyBound": true,
+        "recordConflict": false,
+      },
+    ]
+
+    if reviewed {
+      entries.push({
+        "kind": "review",
+        "taskId": "T",
+        "workerThreadId": "w1",
+        "prUrl": Json::string(url),
+      })
+    }
+
     let sessions : Json = {
       "parentThreadId": "p",
       "autonomyGeneration": "g",
-      "sessions": if reviewed {
-        [
-          {
-            "kind": "launch",
-            "taskId": "T",
-            "threadId": "w1",
-            "statePath": "one",
-            "pendingPath": "one-pending",
-            "pending": null,
-            "autonomyBound": true,
-            "recordConflict": false,
-          },
-          {
-            "kind": "review",
-            "taskId": "T",
-            "workerThreadId": "w1",
-            "prUrl": Json::string(url),
-          },
-        ]
-      } else {
-        [
-          {
-            "kind": "launch",
-            "taskId": "T",
-            "threadId": "w1",
-            "statePath": "one",
-            "pendingPath": "one-pending",
-            "pending": null,
-            "autonomyBound": true,
-            "recordConflict": false,
-          },
-        ]
-      },
+      "sessions": Json::array(entries),
     }
     let records : Json = {
       "one": {
@@ -864,7 +854,9 @@ async test "parent registered PRs are observed without supplying a worker claim"
     guard test_report_progress() is Object(progress_fields) else {
       abort("fixture")
     }
+
     let progress = progress_fields.copy()
+
     if reported {
       let variant = "https://github.com/A/B/pull/1"
       progress["pullRequests"] = [Json::string(variant)]
@@ -872,6 +864,7 @@ async test "parent registered PRs are observed without supplying a worker claim"
       heads[variant] = Json::string(head)
       progress["heads"] = Json::object(heads)
     }
+
     let stored : Array[Json] = [
       {
         "taskId": "T",
@@ -901,9 +894,11 @@ async test "parent registered PRs are observed without supplying a worker claim"
           ["harnexus", "autonomy", "status", "p"] => report_registration()
           ["gh-loupe", "pr", "overview", actual] => {
             overviews += 1
+
             if unavailable {
               @failure.fail("unavailable")
             }
+
             {
               "schemaVersion": 1,
               "data": {
@@ -940,15 +935,18 @@ async test "parent registered PRs are observed without supplying a worker claim"
       load_reports=(_, _) => Some(stored),
     )
     guard result is { "tasks": [task], .. } else { abort("missing task") }
+
     guard @jsonio.field(task, "pullRequests") is [pr] else {
       abort("expected one PR")
     }
+
     assert_eq(@jsonio.field(pr, "url"), Json::string(url))
     assert_eq(overviews, if unavailable { 1 } else { 2 })
     assert_eq(
       @jsonio.field(@jsonio.field(task, "completion"), "verified"),
       Json::boolean(reported && reviewed && !unavailable),
     )
+
     if unavailable {
       assert_eq(
         @jsonio.field(@jsonio.field(pr, "snapshot"), "head"),
@@ -964,7 +962,9 @@ async test "parent registered PRs are observed without supplying a worker claim"
         Json::string("CI成功"),
       )
     }
+
     assert_true(@jsonio.field(task, "observations") is [_])
+
     if !reported {
       assert_eq(
         @jsonio.field(@jsonio.field(task, "coverage"), "claims"),
