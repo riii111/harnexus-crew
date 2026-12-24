@@ -20,6 +20,12 @@ fn Item::reconcile(self : Item, facts : Json) -> Json raise @failure.TaskFailed 
   }
 
   let pr = required(facts, "pr", allowed=["open", "closed", "merged", "none"])
+
+  if facts is { "scheduled_parent_active": value, .. } &&
+    !(value is (True | False)) {
+    @failure.fail("invalid scheduled parent observation")
+  }
+
   let url = self.get("pr")
   guard (url == "") == (pr == "none") else {
     @failure.fail("PR observation does not match ledger")
@@ -32,6 +38,8 @@ fn Item::reconcile(self : Item, facts : Json) -> Json raise @failure.TaskFailed 
     self.transition("needs_decision", "PR close")
   } else if discover && pr == "open" {
     self.transition("review_ready", "PR \{url}")
+  } else if facts is { "scheduled_parent_active": true, .. } {
+    return "changed"
   } else if current == "running" && self.get("worker_thread") == "" {
     match required(facts, "launch_state") {
       "launched" => {

@@ -122,6 +122,33 @@ async test "reconciliation waits for discovery and preserves bytes on repeated o
 }
 
 ///|
+async test "scheduled parent retains ownership after issue and PR observations" {
+  with_ledger(running(), l => {
+    let facts : Json = {
+      "issue": "open",
+      "discovered_pr": "",
+      "pr": "none",
+      "scheduled_parent_active": true,
+      "turn": "question",
+      "detail": "Question for the parent",
+    }
+
+    assert_eq(l.run("reconcile", facts), { "result": "unchanged" })
+    fields(facts)["scheduled_parent_active"] = false
+
+    assert_eq(l.run("reconcile", facts), { "result": "changed" })
+    assert_true(l.read() is { "status": "needs_decision", .. })
+    @store.write_atomic(l.path, running().stringify())
+    fields(facts)["scheduled_parent_active"] = true
+    fields(facts)["discovered_pr"] = "example"
+    fields(facts)["pr"] = "open"
+
+    assert_eq(l.run("reconcile", facts), { "result": "changed" })
+    assert_true(l.read() is { "status": "review_ready", .. })
+  })
+}
+
+///|
 async test "pending launches and closed PRs require a decision until resumed" {
   let item = running()
   fields(item)["worker_thread"] = ""
@@ -222,6 +249,12 @@ async test "a research stack keeps issue, umbrella, implementation PR and skill 
     @store.write_atomic(l.request, "previous")
     let facts = launch_facts()
     fields(facts)["umbrella"] = "org/issues#1"
+    fields(facts)["report"] = {
+      "title": "Compare",
+      "goal": "Choose an approach",
+      "target": "research",
+      "expectedPullRequests": [],
+    }
     l.reject("prepare_launch", facts)
     fields(facts)["starting_branch"] = "topic"
 
@@ -237,6 +270,13 @@ async test "a research stack keeps issue, umbrella, implementation PR and skill 
       "displayName": "Sample",
       "completionTarget": "implementation",
       "startingBranch": "topic",
+      "stackPullRequest": "https://github.com/org/app/pull/12",
+      "report": {
+        "title": "Compare",
+        "goal": "Choose an approach",
+        "target": "research",
+        "expectedPullRequests": [],
+      },
       "documentRefs": [
         "https://github.com/org/issues/issues/3",
         "https://github.com/org/issues/issues/1",

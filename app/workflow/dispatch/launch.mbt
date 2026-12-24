@@ -93,7 +93,9 @@ fn Item::request(
     guard stack.length() == 1 && repository(repo[:]) && positive(n) else {
       @failure.fail("ambiguous stacking target")
     }
-    refs.push("https://github.com/\{repo}/pull/\{n}")
+    let stack_url = "https://github.com/\{repo}/pull/\{n}"
+    refs.push(stack_url)
+    data["stackPullRequest"] = Json(stack_url)
   }
 
   if handoff || !stack.is_empty() {
@@ -102,7 +104,20 @@ fn Item::request(
     @failure.fail("unexpected starting branch")
   }
 
-  guard data.values().all(v => v is String(s) && !s.contains("\r")) else {
+  if fields(facts).contains("stackPullRequest") {
+    guard fields(facts)["stackPullRequest"] is Null &&
+      !handoff &&
+      stack.is_empty() else {
+      @failure.fail(
+        "stackPullRequest must be null only when no stack or handoff was specified",
+      )
+    }
+    data["stackPullRequest"] = Json::null()
+  }
+
+  guard data
+    .values()
+    .all(v => v is Null || (v is String(s) && !s.contains("\r"))) else {
     @failure.fail("invalid launch field")
   }
 
@@ -114,6 +129,15 @@ fn Item::request(
 
   if kind == "research" {
     refs.push("\{skills}/task-worker/references/research.md")
+  }
+
+  if @request.parse_launch_report(
+      fields(facts).get("report"),
+      @jsonio.as_text(data["completionTarget"]),
+      refs,
+    )
+    is Some(report) {
+    data["report"] = report
   }
 
   data["documentRefs"] = Json(refs)

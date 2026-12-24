@@ -4,6 +4,53 @@ pub async fn report_write(
   env : @environment.Env,
   which~ : (String) -> String?,
 ) -> Json raise @failure.TaskFailed {
+  report_write_value(
+    report_write_result_env(@store.read_regular_json(path), env, which~),
+  )
+}
+
+///|
+pub async fn report_write_for_launch(
+  input : Json,
+  env : @environment.Env,
+  which~ : (String) -> String?,
+) -> Json raise @failure.TaskFailed {
+  match report_write_result_env(input, env, which~) {
+    Written(answer) => { "status": "registered", "result": answer }
+    SavedInconsistent =>
+      {
+        "status": "saved_inconsistent",
+        "reason": Json::string(SAVED_INCONSISTENT),
+        "input": input,
+      }
+  }
+}
+
+///|
+priv enum ReportWriteResult {
+  Written(Json)
+  SavedInconsistent
+}
+
+///|
+const SAVED_INCONSISTENT : String = "report saved but assignment is inconsistent or unavailable; inspect the saved report and launch before recovery; do not resend automatically"
+
+///|
+fn report_write_value(
+  result : ReportWriteResult,
+) -> Json raise @failure.TaskFailed {
+  match result {
+    Written(answer) => answer
+    SavedInconsistent => @failure.fail(SAVED_INCONSISTENT)
+  }
+}
+
+///|
+async fn report_write_result_env(
+  input : Json,
+  env : @environment.Env,
+  which~ : (String) -> String?,
+) -> ReportWriteResult raise @failure.TaskFailed {
   if report_protocol(env, which~) != 1 {
     @failure.fail("report writing is unsupported by this host")
   }
@@ -14,8 +61,8 @@ pub async fn report_write(
   }
 
   let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
-  report_write_in(
-    @store.read_regular_json(path),
+  report_write_result_in(
+    input,
     caller,
     run,
     (parent, generation) => {
@@ -26,13 +73,13 @@ pub async fn report_write(
 }
 
 ///|
-async fn report_write_in(
+async fn report_write_result_in(
   input : Json,
   caller : String,
   run : Query,
   read_sessions : async (String, String) -> Json raise @failure.TaskFailed,
   read_states : () -> Json raise @failure.TaskFailed,
-) -> Json raise @failure.TaskFailed {
+) -> ReportWriteResult raise @failure.TaskFailed {
   guard report_fields(input, [
       "parentThreadId", "generation", "taskId", "eventId", "expectedRevision", "workerThreadId",
       "payload",
@@ -210,12 +257,10 @@ async fn report_write_in(
   }
 
   if after != Some(initial) {
-    @failure.fail(
-      "report saved but assignment is inconsistent or unavailable; inspect the saved report and launch before recovery; do not resend automatically",
-    )
+    return SavedInconsistent
   }
 
-  answer
+  Written(answer)
 }
 
 ///|

@@ -17,6 +17,12 @@ Worker 用 request の例を示す。
   "taskId": "ci-baseline-01",
   "projectId": "<projectId>",
   "completionTarget": "implementation",
+  "report": {
+    "title": "Investigate CI duration",
+    "goal": "Identify the longest CI job and explain why it is slow",
+    "target": "research",
+    "expectedPullRequests": []
+  },
   "documentRefs": [
     "/absolute/path/ci-baseline.md",
     "/absolute/path/task-worker/references/research.md"
