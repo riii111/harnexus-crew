@@ -357,16 +357,10 @@ async test "a post-write assignment race is reported as saved without retry" {
     report_write_input(test_report_parent(), null),
     "p",
     run,
-    (_, _) => {
+    (_, _, _) => {
       reads += 1
-
-      if reads < 3 {
-        first
-      } else {
-        changed
-      }
+      (if reads < 3 { first } else { changed }, Json::empty_object())
     },
-    () => Json::empty_object(),
   )
 
   assert_true(result is SavedInconsistent)
@@ -457,6 +451,8 @@ async fn report_write_in(
   read_states : () -> Json raise @failure.TaskFailed,
 ) -> Json raise @failure.TaskFailed {
   report_write_value(
-    report_write_result_in(input, caller, run, read_sessions, read_states),
+    report_write_result_in(input, caller, run, (p, g, _) => {
+      (read_sessions(p, g), read_states())
+    }),
   )
 }

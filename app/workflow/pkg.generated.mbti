@@ -76,6 +76,7 @@ pub(all) struct ReviewRecordInput {
 
 pub(all) enum StateInput {
   All
+  Issue(String)
   Request(String, compact~ : Bool)
   Autonomy(parent~ : String, generation~ : String)
 }

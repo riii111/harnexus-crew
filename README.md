@@ -100,6 +100,7 @@ Run these commands from a Codex App chat. See the [workflow examples](docs/auton
 | `harnexus-crew review --request review.json` | Request an independent review. |
 | `harnexus-crew review-record --help` | Record a worker’s disposition and resolution of a review finding. |
 | `harnexus-crew state` | List tracked workers and reviews. |
+| `harnexus-crew state --issue OWNER/REPO#123` | Find recorded launches and pending requests by task ID or Issue reference. |
 | `harnexus-crew state --request review.json --compact` | Check a review without printing the last prompt. |
 | `harnexus-crew codex-cloud-worker get OWNER/REPO TASK_ID` | Look up a local Codex Cloud reservation. Use `prepare` to reserve, `attach OWNER/REPO TASK_ID THREAD_ID` to bind a worker or `cancel` to release a pending reservation. Requires `sqlite3` on PATH. |
 | `harnexus-crew record-rework --input FILE` | Read one agent-rework observation from stdin and append it to the JSONL file unless already recorded. |
@@ -107,6 +108,10 @@ Run these commands from a Codex App chat. See the [workflow examples](docs/auton
 | `harnexus-crew watch --status` | Show PR watch status as JSON. |
 
 Use `harnexus-crew --help` for options and `harnexus-crew environment` to check the current environment.
+
+`state --issue` lists the matching fields in `evidence`. A bare number such as `#123` is marked `ambiguous` when the repository is unknown. Check the current thread before assigning work. A saved record alone cannot establish whether the worker is still active.
+
+`state --request` can look up an earlier launch or review after a referenced document has been removed. Keep the request JSON and, for reviews, the checkout. Sending and resolving still require the referenced files.
 
 ### Scheduled dispatch
 

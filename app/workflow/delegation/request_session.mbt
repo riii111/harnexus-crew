@@ -27,7 +27,10 @@ async fn show_request_state_in(
 ) -> Json raise @failure.TaskFailed {
   @workflow.refuse_in_cloud(ctx.env, "state --request")
 
-  let session = open_requested_session(ctx, path)
+  let session = open_requested_session(ctx, path, probe={
+    ..ctx.probe,
+    path_exists: _ => true,
+  })
   let shown = session.show(compact~)
   guard shown is Object(fields) &&
     fields.get("kind") == Some(Json::string("review")) else {
@@ -97,17 +100,18 @@ async fn resolve_in(
 async fn open_requested_session(
   ctx : Context,
   path : String,
+  probe~ : @request.FileProbe = ctx.probe,
 ) -> Session raise @failure.TaskFailed {
   let raw = @store.read_regular_json(path)
   if raw is Object(members) && members.contains("completionTarget") {
-    let request = @request.LaunchRequest::from_json(raw, ctx.probe)
+    let request = @request.LaunchRequest::from_json(raw, probe)
     return open_launch_session(ctx.env, ctx.ports, request)
   }
 
   let request = @request.ReviewRequest::from_json(
     raw,
     Worktrees(ctx.env.worktrees()),
-    ctx.probe,
+    probe,
     ctx.git,
   )
   let caller = @request.read_caller_id(ctx.env)

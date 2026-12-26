@@ -115,7 +115,13 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "resolution": Text,
       }
     "state" =>
-      { "request": Text, "parent": Text, "generation": Text, "compact": Flag }
+      {
+        "request": Text,
+        "parent": Text,
+        "generation": Text,
+        "compact": Flag,
+        "issue": Text,
+      }
     "resolve" =>
       { "request": Text, "sent": Flag, "not-sent": Flag, "thread-id": Text }
     "record-rework" => { "input": Text }
@@ -201,6 +207,17 @@ fn build_command(
       let parent = options.text("parent")
       let generation = options.text("generation")
       let compact = options.flag("compact")
+
+      if options.text("issue") is Some(issue) {
+        if request is Some(_) ||
+          parent is Some(_) ||
+          generation is Some(_) ||
+          compact {
+          raise UsageError("--issue must be used alone")
+        }
+
+        return State(Issue(issue))
+      }
 
       match (request, parent, generation) {
         (Some(path), None, None) => State(Request(path, compact~))

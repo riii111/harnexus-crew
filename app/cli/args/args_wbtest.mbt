@@ -284,6 +284,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(Reports(_, _, _)) => "reports"
       Run(ReportWrite(_)) => "report-write"
       Run(ReviewRecord(_)) => "review-record"
+      Run(State(Issue(issue))) => "state issue=" + issue
       Run(State(All)) => "state all"
       Run(State(Request(path, compact~))) =>
         "state request=\{path} compact=\{compact}"

@@ -21,6 +21,7 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
     Environment => @status.environment_command(env)
     State(Autonomy(parent~, generation~)) =>
       @status.autonomy_state_command(env, parent, generation, which~)
+    State(Issue(issue)) => @status.issue_state(env, issue)
     State(All) => @status.state_command(env)
     State(Request(request, compact~)) =>
       @delegation.show_request_state(request, env, which~, compact~)

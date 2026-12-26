@@ -21,7 +21,7 @@ fn positive(s : StringView) -> Bool {
 }
 
 ///|
-fn issue_key(
+pub fn issue_key(
   raw : String,
   repos : Array[Json],
 ) -> String? raise @failure.TaskFailed {

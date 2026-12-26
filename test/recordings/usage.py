@@ -8,7 +8,7 @@ USAGE = {
     "review-status": "  harnexus-crew review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]",
     "reports": "  harnexus-crew reports [--parent THREAD --generation ID [--task-id ID]]",
     "report-write": "  harnexus-crew report-write --input JSON",
-    "state": "  harnexus-crew state [--request REQUEST [--compact] | --parent THREAD --generation ID]",
+    "state": "  harnexus-crew state [--request REQUEST [--compact] | --issue OWNER/REPO#123 | --parent THREAD --generation ID]",
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",
     "watch": "  harnexus-crew watch (--status | --link PR)",
