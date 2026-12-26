@@ -82,6 +82,11 @@ Set absolute paths to your [worker](https://github.com/riii111/dotfiles/blob/mai
 }
 ```
 
+Use `[$task-worker]({worker_skill})` in the worker template.
+In the reviewer template, use `[$ai-code-review]({review_skill})`, `[checklist]({review_checklist}#レビュー時の確認事項)` and `[reply]({reply_path})`.
+Crew resolves these files relative to the real template file. Autonomous reviews link to the inline return instructions.
+The four original standard links still work. Crew checks literal `](` sequences even in code examples and rejects other relative links.
+
 Run `harnexus-crew check` to verify the paths.
 For local reviews, add `~/review-home` as a project in the Codex App.
 

@@ -1,3 +1,0 @@
-# Vendored md4c stays byte-identical to upstream.
-share/markdown/md4c.c
-share/markdown/md4c.h

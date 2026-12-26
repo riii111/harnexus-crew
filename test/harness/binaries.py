@@ -9,7 +9,6 @@ BUILD = REPO / "_build" / "native" / "release" / "build"
 _DEFAULTS = {
     "HARNEXUS_CREW_NATIVE": BUILD / "cmd" / "main" / "main.exe",
     "HARNEXUS_STORE_PROBE": BUILD / "test" / "probes" / "store" / "store.exe",
-    "HARNEXUS_MARKDOWN_PROBE": BUILD / "test" / "probes" / "markdown" / "markdown.exe",
     "HARNEXUS_PROMPT_PROBE": BUILD / "test" / "probes" / "prompt" / "prompt.exe",
 }
 

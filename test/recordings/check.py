@@ -3,12 +3,11 @@ from . import recorded as r
 
 ROWS = [
     g.check(
-        "check-anchor-and-field-led-targets",
+        "check-refuses-reviewer-field-in-worker",
         r.failed("the worker template <ROOT>/templates/worker.md: unknown template field {pr_url}"),
         files={
             "config/harnexus/task.json": '{"templates": {"worker": "{{root}}/templates/worker.md"}}',
-            "templates/notes/task.md": "",
-            "templates/worker.md": "[note](notes/task.md#{task_id}) [id]({task_id}) [url]({pr_url})\n",
+            "templates/worker.md": "[url]({pr_url})\n",
         },
     ),
     g.check(
@@ -35,35 +34,14 @@ ROWS = [
         files={"config/harnexus/task.json": "{"},
     ),
     g.check(
-        "check-refuses-link-angle-brackets",
+        "check-refuses-unsupported-relative-links",
         r.failed(
-            'the worker template <ROOT>/templates/worker.md: links to "<notes/task.md>"; write a relative target without angle brackets, spaces or a title'
+            "the worker template <ROOT>/templates/worker.md: unsupported template link; use an explicit link field or an absolute target"
         ),
         files={
             "config/harnexus/task.json": '{"templates": {"worker": "{{root}}/templates/worker.md"}}',
+            "templates/worker.md": "[n](notes/task.md)\n",
             "templates/notes/task.md": "",
-            "templates/worker.md": "[n](<notes/task.md>)\n",
-        },
-    ),
-    g.check(
-        "check-refuses-link-field-with-a-path",
-        r.failed(
-            "the worker template <ROOT>/templates/worker.md: {document_refs} may hold only letters, digits, _ and - inside a link target"
-        ),
-        files={
-            "config/harnexus/task.json": '{"templates": {"worker": "{{root}}/templates/worker.md"}}',
-            "templates/notes/task.md": "",
-            "templates/worker.md": "[n](notes/{document_refs}.md)\n",
-        },
-    ),
-    g.check(
-        "check-refuses-missing-link-after-code-span",
-        r.failed(
-            "the worker template <ROOT>/templates/worker.md: links to <ROOT>/templates/missing.md, which is not a file"
-        ),
-        files={
-            "config/harnexus/task.json": '{"templates": {"worker": "{{root}}/templates/worker.md"}}',
-            "templates/worker.md": "`[a](b.md)` then [c](missing.md)\n",
         },
     ),
     g.check(
@@ -88,18 +66,6 @@ ROWS = [
         seed=g.SKILLS,
         files={
             "config/harnexus/task.json": '{"templates": {"reviewer": "{{root}}/skills/task-review-cycle/references/reviewer.md"}}'
-        },
-    ),
-    g.check(
-        "check-values-and-urls-stay",
-        r.failed(
-            "the worker template <ROOT>/templates/worker.md: links to <ROOT>/{task_id}.md, which is not a file"
-        ),
-        files={
-            "config/harnexus/task.json": '{"templates": {"worker": "{{root}}/templates/worker.md"}}',
-            "templates/linked.md": "",
-            "templates/worker.md": "{{task_id}} is {task_id}\n{document_refs}\n[guide](https://example.com/guide) [local](/nowhere.md) [top](#top) [linked](linked.md) [escaped](../{{task_id}}.md)\n[ref][r]\n\n[r]: linked.md\n[注意]: 先に読むこと\n",
-            "{{task_id}}.md": "",
         },
     ),
     g.check(
