@@ -1,5 +1,6 @@
 """The state store runs as separate processes here, because locks and atomic writes are promises about other processes."""
 
+import fcntl
 import os
 import shutil
 import subprocess
@@ -11,7 +12,6 @@ from pathlib import Path
 from harness import jsonvalue
 from harness.binaries import require_binary
 from harness.cases import REPO
-from harness.processes import make_dead_pid
 
 
 class StoreBetweenProcesses(unittest.TestCase):
@@ -30,121 +30,77 @@ class StoreBetweenProcesses(unittest.TestCase):
 
 class LockBetweenProcesses(StoreBetweenProcesses):
     def test_of_several_runs_started_together_only_one_takes_the_lock(self):
-        lock = self.make_case_directory() / "lock.json"
+        lock = self.root / "review.lock"
         at = shared_start_time()
 
-        replies = run_together(16, lambda _: ("acquire", str(lock), "review", "600", at))
+        replies = run_together(16, lambda _: ("acquire", str(lock), "600", at))
 
-        taken = [answer for answer in replies if answer["ok"] is True]
+        self.assertEqual(1, sum(reply["ok"] for reply in replies))
+        for reply in replies:
+            if not reply["ok"]:
+                self.assertEqual("busy", reply["message"])
 
-        self.assertEqual(1, len(taken))
+    def test_racing_after_a_killed_holder_reuses_the_same_file_without_overlap(self):
+        lock = self.root / "review.lock"
+        holder = start("hold", str(lock))
+        try:
+            self.assertTrue(jsonvalue.loads(holder.stdout.readline().decode())["ok"])
+            inode = lock.stat().st_ino
+            self.assertFalse(run("acquire", str(lock), "0", "0")["ok"])
+        finally:
+            stop(holder)
 
-        for answer in [item for item in replies if item["ok"] is False]:
-            self.assertRegex(answer["message"], r"^another review( \(pid \d+\))? is using this session$")
-
-        self.assertFalse(lock.exists())
-
-    def test_runs_racing_for_a_dead_holders_lock_never_hold_it_together(self):
-        replies, _ = self.race_for_a_dead_holders_lock()
-
-        spans = sorted(
-            ([int(answer["from"]), int(answer["to"])] for answer in replies if answer["ok"] is True),
-            key=lambda span: span[0],
-        )
-
-        self.assertGreaterEqual(len(spans), 1)
-
-        for index in range(1, len(spans)):
-            self.assertGreaterEqual(spans[index][0], spans[index - 1][1])
-
-    def test_runs_racing_for_a_dead_holders_lock_leave_it_free_and_leave_no_takeover_marker(self):
-        replies, lock = self.race_for_a_dead_holders_lock()
-
-        self.assertGreaterEqual(len([answer for answer in replies if answer["ok"] is True]), 1)
-        self.assertFalse(Path(f"{lock}.reap").exists())
-        self.assertIs(True, run("acquire", str(lock), "review", "0", "0")["ok"])
-
-    def test_a_killed_holders_lock_is_taken_over_with_a_new_token(self):
-        lock = self.make_case_directory() / "lock.json"
-        holder, held = hold(lock, "review")
-
-        self.assertIs(True, held["ok"])
-
-        stop(holder)
-        taken = run("acquire", str(lock), "review", "0", "0")
-
-        self.assertIs(True, taken["ok"])
-        self.assertNotEqual(held["token"], taken["token"])
-
-    def test_a_run_that_died_while_taking_over_leaves_the_lock_closed_until_its_marker_is_removed(self):
-        lock = self.make_case_directory() / "lock.json"
-        marker = Path(f"{lock}.reap")
-        leave_lock(lock, make_dead_pid())
-
-        self.assertIs(True, run("marker-die", str(lock))["ok"])
         at = shared_start_time()
+        replies = run_together(12, lambda _: ("acquire", str(lock), "150", at))
+        spans = sorted((int(r["from"]), int(r["to"])) for r in replies if r["ok"])
 
-        replies = run_together(6, lambda _: ("acquire", str(lock), "review", "0", at))
-
-        for answer in replies:
-            self.assertIs(False, answer["ok"])
-            self.assertIn(f"left {lock} and {marker}", answer["message"])
-
-        self.assertEqual("dead", read_token(lock))
-
-        marker.unlink()
-
-        self.assertIs(True, run("acquire", str(lock), "review", "0", "0")["ok"])
+        self.assertTrue(spans)
+        for earlier, later in zip(spans, spans[1:]):
+            self.assertGreaterEqual(later[0], earlier[1])
+        self.assertTrue(run("acquire", str(lock), "0", "0")["ok"])
+        self.assertEqual(inode, lock.stat().st_ino)
 
     def test_work_under_the_lock_loses_no_update_across_processes(self):
-        replies, _, counter = self.work_under_the_lock()
-
-        for answer in replies:
-            self.assertIs(True, answer["ok"])
-
-        self.assertEqual("90", counter.read_text(encoding="utf-8"))
-
-    def test_work_under_the_lock_leaves_no_lock_file_behind(self):
-        replies, locks, _ = self.work_under_the_lock()
-
-        for answer in replies:
-            self.assertIs(True, answer["ok"])
-
-        self.assertEqual([], list(locks.iterdir()))
-
-    def test_a_run_that_waits_longer_than_allowed_fails_and_names_the_holder(self):
-        directory = self.make_case_directory()
-        locks = directory / "locks"
-        locks.mkdir()
-        holder, _ = hold(locks / "chats.lock", "review")
-
-        waited = run("with-lock", str(locks), "chats", str(directory / "counter"), "1", "0", "300")
-        stop(holder)
-
-        self.assertIs(False, waited["ok"])
-        self.assertRegex(
-            waited["message"],
-            r"chats\.lock stayed locked: another harnexus-crew process \(pid \d+\) is using this session$",
-        )
-
-    def race_for_a_dead_holders_lock(self):
-        lock = self.make_case_directory() / "lock.json"
-        leave_lock(lock, make_dead_pid())
-        at = shared_start_time()
-
-        replies = run_together(12, lambda _: ("acquire", str(lock), "review", "150", at))
-
-        return replies, lock
-
-    def work_under_the_lock(self):
-        directory = self.make_case_directory()
-        locks = directory / "locks"
-        counter = directory / "counter"
+        locks = self.root / "locks"
+        counter = self.root / "counter"
         at = shared_start_time()
 
         replies = run_together(6, lambda _: ("with-lock", str(locks), "chats", str(counter), "15", at, "20000"))
 
-        return replies, locks, counter
+        for answer in replies:
+            self.assertTrue(answer["ok"])
+        self.assertEqual("90", counter.read_text(encoding="utf-8"))
+        self.assertEqual(["chats.lock"], [entry.name for entry in locks.iterdir()])
+
+    def test_a_flock_held_by_another_program_respects_the_wait_budget(self):
+        lock = self.root / "chats.lock"
+        counter = self.root / "counter"
+        with lock.open("w") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            before = time.monotonic()
+            waited = run("with-lock", str(self.root), "chats", str(counter), "1", "0", "300")
+            elapsed = time.monotonic() - before
+
+        self.assertFalse(waited["ok"])
+        self.assertIn("chats.lock stayed locked", waited["message"])
+        self.assertGreaterEqual(elapsed, 0.25)
+        self.assertLess(elapsed, 5)
+        self.assertFalse(counter.exists())
+
+    def test_lock_rejects_symlinks_and_nonregular_files(self):
+        target = self.root / "target"
+        target.touch()
+        link = self.root / "link"
+        link.symlink_to(target)
+        fifo = self.root / "fifo"
+        os.mkfifo(fifo)
+
+        for path in (link, fifo, self.root):
+            with self.subTest(path=path):
+                answer = run("acquire", str(path), "0", "0")
+
+                self.assertFalse(answer["ok"])
+                self.assertIn("cannot lock", answer["message"])
 
 
 class FilesWrittenByProcesses(StoreBetweenProcesses):
@@ -272,27 +228,11 @@ def run(*args):
     return read_reply(start(*args))
 
 
-def hold(lock, kind):
-    """Starts a holder and returns it with the line it printed once it holds the lock."""
-    holder = start("hold", str(lock), kind)
-    first = holder.stdout.readline()
-
-    return holder, jsonvalue.loads(first.decode("utf-8"))
-
-
 def stop(holder):
     holder.kill()
     holder.wait()
     holder.stdout.close()
     holder.stderr.close()
-
-
-def leave_lock(lock, pid):
-    Path(lock).write_text(jsonvalue.dumps({"pid": pid, "token": "dead"}), encoding="utf-8")
-
-
-def read_token(lock):
-    return jsonvalue.loads(Path(lock).read_text(encoding="utf-8"))["token"]
 
 
 def read_reply(process):

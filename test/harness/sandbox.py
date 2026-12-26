@@ -116,7 +116,11 @@ def snapshot_files(root, dirs):
                     walk(path)
             elif entry.is_file(follow_symlinks=False):
                 with open(os.path.join(root, path), encoding="utf-8", errors="replace", newline="") as read:
-                    files[path] = read.read()
+                    content = read.read()
+                # Empty flock files persist between commands. The lock tests check them separately.
+                if path.startswith("state/harnexus-crew/") and path.endswith(".lock") and not content:
+                    continue
+                files[path] = content
 
     for directory in dirs:
         walk(directory)

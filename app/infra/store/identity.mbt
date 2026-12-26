@@ -38,11 +38,6 @@ pub fn now_iso() -> String {
 }
 
 ///|
-fn current_pid() -> Int32 {
-  pid_raw()
-}
-
-///|
 /// The SHA-256 of the UTF-8 text in lower-case hex, as `createHash("sha256")` writes it.
 pub fn sha256_hex(text : String) -> String {
   let bytes = @utf8.encode(text)
@@ -55,17 +50,6 @@ pub fn sha256_hex(text : String) -> String {
   }
 
   hex.to_string()
-}
-
-///|
-fn is_process_alive(pid : Double) -> Bool {
-  // To accept the same PID range as Node, treat values outside signed 32-bit integers as dead.
-  if pid != pid.floor() || pid < -2147483648.0 || pid > 2147483647.0 {
-    return false
-  }
-
-  // Node's process.kill reports a process owned by another user, or a process group ID of 0 or -1, as alive, so they count as alive.
-  process_alive_raw(pid.to_int()) == 1
 }
 
 ///|

@@ -196,7 +196,10 @@ async test "many round trips leave no descriptor, waiting request or lock behind
     assert_eq(link.adapter.unanswered.length(), 0)
     assert_eq(link.requests(op="post").length(), rounds)
     assert_eq(read_pending_keys(link), [])
-    assert_eq(list_names("\{at.observe}/locks"), [])
+    let locks = "\{at.observe}/locks"
+    for name in ["pending", "chats", lock_name("R1")] {
+      @store.with_lock(locks, name, () => (), wait_ms=0)
+    }
   })
 }
 

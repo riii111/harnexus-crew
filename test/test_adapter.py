@@ -1,5 +1,6 @@
 """The adapter runs as a process, because what a bridge relies on is its standard streams and its exit."""
 
+import fcntl
 import hashlib
 import os
 import shutil
@@ -67,9 +68,11 @@ class NativeAdapterProcess(unittest.TestCase):
             self.assertEqual(["aaa1111"], [entry["review"]["head"] for entry in waiting])
 
         with self.subTest("released locks"):
-            names = [path.name for path in locks.iterdir()] if locks.is_dir() else []
-
-            self.assertEqual([], [name for name in names if name.endswith(".lock")])
+            paths = list(locks.glob("*.lock"))
+            self.assertTrue(paths)
+            for path in paths:
+                with path.open("r+") as file:
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_keeps_its_open_descriptors_flat_over_many_round_trips(self):
         reviews = Path(self.root) / "home" / ".local" / "state" / "harnexus" / "cloud-reviews"

@@ -60,14 +60,16 @@ async fn review_in(
     failed => @failure.fail(failed.user_message())
   }
 
-  let lock = "\{directory}/lock.json"
-  let token = @store.acquire(lock, "review")
-  defer @store.release(lock, token)
-
-  match args.ask {
-    None => run_review(ctx, args, directory, request)
-    Some(ask) => run_ask(ctx, ask, directory, request)
-  }
+  @store.with_file_lock(
+    "\{directory}/review.lock",
+    () => {
+      match args.ask {
+        None => run_review(ctx, args, directory, request)
+        Some(ask) => run_ask(ctx, ask, directory, request)
+      }
+    },
+    busy="another review is using this session",
+  )
 }
 
 ///|

@@ -36,7 +36,3 @@ fn list_names(path : String) -> Array[String] raise {
   names.sort_by(String::lexical_compare)
   names
 }
-
-///|
-/// A process id no process has: above Linux's default limit of 4194304.
-let dead_pid : Double = 4195303.0

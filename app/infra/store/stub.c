@@ -2,7 +2,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,6 +87,9 @@ int32_t harnexus_store_flock(int32_t fd) {
 MOONBIT_FFI_EXPORT
 int32_t harnexus_store_try_flock(int32_t fd) {
   while (flock(fd, LOCK_EX | LOCK_NB) < 0) {
+    // Contention is retryable. All other failures keep their errno.
+    if (errno == EWOULDBLOCK)
+      return 1;
     if (errno != EINTR)
       return -errno;
   }
@@ -200,17 +202,6 @@ int32_t harnexus_store_list(moonbit_bytes_t path, moonbit_bytes_t out, int32_t c
   if (failed != 0)
     return -failed;
   return (int32_t)needed;
-}
-
-MOONBIT_FFI_EXPORT
-int32_t harnexus_store_pid(void) { return (int32_t)getpid(); }
-
-// A process that exists but belongs to another user answers EPERM and counts as alive.
-MOONBIT_FFI_EXPORT
-int32_t harnexus_store_process_alive(int32_t pid) {
-  if (kill((pid_t)pid, 0) == 0)
-    return 1;
-  return errno == EPERM ? 1 : 0;
 }
 
 // SHA-256 of `len` bytes into the caller's 32-byte buffer.

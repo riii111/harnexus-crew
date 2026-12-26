@@ -22,7 +22,7 @@ python3 -m unittest discover -s test # 1つのプロセスで順に動かす
 | `test_session.py`       | `launch`・`review`・`state`・`resolve`・`name` の複数回の実行。結果不明からの再開、同時起動                             |
 | `test_monitor_contract.py` | 監視の初期化と一覧表示、再起動をまたぐ通知の重複防止、観測再開後の再送と再発時の通知 |
 | `test_wake_cli.py`      | 旧コマンドとの互換性、停滞時の通知、ロック中の実行拒否と一覧表示 |
-| `test_cloud.py`         | Cloudレビューの複数回の実行。再レビュー、停止からの復旧、`ask`、ロックの取り上げ                                        |
+| `test_cloud.py`         | Cloudレビューの複数回の実行。再レビュー、停止からの復旧、`ask`、ロックの競合と解放                                        |
 | `test_adapter.py`       | `adapter serve` を実プロセスで動かし、応答の行、入力の終了、往復後のfd数を確かめる                                      |
 | `test_store.py`         | `test/probes/store` を複数起動し、ロック・原子的な書き込みの競合と途中終了を確かめる                                          |
 | `test_prompt.py`        | `test/probes/prompt` でテンプレートの展開とリンクの拒否を確かめる                                                             |
@@ -77,16 +77,14 @@ python3 -m unittest discover -s test # 1つのプロセスで順に動かす
 
 - 省略した出力・要求・外部コマンドは空であることを確かめる。要求と外部コマンドは順序と件数も照合する。
 - 個別の実行で配置する `config/` と `work/` の入力ファイルは、実行後も同じ内容を期待する。変更を期待するパスは `files` に内容を、削除を期待するパスは `None` を指定する。
+- Crewの状態ディレクトリ内に残る空の `.lock` ファイルは、ロック専用の試験で再取得と競合を確認する。
 - それ以外のファイルは期待する集合を指定する。ファイルの過不足も差になる。
 
 状態のキーは、一時領域のパスから作られるものがある。
 期待値は、キーの代わりに `{{key:N}}` を置き、`keys[N]` に元の文字列（一時領域は `<ROOT>`）と桁数を持つ。
 照合のたびに、実際の一時領域でそのSHA-256を計算して戻すため、キーの作り方を変えれば差になる。
 
-TS版の観測を記録する際に次の2点を調整した。
-
-- Bunが標準エラーへ書く `TimeoutOverflowWarning` は、期待値から除いた。Native版は書かない。
-- `cloud-review-takeover-died` の死んだプロセスのIDは、実行ごとに違うため `<DEAD_PID>` と書いた。
+TS版の観測を記録する際は、Bunが標準エラーへ書く `TimeoutOverflowWarning` を期待値から除いた。Native版は書かない。
 
 契約を変えるときは、期待値と事例を同じ変更で更新する。
 

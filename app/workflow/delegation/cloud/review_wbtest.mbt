@@ -45,7 +45,7 @@ async test "a lost write reports the answer and recovery step and leaves only pe
     )
     assert_true(rig.pending_exists("example"))
     assert_false(@store.path_exists("\{rig.state_dir("example")}/state.json"))
-    assert_false(@store.path_exists("\{rig.state_dir("example")}/lock.json"))
+    assert_true(@store.is_file("\{rig.state_dir("example")}/review.lock"))
   })
 }
 

@@ -7,8 +7,6 @@ import {
 }
 
 // Values
-pub fn acquire(String, String) -> String raise @failure.TaskFailed
-
 pub fn append_if(String, String, (String) -> Bool raise @failure.TaskFailed) -> Bool raise @failure.TaskFailed
 
 pub fn is_directory(String) -> Bool
@@ -41,8 +39,6 @@ pub fn read_regular_text(String) -> String raise FileFailed
 
 pub fn read_text_if_exists(String) -> String? raise FileFailed
 
-pub fn release(String, String) -> Unit
-
 pub fn remove_file(String) -> Unit raise FileFailed
 
 pub fn remove_record(String) -> Unit raise @failure.TaskFailed
@@ -54,6 +50,8 @@ pub fn save_json(String, @json.Json, exclusive~ : Bool) -> Unit raise @failure.T
 pub fn sha256_hex(String) -> String
 
 pub fn state_directory(String, String, String) -> String
+
+pub async fn[T] with_file_lock(String, async () -> T raise @failure.TaskFailed, busy~ : String, wait_ms? : Int32) -> T raise @failure.TaskFailed
 
 pub async fn[T] with_lock(String, String, async () -> T raise @failure.TaskFailed, wait_ms? : Int32) -> T raise @failure.TaskFailed
 

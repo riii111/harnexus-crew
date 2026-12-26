@@ -7,7 +7,6 @@ async fn main {
   let line = match command {
     "acquire" => acquire_and_hold(args)
     "hold" => hold(args)
-    "marker-die" => leave_marker(args)
     "exclusive" => create_exclusive(args)
     "atomic-loop" => write_in_loop(args)
     "with-lock" => count_under_lock(args)
@@ -23,53 +22,36 @@ async fn main {
 ///|
 /// Takes the lock at the shared start time, holds it for the given milliseconds and releases it.
 /// args[2]: Lock.
-/// args[3]: Holder.
-/// args[4]: Hold time in milliseconds.
-/// args[5]: Start time.
+/// args[3]: Hold time in milliseconds.
+/// args[4]: Start time.
 async fn acquire_and_hold(args : Array[String]) -> Json {
-  wait_until(number_arg(args, 5))
+  wait_until(number_arg(args, 4))
 
-  try {
-    let token = @storage.acquire(arg(args, 2), arg(args, 3))
-    let from = now_millis_json()
-    @async.sleep(number_arg(args, 4).to_int())
-    let to = now_millis_json()
-    @storage.release(arg(args, 2), token)
-
-    { "ok": true, "token": Json::string(token), "from": from, "to": to }
-  } catch {
+  @storage.with_file_lock(
+    arg(args, 2),
+    () => {
+      let from = now_millis_json()
+      @async.sleep(number_arg(args, 3).to_int())
+      { "ok": true, "from": from, "to": now_millis_json() }
+    },
+    busy="busy",
+  ) catch {
     failed => refused(failed.message())
   }
 }
 
 ///|
-/// Takes the lock, reports its token, and keeps it until the process is killed.
 async fn hold(args : Array[String]) -> Json {
-  try {
-    let token = @storage.acquire(arg(args, 2), arg(args, 3))
-    emit({ "ok": true, "token": Json::string(token) })
-    @async.sleep(600000)
-
-    { "ok": true }
-  } catch {
+  @storage.with_file_lock(
+    arg(args, 2),
+    () => {
+      emit({ "ok": true })
+      @async.sleep(600000)
+      { "ok": true }
+    },
+    busy="busy",
+  ) catch {
     failed => refused(failed.message())
-  }
-}
-
-///|
-/// Creates the takeover marker of a lock for this process and exits at once, as a run that died while taking over a lock would.
-fn leave_marker(args : Array[String]) -> Json {
-  let marker = arg(args, 2) + ".reap"
-  let pid = Json::number(@testkit.pid().to_double())
-
-  try {
-    let made = @storage.write_exclusive(
-      marker,
-      ({ "pid": pid } : Json).stringify(),
-    )
-    { "ok": Json::boolean(made) }
-  } catch {
-    failed => refused(failed.user_message())
   }
 }
 
