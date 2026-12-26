@@ -28,7 +28,7 @@ pub async fn monitor(
 
       Json::null()
     }
-    List(actor, everything) =>
+    List(actor, everything, compact~) =>
       overview(
         manifest,
         @store.read_regular_json(input.state),
@@ -36,8 +36,18 @@ pub async fn monitor(
         clock,
         actor,
         everything,
+        compact~,
         metrics=review_metrics(env),
-        read_states=() => @status.state_command(env),
+        recheck=(parent, generation) => {
+          @status.autonomy_state_command(
+            env,
+            parent,
+            generation,
+            which~,
+            include_verdict=true,
+          )
+        },
+        read_states=() => @status.state_command(env) catch { _ => Json::null() },
       )
     Run =>
       @store.with_monitor_state(input.state, state => {

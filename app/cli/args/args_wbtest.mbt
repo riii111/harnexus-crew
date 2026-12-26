@@ -324,13 +324,25 @@ test "monitor filters include hidden rows when explicitly requested" {
       parse_command("monitor", args[:])
       is Run(
         Monitor(
-          { action: List(Some("none"), true), manifest: "m", state: "s", }
+          {
+            action: List(Some("none"), true, compact=false),
+            manifest: "m",
+            state: "s",
+          }
         )
       ),
     )
   }
 
-  for args in [["list", "--actor=other"], ["--all"], ["bad"], ["list", "run"]] {
+  for
+    args in [
+      ["run", "--compact"],
+      ["init", "--compact"],
+      ["list", "--actor=other"],
+      ["--all"],
+      ["bad"],
+      ["list", "run"],
+    ] {
     assert_true(
       describe_parse("monitor", args + ["--manifest=m", "--state=s"]).has_prefix(
         "usage:",

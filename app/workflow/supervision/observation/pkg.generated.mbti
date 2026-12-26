@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub async fn collect(async (Array[String], @json.Json?) -> @json.Json raise @failure.TaskFailed, observer~ : String, parent~ : String, generation~ : String, tasks~ : @json.Json, acceptances? : @json.Json, automatic? : Bool, clock~ : () -> Double) -> @json.Json raise @failure.TaskFailed
+pub async fn collect(async (Array[String], @json.Json?) -> @json.Json raise @failure.TaskFailed, observer~ : String, parent~ : String, generation~ : String, tasks~ : @json.Json, acceptances? : @json.Json, automatic? : Bool, include_reviews? : Bool, clock~ : () -> Double) -> @json.Json raise @failure.TaskFailed
 
 pub async fn require_parent(async (Array[String], @json.Json?) -> @json.Json raise @failure.TaskFailed, String, String, String) -> @json.Json raise @failure.TaskFailed
 

@@ -12,6 +12,10 @@ from pathlib import Path
 def respond(command, args):
     url = os.environ["TEST_PR"]
 
+    if "TEST_CALLS" in os.environ:
+        with Path(os.environ["TEST_CALLS"]).open("a") as log:
+            print(" ".join([command, *args[:2]]), file=log)
+
     if command == "harnexus":
         if args == ["autonomy", "review-capabilities"]:
             return {"reviewProtocol": 1, "sendProtocol": 1}
@@ -21,7 +25,18 @@ def respond(command, args):
             return {"registered": True}
 
         if args == ["autonomy", "review-status"]:
-            json.load(sys.stdin)
+            request = json.load(sys.stdin)
+
+            if "TEST_CHANGE" in os.environ:
+                log = Path(os.environ["TEST_CALLS"]).read_text().splitlines()
+
+                if log.count("harnexus autonomy review-status") == 2:
+                    path, content = json.loads(os.environ["TEST_CHANGE"])
+                    Path(path).write_text(content)
+
+            if "TEST_RETURNS" in os.environ:
+                return json.loads(os.environ["TEST_RETURNS"])[request["eventId"]]
+
             return json.loads(os.environ["TEST_VERDICT"])
 
         if args == ["observer", "parents", "watcher"]:

@@ -49,6 +49,7 @@ async fn observe(
   url : String,
   ended : Bool,
   issues : Array[String],
+  include_reviews~ : Bool = true,
 ) -> (Json, Json) raise @failure.TaskFailed {
   let data = query(run, "overview", url)
   let pr = @jsonio.field(data, "pullRequest")
@@ -94,9 +95,14 @@ async fn observe(
   }
 
   // Review failures leave CI and conflicts usable.
-  let reviews = submitted_reviews(query(run, "reviews", url), head) catch {
-    _ => Json::null()
+  let reviews = if include_reviews {
+    submitted_reviews(query(run, "reviews", url), head) catch {
+      _ => Json::null()
+    }
+  } else {
+    Json::null()
   }
+
   let confirmed = query(run, "overview", url)
   let current = @jsonio.field(confirmed, "pullRequest")
 

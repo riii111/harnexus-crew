@@ -1,6 +1,7 @@
 import json
 import fcntl
 import unittest
+from pathlib import Path
 
 from harness.rig import with_rig
 from harness.wake import GENERATION, PR, Monitor, scenario
@@ -47,6 +48,19 @@ class MonitorContract(unittest.TestCase):
         self.assertIn(("TR1", "completion", "confirmation_needed"),
                       [(row["task"], row["step"], row["status"]) for row in listed["rows"]])
         self.assertTrue(any(gap.get("reason") == "prs_unconfirmed" for gap in listed["gaps"]))
+
+        compact = monitor.run("list", "--actor", "orchestrator", "--compact")
+
+        self.assertNotIn("tasks", compact)
+        self.assertNotIn("evidence", compact)
+        self.assertTrue(all(row["actor"] == "orchestrator" for row in compact["rows"]))
+        completion, = [row for row in compact["rows"] if row["step"] == "completion"]
+        part, = completion["breakdown"]
+        self.assertEqual(part["nextAction"], "verify_completion")
+        self.assertEqual(part["refs"][0]["session"], "launch:TR1:w1")
+        self.assertEqual(compact["coverage"], "incomplete")
+        self.assertTrue(any(gap["reason"] == "prs_unconfirmed" for gap in compact["gaps"]))
+        self.assertEqual(monitor.state.read_bytes(), before)
 
         denied = monitor.invoke("accept", "TR1", "--worker", "w1")
         self.assertNotEqual(denied.returncode, 0)
@@ -131,6 +145,24 @@ class MonitorContract(unittest.TestCase):
 
         self.assertIn([f"receipt:w1:event:{payload['eventId']}", "delivery_unknown"], other["findings"])
         self.assertEqual(len(monitor.events.read_text().splitlines()), 2)
+
+    def test_corrupt_review_state_preserves_collection_gaps(self):
+        def exercise(rig):
+            monitor = Monitor(rig)
+            monitor.run("init")
+            root = Path(monitor.env["XDG_STATE_HOME"])
+            state, = root.glob("harnexus-crew/review/*/state.json")
+            state.write_text("{")
+
+            for args in [(), ("--actor", "orchestrator", "--compact")]:
+                with self.subTest(args=args):
+                    listed = monitor.run("list", *args)
+
+                    self.assertEqual(listed["coverage"], "incomplete")
+                    self.assertIn("collection_unavailable", [gap["reason"] for gap in listed["gaps"]])
+                    self.assertFalse(listed.get("evidence"))
+
+        with_rig(scenario(), exercise)
 
     def test_collection_diagnostics_change_without_exposing_stderr_or_notifying_twice(self):
         with_rig(scenario(), self.diagnostics)

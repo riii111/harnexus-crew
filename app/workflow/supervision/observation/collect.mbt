@@ -44,6 +44,7 @@ async fn observe_prs(
   spec : Json,
   watches : Array[Json],
   targets : Map[String, Json],
+  include_reviews~ : Bool,
 ) -> Unit raise @failure.TaskFailed {
   guard spec is { "worker": worker, "prs": Array(prs), .. } else {
     @failure.fail("invalid scope")
@@ -80,6 +81,7 @@ async fn observe_prs(
       by_url[url],
       source.repositories,
       (source.clock)(),
+      include_reviews~,
     )
     guard target is Object(fields) else {
       @failure.fail("invalid PR observation")
@@ -99,6 +101,7 @@ pub async fn collect(
   tasks~ : Json,
   acceptances~ : Json = {},
   automatic~ : Bool = false,
+  include_reviews~ : Bool = true,
   clock~ : () -> Double,
 ) -> Json raise @failure.TaskFailed {
   let registration = require_parent(run, observer, parent, generation)
@@ -208,7 +211,7 @@ pub async fn collect(
     } else if field(spec, "acceptanceConflict") is True {
       targets["scope:\{task}"] = { "issues": ["acceptance_mismatch"] }
     } else if field(spec, "acknowledged") is False {
-      observe_prs(source, task, spec, watches, targets)
+      observe_prs(source, task, spec, watches, targets, include_reviews~)
     }
   }
 

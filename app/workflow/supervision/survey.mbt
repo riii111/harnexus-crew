@@ -127,6 +127,7 @@ async fn Monitor::sample(
         value => value
       },
       automatic~,
+      include_reviews=listing,
       clock=self.clock,
     ),
   ) catch {
@@ -253,6 +254,61 @@ fn Report::visible(
 }
 
 ///|
+fn next_action(step : Json, part : Json, actor : Json) -> String {
+  if part is { "carried": true, .. } || part is { "status": "unobservable", .. } {
+    return "restore_observation"
+  }
+
+  if actor is String("none") {
+    return "none"
+  }
+
+  match step {
+    String("handoff") => "verify_handoff"
+    String("implementation" | "independent_review") if actor
+      is String("orchestrator") => "check_progress"
+    String("implementation") => "continue_work"
+    String("independent_review") => "review"
+    String("review_return") => "verify_return"
+    String("review_threads") => "check_threads"
+    String("conflict") => "resolve_conflict"
+    String("ci") if actor is String("worker") => "fix_ci"
+    String("ci") if actor is String("ci") => "wait_for_ci"
+    String("ci") => "verify_required_checks"
+    String("merge_condition" | "follow_up") => "check_condition"
+    String("completion") => "verify_completion"
+    _ => "inspect"
+  }
+}
+
+///|
+fn compact_rows(
+  rows : Array[Json],
+  actor : String?,
+  gaps : Array[Json],
+) -> Unit {
+  for row in rows {
+    let who = @jsonio.field(row, "actor")
+    let step = @jsonio.field(row, "step")
+
+    for part in array_field(row, "breakdown") {
+      if actor is Some(name) && who != Json::string(name) {
+        if part is { "status": "unobservable", .. } {
+          gaps.push({
+            "scope": step,
+            "task": @jsonio.field(row, "task"),
+            "reason": @jsonio.field(part, "reason"),
+            "refs": @jsonio.field(part, "refs"),
+          })
+        }
+      } else if part is Object(fields) {
+        fields["nextAction"] = Json::string(next_action(step, part, who))
+      }
+    }
+  }
+}
+
+///|
 async fn overview(
   manifest : Json,
   state : Json,
@@ -260,11 +316,16 @@ async fn overview(
   clock : () -> Double,
   actor : String?,
   everything : Bool,
+  compact~ : Bool = false,
+  recheck~ : async (String, String) -> Json raise @failure.TaskFailed = (_, _) => {
+    Json::null()
+  },
   metrics~ : Array[Json]? = Some([]),
-  read_states~ : () -> Json raise @failure.TaskFailed = () => Json::null(),
+  read_states~ : () -> Json = () => Json::null(),
 ) -> Json raise @failure.TaskFailed {
   let now = clock()
   let monitor = Monitor::new(manifest, state, run, clock)
+  let files = read_states()
   let report = monitor.report(manifest, state, now, listing=true)
   let gaps : Array[Json] = []
   let previous = @jsonio.field(state, "decision")
@@ -292,7 +353,9 @@ async fn overview(
     now * 1000,
     gaps,
     run,
+    files,
     read_states,
+    () => recheck(monitor.parent, monitor.generation),
   )
   let incomplete = !gaps.is_empty() ||
     report.rows.any(row => {
@@ -300,7 +363,7 @@ async fn overview(
         part is { "status": "unobservable", .. }
       })
     })
-  {
+  let result : Map[String, Json] = {
     "parent": Json::string(monitor.parent),
     "generation": Json::string(monitor.generation),
     "observedAt": Json::number(now),
@@ -311,8 +374,15 @@ async fn overview(
       "observed"
     },
     "gaps": Json::array(gaps),
-    "tasks": @jsonio.field(report.board, "tasks"),
     "rows": Json::array(report.visible(actor, everything)),
-    "evidence": @jsonio.field(report.board, "evidence"),
   }
+
+  if compact {
+    compact_rows(report.rows, actor, gaps)
+  } else {
+    result["tasks"] = @jsonio.field(report.board, "tasks")
+    result["evidence"] = @jsonio.field(report.board, "evidence")
+  }
+
+  Json::object(result)
 }

@@ -129,6 +129,7 @@ async fn structured_result(
   run : Query,
   matched : ReviewMatch,
   now : Double,
+  rechecked? : Json,
 ) -> Result[Json, String] noraise {
   let state = matched.state
   let candidate = matched.candidate
@@ -164,11 +165,23 @@ async fn structured_result(
     "base": Json::string(base),
     "head": Json::string(head),
   }
-  let shown = run(
-    ["harnexus-crew", "state", "--parent", parent, "--generation", generation],
-    None,
-  ) catch {
-    _ => return Err("return_unconfirmed")
+
+  let shown = match rechecked {
+    Some(snapshot) => snapshot
+    None =>
+      run(
+        [
+          "harnexus-crew", "state", "--parent", parent, "--generation", generation,
+        ],
+        None,
+      ) catch {
+        _ => return Err("return_unconfirmed")
+      }
+  }
+
+  guard @jsonio.field(shown, "parentThreadId") == Json::string(parent) &&
+    @jsonio.field(shown, "autonomyGeneration") == Json::string(generation) else {
+    return Err("request_unconfirmed")
   }
   guard shown is { "sessions": Array(sessions), .. } else {
     return Err("return_unconfirmed")
@@ -183,15 +196,20 @@ async fn structured_result(
     @jsonio.field(session, "autonomyBound") is True else {
     return Err("request_unconfirmed")
   }
-  let response = run(
-    ["harnexus", "autonomy", "review-status"],
-    Some({
-      "parentThreadId": Json::string(parent),
-      "generation": Json::string(generation),
-      "eventId": Json::string(event),
-    }),
-  ) catch {
-    _ => return Err("verdict_unavailable")
+
+  let response = match rechecked {
+    Some(_) => @jsonio.field(session, "reviewResult")
+    None =>
+      run(
+        ["harnexus", "autonomy", "review-status"],
+        Some({
+          "parentThreadId": Json::string(parent),
+          "generation": Json::string(generation),
+          "eventId": Json::string(event),
+        }),
+      ) catch {
+        _ => return Err("verdict_unavailable")
+      }
   }
 
   if @jsonio.field(response, "verdict") == Json::string("not_recorded") {
