@@ -75,7 +75,13 @@ class NativeTemplateFilling(unittest.TestCase):
         template = fixture.root / "reviewer.md"
         fixture.configure({"templates": {"reviewer": str(template)}})
 
-        for target in ("other.md", "../reply-{reply_to}.md", "reply-{reply_to}.md#other", "{reply_path}/other"):
+        for target in (
+            "other.md",
+            "../reply-{reply_to}.md",
+            "/skills/reply-{reply_to}.md",
+            "reply-{reply_to}.md#other",
+            "{reply_path}/other",
+        ):
             with self.subTest(target):
                 template.write_text(f"[reply]({target})")
 

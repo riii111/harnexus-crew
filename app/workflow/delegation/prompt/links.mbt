@@ -13,6 +13,13 @@ fn normalize_links(source : String) -> String raise @failure.TaskFailed {
     )
     .replace_all(old="](reply-{reply_to}.md)", new="]({reply_path})")
 
+  // A prefixed legacy target would bypass the autonomous return route.
+  if template.contains("reply-{reply_to}.md") {
+    @failure.fail(
+      "unsupported template link; use {reply_path} for reviewer replies",
+    )
+  }
+
   for target in template.split("](").drop(1) {
     if target.has_prefix("/") ||
       target.has_prefix("#") ||
