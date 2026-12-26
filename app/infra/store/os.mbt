@@ -157,12 +157,6 @@ extern "C" fn list_raw(
 ) -> Int32 = "harnexus_store_list"
 
 ///|
-extern "C" fn pid_raw() -> Int32 = "harnexus_store_pid"
-
-///|
-extern "C" fn process_alive_raw(pid : Int32) -> Int32 = "harnexus_store_process_alive"
-
-///|
 #borrow(bytes, digest)
 extern "C" fn sha256_raw(bytes : Bytes, len : Int32, digest : FixedArray[Byte]) = "harnexus_store_sha256"
 

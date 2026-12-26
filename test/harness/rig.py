@@ -93,7 +93,7 @@ def observed(done, steady=False):
     )
 
     if steady:
-        plain = _mask_time_and_pid(plain)
+        plain = _mask_time(plain)
 
     return {
         "result": _parse_stdout_json(plain["result"]),
@@ -149,20 +149,17 @@ def _replace_root(node, root):
 
 
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", re.ASCII)
-_PID = re.compile(r"\(pid \d+\)", re.ASCII)
 
 
-def _mask_time_and_pid(node):
-    """Times and process IDs differ from run to run, and nothing else is replaced."""
-
+def _mask_time(node):
     if isinstance(node, str):
-        return _PID.sub("(pid <PID>)", _TIME.sub("<TIME>", node))
+        return _TIME.sub("<TIME>", node)
 
     if isinstance(node, list):
-        return [_mask_time_and_pid(item) for item in node]
+        return [_mask_time(item) for item in node]
 
     if isinstance(node, dict):
-        return {_mask_time_and_pid(name): _mask_time_and_pid(item) for name, item in node.items()}
+        return {_mask_time(name): _mask_time(item) for name, item in node.items()}
 
     return node
 

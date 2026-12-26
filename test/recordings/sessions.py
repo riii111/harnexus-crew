@@ -162,7 +162,7 @@ REFUSED = failed(
     "thread r1 refused its first turn: asked for model other instead of gpt-6.2-sol; fix the model, then resolve --not-sent"
 )
 CONFIRMED_SETTINGS = {"requested": REVIEW_MODEL, "actual": REVIEW_MODEL}
-BUSY = failed("another review (pid <PID>) is using this session")
+BUSY = failed("another review is using this session")
 UNKNOWN_SETTINGS = {"requested": REVIEW_MODEL, "actual": NO_MODEL}
 WORKER_KEYS = [{"text": "project\nTR1", "length": 16}]
 REQUEST_FILES = {"work/review.json": CLOUD_REVIEW, "work/ask.md": "B1 はまだ残っていますか"}
@@ -289,7 +289,7 @@ SCENARIOS = {
     ),
     "cloud-review-lock": session(
         CLOUD_KEYS,
-        result=[BUSY, BUSY, APPROVED, completed(FIX, "修正必要", "判定: 修正必要"), {"lock": False}],
+        result=[BUSY, BUSY, APPROVED, completed(FIX, "修正必要", "判定: 修正必要")],
         files={
             **SECOND_RUN,
             "state/harnexus-crew/cloud-review/{{key:0}}/state.json": saved(
@@ -357,27 +357,6 @@ SCENARIOS = {
             "fake/stdin.2": CLOUD_PROMPT,
             "fake/out.1": ACCEPTED,
             "fake/cwd.2": "<ROOT>/cloud/repo\n",
-        },
-    ),
-    "cloud-review-takeover-died": session(
-        CLOUD_KEYS,
-        result=[
-            APPROVED,
-            failed(
-                "a run that was taking over this session died before it finished, and left <ROOT>/state/harnexus-crew/cloud-review/{{key:0}}/lock.json and <ROOT>/state/harnexus-crew/cloud-review/{{key:0}}/lock.json.reap. Once every review and question process for this session has stopped, remove <ROOT>/state/harnexus-crew/cloud-review/{{key:0}}/lock.json.reap, then run again"
-            ),
-        ],
-        files={
-            **FIRST_RUN,
-            "state/harnexus-crew/cloud-review/{{key:0}}/state.json": SAVED_APPROVAL,
-            "state/harnexus-crew/cloud-review/{{key:0}}/lock.json": {
-                "pid": "<DEAD_PID>",
-                "token": "gone",
-                "startedAt": "x",
-            },
-            "state/harnexus-crew/cloud-review/{{key:0}}/lock.json.reap": '{"pid":"<DEAD_PID>"}',
-            "fake/count": "1\n",
-            "fake/out.1": ACCEPTED,
         },
     ),
     "cloud-review-unjudged": session(

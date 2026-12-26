@@ -698,40 +698,39 @@ async fn check_waiting_resolve(extra : Array[String]) -> Unit {
           launch_in(parent, launch_args(path, extra~))
         }),
       )
-      let lock_path = "\{rig.launch_dir()}/autonomy.lock"
-      let token = @store.acquire(lock_path, "test")
       let mut failure = ""
 
       @async.with_task_group(group => {
-        group.spawn_bg(() => {
-          failure = @apptestkit.failure_of(() => {
-            ignore(
-              resolve_in(parent, {
-                request: path,
-                sent: false,
-                thread_id: None,
-              }),
-            )
+        @store.with_lock(rig.launch_dir(), "autonomy", () => {
+          group.spawn_bg(() => {
+            failure = @apptestkit.failure_of(() => {
+              ignore(
+                resolve_in(parent, {
+                  request: path,
+                  sent: false,
+                  thread_id: None,
+                }),
+              )
+            })
           })
-        })
 
-        @async.sleep(150)
-        let current = read_state("\{rig.launch_dir()}/pending.json")
-        write_text(
-          "\{rig.launch_dir()}/history.json",
-          Json::array([current]).stringify(),
-        )
-        guard current is Object(next) else { abort("missing pending") }
-        next["status"] = Json::string("unknown")
-
-        if !extra.is_empty() {
-          next["autonomyEventId"] = Json::string(
-            launch_event_id("project\nTR1") + "-retry-1",
+          @async.sleep(150)
+          let current = read_state("\{rig.launch_dir()}/pending.json")
+          write_text(
+            "\{rig.launch_dir()}/history.json",
+            Json::array([current]).stringify(),
           )
-        }
+          guard current is Object(next) else { abort("missing pending") }
+          next["status"] = Json::string("unknown")
 
-        write_text("\{rig.launch_dir()}/pending.json", current.stringify())
-        @store.release(lock_path, token)
+          if !extra.is_empty() {
+            next["autonomyEventId"] = Json::string(
+              launch_event_id("project\nTR1") + "-retry-1",
+            )
+          }
+
+          write_text("\{rig.launch_dir()}/pending.json", current.stringify())
+        })
       })
 
       assert_true(failure.contains("operation changed"))
@@ -750,19 +749,16 @@ async test "a waiting launch uses the request that selected its lock" {
     let parent = rig.context([])
     let path = rig.write_launch_file()
     let directory = rig.launch_dir()
-    @store.prepare_directory(directory) catch {
-      _ => abort("prepare failed")
-    }
-    let token = @store.acquire("\{directory}/autonomy.lock", "test")
 
     @async.with_task_group(group => {
-      group.spawn_bg(() => {
-        ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
-      })
+      @store.with_lock(directory, "autonomy", () => {
+        group.spawn_bg(() => {
+          ignore(launch_in(parent, launch_args(path, extra=autonomy_options)))
+        })
 
-      @async.sleep(150)
-      write_text(path, launch_request_text().replace(old="TR1", new="TR2"))
-      @store.release("\{directory}/autonomy.lock", token)
+        @async.sleep(150)
+        write_text(path, launch_request_text().replace(old="TR1", new="TR2"))
+      })
     })
 
     let state = read_state("\{directory}/state.json")
@@ -782,19 +778,16 @@ async test "a waiting review uses the request that selected its lock" {
     let path = rig.review_child(parent)
     let worker = rig.context([("CODEX_THREAD_ID", "child")])
     let directory = rig.state_dir("review", "\{rig.checkout()}\nchild")
-    @store.prepare_directory(directory) catch {
-      _ => abort("prepare failed")
-    }
-    let token = @store.acquire("\{directory}/autonomy.lock", "test")
 
     @async.with_task_group(group => {
-      group.spawn_bg(() => ignore(review_autonomously(worker, path)))
-      @async.sleep(150)
-      let input = read_state(path)
-      guard input is Object(fields) else { abort("missing request") }
-      fields["taskId"] = "TR2"
-      write_text(path, input.stringify())
-      @store.release("\{directory}/autonomy.lock", token)
+      @store.with_lock(directory, "autonomy", () => {
+        group.spawn_bg(() => ignore(review_autonomously(worker, path)))
+        @async.sleep(150)
+        let input = read_state(path)
+        guard input is Object(fields) else { abort("missing request") }
+        fields["taskId"] = "TR2"
+        write_text(path, input.stringify())
+      })
     })
 
     let state = read_state("\{directory}/state.json")

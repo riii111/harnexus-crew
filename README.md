@@ -67,6 +67,10 @@ Use `--all` to include [steps that need no further action](docs/autonomy-wake.md
 Install Git, a C compiler and either Nix or the MoonBit version pinned in [flake.nix](flake.nix).
 Then run the installer from this checkout and add `~/.local/bin` to your `PATH`.
 
+When upgrading from PID-based locks, finish any Cloud sends and stop all Crew commands and adapters that share the state directory before running the new version.
+Restart any long-running adapters with the new binary. Keep the state directory on a local filesystem that supports `flock`.
+An empty `.lock` file stays in place after release. Removing it while Crew is running can let two processes enter the same session.
+
 ```sh
 scripts/install.sh
 ```

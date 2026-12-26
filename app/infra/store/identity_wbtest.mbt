@@ -97,26 +97,3 @@ test "now_iso is a current UTC time" {
     msg="\{before} <= \{now} <= \{after}",
   )
 }
-
-///|
-test "is_process_alive tells this process from one that does not exist" {
-  assert_true(is_process_alive(current_pid().to_double()))
-
-  assert_false(is_process_alive(dead_pid))
-}
-
-///|
-test "is_process_alive refuses a pid that is not a signed 32-bit integer" {
-  assert_true(is_process_alive(current_pid().to_double()))
-
-  for pid in [1.5, 2147483648.0, -2147483649.0] {
-    assert_false(is_process_alive(pid), msg=pid.to_string())
-  }
-}
-
-///|
-test "is_process_alive counts the process group ids 0 and -1 as alive" {
-  assert_true(is_process_alive(0.0))
-
-  assert_true(is_process_alive(-1.0))
-}

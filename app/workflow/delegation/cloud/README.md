@@ -16,11 +16,11 @@ App側のようにチャットを作らず、`workerChatId` の既定はCodex Cl
 | -------------- | --------------------------------------------------------------------------------------------- |
 | `state.json`   | 確認済みの内容: `reviewer`、`candidate`、`verdict`、`heads`、`updatedAt`                      |
 | `pending.json` | 結果が分からない実行: `reviewer`、`base`、`head`、`startedAt`。残っていると次のレビューを拒否 |
-| `lock.json`    | 実行中のコマンドのpid・token・開始時刻。`ask` も同じロックを取る                              |
+| `review.lock`  | レビューと `ask` が共有する `flock` 用のファイル。解放後も残る |
 
 レビューの流れ:
 
-1. ロックを待たずに取る。別の実行が保持していれば `another review (pid N) is using this session` で失敗する。死んだ実行のロックは取り上げる。
+1. 別の実行がロックを保持していれば、待たずに `another review is using this session` で失敗する。プロセスが終了するとOSがロックを解放する。
 2. `pending.json` が残っていれば、`--recover discard` がない限り失敗する。`--recover discard` は `pending.json` を消して続ける。残っていないのに指定すると失敗する。
 3. 前回の候補があれば、`taskId`・`workerAI`・`checkout` が同じか確かめる。同じ `head` は、レビュアーが判定した後なら拒否する。`判定保留` と判定の行がない答えの `head` は、もう一度送れる。
 4. 環境変数 `HARNEXUS_CODEX_BIN`・`HARNEXUS_REVIEW_TIMEOUT_MS`・`HARNEXUS_REVIEW_KILL_GRACE_MS` を検査してから、`pending.json` を書く。時間の2つは2147483647（ミリ秒）を超えると拒否する。
@@ -57,4 +57,4 @@ JSONでない行と、オブジェクトでない行は読み飛ばす。
 
 - `moon test` の `cloud`: Codex CLIの代役 `test/native/mocks/fake-cli.sh` を実際の子プロセスとして動かし、Gitとテンプレートは差し替える。初回と再レビュー、判定済みの `head`、実行の失敗と停止、保存できなかった答え、`ask`、ロックを確かめる。
 - `test/recordings/cloud_review.py`: 1回の実行の結果を、Codex CLIの出力を変えながら、期待値と照らす。
-- `test/test_cloud.py`: 複数回の実行にまたがる流れ（再レビュー、停止からの復旧、`ask`、ロックの取り上げ、保存済みの状態の継続）を、期待値と照らす。
+- `test/test_cloud.py`: 複数回の実行にまたがる流れ（再レビュー、停止からの復旧、`ask`、ロックの競合と解放、保存済みの状態の継続）を、期待値と照らす。

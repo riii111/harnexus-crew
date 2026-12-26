@@ -8,15 +8,11 @@ from pathlib import Path
 from harness import jsonvalue
 from harness.asserts import ScenarioAsserts
 from harness.cases import REPO
-from harness.processes import make_dead_pid
 from harness.rig import codes, observed, parsed_or_text, read_recorded, with_rig
 from recordings.given import candidate_repository
 
 
 class CloudReviews(ScenarioAsserts, unittest.TestCase):
-    def setUp(self):
-        self.dead = make_dead_pid()
-
     def test_review_sends_the_first_head_resumes_the_reviewer_on_a_new_head_and_refuses_a_head_already_judged(self):
         def body(rig):
             first = rig.run(REVIEW)
@@ -227,58 +223,33 @@ class CloudReviews(ScenarioAsserts, unittest.TestCase):
         self.assertIn(f"codex was stopped (timeout) in reviewer {REVIEWER}; it may have answered", steps[2]["stderr"])
         self.assertIn(f"reviewer {REVIEWER} did not answer (exit 2): no model", steps[3]["stderr"])
 
-    def test_review_refuses_a_second_run_while_one_holds_the_session_and_takes_over_a_dead_runs_session(self):
+    def test_review_and_ask_share_one_lock_and_release_it_on_completion(self):
         def body(rig):
             holder = rig.start(REVIEW)
-            directory = wait_for_lock(rig)
+            wait_for_reviewer(rig)
+
             refused = rig.run(REVIEW)
             refused_ask = rig.run(ASK)
             finished = holder.wait_for_end()
-
-            # A run that died leaves its lock, which the next run takes over.
-            write_json(directory / "lock.json", {"pid": self.dead, "token": "gone", "startedAt": "x"})
             rig.commit("test: candidate 2", REPO_PATH)
             taken = rig.run(REVIEW)
-            lock = (directory / "lock.json").exists()
 
-            return [refused, refused_ask, finished, taken, {"lock": lock}]
+            return [refused, refused_ask, finished, taken]
 
         native = self.run_scenario(
             "cloud-review-lock",
             [{"out": events(REVIEWER, "判定: LGTM"), "sleep": "2"}, {"out": events(REVIEWER, "判定: 修正必要")}],
             body,
         )
-        steps = native["result"]
 
-        self.assertEqual([1, 1, 0, 0], codes(steps[:4]))
-        self.assertIn("another review (pid <PID>) is using this session", steps[0]["stderr"])
-        self.assertEqual({"lock": False}, steps[4])
-
-    def test_review_refuses_to_take_over_a_session_while_a_takeover_died_half_way(self):
-        def body(rig):
-            first = rig.run(REVIEW)
-
-            directory = list_state_directories(rig)[0]
-            write_json(directory / "lock.json", {"pid": self.dead, "token": "gone", "startedAt": "x"})
-            write_json(directory / "lock.json.reap", {"pid": self.dead})
-            rig.commit("test: candidate 2", REPO_PATH)
-
-            return [first, rig.run(REVIEW)]
-
-        native = self.run_scenario(
-            "cloud-review-takeover-died", [{"out": events(REVIEWER, "判定: LGTM")}], body
-        )
-        steps = native["result"]
-
-        self.assertEqual([0, 1], codes(steps))
-        self.assertIn("a run that was taking over this session died before it finished", steps[1]["stderr"])
+        self.assertEqual([1, 1, 0, 0], codes(native["result"]))
 
     def run_scenario(self, name, runs, body, **options):
         """Runs the scenario on the Native build and checks it against the recorded expectation."""
         done = with_rig({"name": name, **scenario_fields(runs, **options)}, body, timeout=RUN_TIMEOUT_SECONDS)
         native = observed(done, steady=True)
 
-        self.assertSameJson(read_recorded(name, done), without_pid(native, self.dead))
+        self.assertSameJson(read_recorded(name, done), native)
 
         return native
 
@@ -339,46 +310,19 @@ def planned(runs):
     return files
 
 
-def without_pid(node, pid):
-    """The ID of a process that has ended differs on every run, so it is named <DEAD_PID>."""
-
-    if isinstance(node, dict):
-        return {key: "<DEAD_PID>" if key == "pid" and value == pid else without_pid(value, pid) for key, value in node.items()}
-
-    if isinstance(node, list):
-        return [without_pid(item, pid) for item in node]
-
-    if isinstance(node, str):
-        return node.replace(f'"pid":{pid}', '"pid":"<DEAD_PID>"')
-
-    return node
-
-
 def read_state(stdout):
     path = Path(stdout["state"])
     return path, jsonvalue.loads(path.read_text(encoding="utf-8"))
 
 
-def wait_for_lock(rig):
-    """Waits until a run holds the session's lock."""
-
+def wait_for_reviewer(rig):
+    # The lock file outlives the holder. The fake reviewer starts only after acquiring it.
     for _ in range(400):
-        for directory in list_state_directories(rig):
-            if (directory / "lock.json").exists():
-                return directory
-
+        if (Path(rig.sandbox.root) / "fake" / "stdin.1").is_file():
+            return
         time.sleep(0.025)
 
-    raise AssertionError("no run took the lock")
-
-
-def list_state_directories(rig):
-    base = Path(rig.sandbox.root) / "state" / "harnexus-crew" / "cloud-review"
-    return sorted(base.iterdir()) if base.is_dir() else []
-
-
-def write_json(path, value):
-    Path(path).write_text(jsonvalue.dumps(value), encoding="utf-8")
+    raise AssertionError("no reviewer started")
 
 
 REVIEWER = "01a18d52-e03a-74c1-a50e-4e697b47172b"
