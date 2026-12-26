@@ -31,6 +31,8 @@ pub fn prepare_directory(String) -> Unit raise FileFailed
 
 pub fn read_json_or_null(String) -> @json.Json raise @failure.TaskFailed
 
+pub fn read_private_json_if_exists(String) -> @json.Json? raise @failure.TaskFailed
+
 pub fn read_records(String) -> Records raise @failure.TaskFailed
 
 pub fn read_regular_bytes(String) -> Bytes raise FileFailed

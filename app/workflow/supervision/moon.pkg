@@ -13,6 +13,7 @@ import {
   "riii111/harnexus-crew/app/workflow/supervision/watch",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/jsonio",
+  "riii111/harnexus-crew/share/text",
   "riii111/harnexus-crew/share/timestamp",
   "riii111/harnexus-crew/share/os/process",
 }

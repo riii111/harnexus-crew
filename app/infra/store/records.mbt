@@ -74,6 +74,32 @@ fn read_regular_json_file(
 }
 
 ///|
+/// Only a missing file returns None. The final path component cannot be a symlink.
+/// The file must be regular, owned by the current user and inaccessible to group and others.
+pub fn read_private_json_if_exists(
+  path : String,
+) -> Json? raise @failure.TaskFailed {
+  let fd = open_path(path, open_read_nofollow)
+  if fd == -enoent {
+    return None
+  }
+  guard fd >= 0 else { @failure.fail("cannot open \{path}") }
+  if private_file_raw(fd) != 1 {
+    ignore(close_raw(fd))
+    @failure.fail(
+      "\{path} must be a private regular file owned by the current user",
+    )
+  }
+
+  let bytes = lift_file_failure(() => {
+    read_and_close(fd, path, "cannot read \{path}")
+  })
+  Some(@json.parse(@utf8.decode(bytes))) catch {
+    _ => @failure.fail("\{path} is not valid UTF-8 JSON")
+  }
+}
+
+///|
 pub fn remove_record(path : String) -> Unit raise @failure.TaskFailed {
   lift_file_failure(() => remove_file(path))
 }

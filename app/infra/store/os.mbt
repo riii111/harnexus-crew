@@ -118,6 +118,9 @@ extern "C" fn read_raw(
 extern "C" fn fd_kind_raw(fd : Int32) -> Int32 = "harnexus_store_fd_kind"
 
 ///|
+extern "C" fn private_file_raw(fd : Int32) -> Int32 = "harnexus_store_private_file"
+
+///|
 #borrow(path)
 extern "C" fn path_kind_raw(path : Bytes) -> Int32 = "harnexus_store_path_kind"
 

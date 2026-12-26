@@ -132,6 +132,14 @@ int32_t harnexus_store_fd_kind(int32_t fd) {
   return kind_of(info.st_mode);
 }
 
+MOONBIT_FFI_EXPORT
+int32_t harnexus_store_private_file(int32_t fd) {
+  struct stat info;
+  if (fstat(fd, &info) < 0)
+    return -errno;
+  return S_ISREG(info.st_mode) && info.st_uid == getuid() && (info.st_mode & 0077) == 0;
+}
+
 // Follows symbolic links, like the stat of the TypeScript boundary.
 MOONBIT_FFI_EXPORT
 int32_t harnexus_store_path_kind(moonbit_bytes_t path) {

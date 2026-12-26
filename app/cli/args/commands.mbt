@@ -11,6 +11,7 @@ pub enum Command {
   Name(@workflow.NameInput)
   Watch(@workflow.WatchInput)
   Monitor(@workflow.MonitorInput)
+  BindObserver(String)
   Rework(String)
   CloudWorker(@records.CloudAction, String, String)
   DispatchState(String)
@@ -32,8 +33,9 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "review-record", "review-status", "reports", "report-write",
-    "state", "resolve", "name", "watch", "monitor", "dispatch-state", "dispatch-purpose",
-    "dispatch-check", "environment", "check", "record-rework", "codex-cloud-worker",
+    "state", "resolve", "name", "watch", "monitor", "bind-observer", "dispatch-state",
+    "dispatch-purpose", "dispatch-check", "environment", "check", "record-rework",
+    "codex-cloud-worker",
   ]
 }
 
@@ -126,6 +128,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
       { "request": Text, "sent": Flag, "not-sent": Flag, "thread-id": Text }
     "record-rework" => { "input": Text }
     "name" => { "pr": Text }
+    "bind-observer" => { "generation": Text }
     "monitor" =>
       {
         "manifest": Text,
@@ -236,6 +239,13 @@ fn build_command(
     "record-rework" => Rework(require_text(options, "input"))
     "name" => Name({ pr: require_text(options, "pr"), })
     "monitor" => Monitor(parse_monitor_input(options))
+    "bind-observer" => {
+      let generation = require_text(options, "generation")
+      guard !generation.trim().is_empty() else {
+        raise UsageError("--generation must not be blank")
+      }
+      BindObserver(generation)
+    }
     "watch" => Watch(parse_watch_input(options))
     "dispatch-state" => {
       guard options.action is Some(path) &&
