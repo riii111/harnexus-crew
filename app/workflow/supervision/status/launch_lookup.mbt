@@ -1,0 +1,113 @@
+///|
+pub fn report_launches(
+  env : @environment.Env,
+  parent : String,
+  generation : String,
+  task : String,
+) -> (Json, Json) raise @failure.TaskFailed {
+  let query : AutonomyQuery = { parent, generation, }
+  let sessions : Array[Json] = []
+  let raw : Map[String, Json] = Map([])
+
+  // Launch keys include the project, which report requests do not supply.
+  for directory in list_subdirectories(@path.join([env.state_root(), "launch"])) {
+    let records = @store.read_records(directory)
+    guard query.select(records, directory) is Some(selection) else { continue }
+    let shown = show_session("launch", records, selection)
+    guard shown.get("taskId") == Some(Json::string(task)) else { continue }
+
+    sessions.push(Json::object(shown))
+    for name in list_names(directory) {
+      if name.has_suffix(".json") {
+        let path = @path.join([directory, name])
+        raw[path] = @store.read_json_or_null(path)
+      }
+    }
+  }
+
+  (
+    {
+      "parentThreadId": Json::string(parent),
+      "autonomyGeneration": Json::string(generation),
+      "sessions": Json::array(sessions),
+    },
+    Json::object(raw),
+  )
+}
+
+///|
+pub fn issue_state(
+  env : @environment.Env,
+  issue : String,
+) -> Json raise @failure.TaskFailed {
+  guard @dispatch.issue_key(issue, []) is Some(key) && key.has_prefix("gh:") else {
+    @failure.fail("--issue requires OWNER/REPO#123")
+  }
+  let number = key.split("#").collect()[1].to_owned()
+  let candidates : Array[Json] = []
+  let directories = list_subdirectories(
+    @path.join([env.state_root(), "launch"]),
+  )
+  directories.sort_by(String::lexical_compare)
+
+  for directory in directories {
+    let records = @store.read_records(directory)
+    for
+      (source, value) in [
+        ("state", records.state),
+        ("pending", records.pending),
+      ] {
+      guard value is Some(record) && record is { "request": request, .. } else {
+        continue
+      }
+      let task = @jsonio.field(request, "taskId")
+      let refs = match @jsonio.field(request, "documentRefs") {
+        Array(items) => items
+        _ => []
+      }
+      let evidence : Array[Json] = []
+      let mut unqualified = false
+      let mut other_repo = false
+
+      for i, reference in [task] + refs {
+        guard reference is String(raw) else { continue }
+        match @dispatch.issue_key(raw, []) {
+          Some(found) if found == key =>
+            evidence.push({
+              "field": Json::string(
+                if i == 0 {
+                  "taskId"
+                } else {
+                  "documentRefs"
+                },
+              ),
+              "value": reference,
+            })
+          Some(found) if found.has_suffix("#" + number) => other_repo = true
+          _ if raw == number || raw == "#" + number => unqualified = true
+          _ => ()
+        }
+      }
+
+      let ambiguous = evidence.is_empty()
+      if ambiguous {
+        guard unqualified && !other_repo else { continue }
+        evidence.push({ "field": "taskId", "value": task })
+      }
+
+      candidates.push({
+        "source": Json::string(source),
+        "taskId": task,
+        "projectId": @jsonio.field(request, "projectId"),
+        "threadId": @jsonio.field(record, "threadId"),
+        "parentThreadId": @jsonio.field(record, "parentThreadId"),
+        "autonomyGeneration": @jsonio.field(record, "autonomyGeneration"),
+        "status": @jsonio.field(record, "status"),
+        "ambiguous": Json::boolean(ambiguous),
+        "evidence": Json::array(evidence),
+      })
+    }
+  }
+
+  { "issue": Json::string(key), "candidates": Json::array(candidates) }
+}

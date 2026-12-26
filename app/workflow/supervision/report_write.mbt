@@ -61,15 +61,10 @@ async fn report_write_result_env(
   }
 
   let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
-  report_write_result_in(
-    input,
-    caller,
-    run,
-    (parent, generation) => {
-      @status.autonomy_state_command(env, parent, generation, which~)
-    },
-    () => @status.state_command(env),
-  )
+
+  report_write_result_in(input, caller, run, (parent, generation, task) => {
+    @status.report_launches(env, parent, generation, task)
+  })
 }
 
 ///|
@@ -77,8 +72,7 @@ async fn report_write_result_in(
   input : Json,
   caller : String,
   run : Query,
-  read_sessions : async (String, String) -> Json raise @failure.TaskFailed,
-  read_states : () -> Json raise @failure.TaskFailed,
+  read_launches : async (String, String, String) -> (Json, Json) raise @failure.TaskFailed,
 ) -> ReportWriteResult raise @failure.TaskFailed {
   guard report_fields(input, [
       "parentThreadId", "generation", "taskId", "eventId", "expectedRevision", "workerThreadId",
@@ -128,7 +122,7 @@ async fn report_write_result_in(
     @failure.fail("invalid worker report payload or caller")
   }
 
-  let sessions = read_sessions(parent, generation)
+  let (sessions, raw) = read_launches(parent, generation, task)
   guard sessions
     is {
       "parentThreadId": String(p),
@@ -146,7 +140,11 @@ async fn report_write_result_in(
     @jsonio.field(item, "taskId") == Json::string(task)
   })
 
-  let raw = read_states()
+  async fn snapshot() -> Json raise @failure.TaskFailed {
+    let (current, records) = read_launches(parent, generation, task)
+    report_session_snapshot(current, records, task)
+  }
+
   let initial = report_session_snapshot(sessions, raw, task)
   let mut launch_request = Json::null()
 
@@ -226,12 +224,7 @@ async fn report_write_result_in(
     @failure.fail("parent must register the task first")
   }
 
-  if report_session_snapshot(
-      read_sessions(parent, generation),
-      read_states(),
-      task,
-    ) !=
-    initial {
+  if snapshot() != initial {
     @failure.fail("launch records changed")
   }
 
@@ -246,15 +239,7 @@ async fn report_write_result_in(
       "report write failed or outcome unknown; retry the same event",
     )
   }
-  let after = Some(
-    report_session_snapshot(
-      read_sessions(parent, generation),
-      read_states(),
-      task,
-    ),
-  ) catch {
-    _ => None
-  }
+  let after = Some(snapshot()) catch { _ => None }
 
   if after != Some(initial) {
     return SavedInconsistent

@@ -12,6 +12,8 @@ pub fn assignments(@json.Json) -> @json.Json raise @failure.TaskFailed
 
 pub async fn input() -> @json.Json raise @failure.TaskFailed
 
+pub fn issue_key(String, Array[@json.Json]) -> String? raise @failure.TaskFailed
+
 pub fn select(@json.Json) -> @json.Json raise @failure.TaskFailed
 
 pub async fn state(String, @json.Json, @environment.Env) -> @json.Json raise @failure.TaskFailed

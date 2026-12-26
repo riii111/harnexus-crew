@@ -298,12 +298,16 @@ async test "a changing launch snapshot stops before host write" {
     "sessions": [{ "kind": "launch", "taskId": "T" }],
   }
   let mut count = 0
+  let mut writes = 0
 
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
       ["harnexus", "autonomy", "report-list"] => { "records": [] }
-      _ => @failure.fail("write should not occur")
+      _ => {
+        writes += 1
+        @failure.fail("write should not occur")
+      }
     }
   }
 
@@ -329,6 +333,7 @@ async test "a changing launch snapshot stops before host write" {
 
   assert_true(result is None)
   assert_eq(count, 2)
+  assert_eq(writes, 0)
 }
 
 ///|
@@ -362,16 +367,10 @@ async test "a post-write assignment race is reported as saved without retry" {
     report_write_input(test_report_parent(), null),
     "p",
     run,
-    (_, _) => {
+    (_, _, _) => {
       reads += 1
-
-      if reads < 3 {
-        first
-      } else {
-        changed
-      }
+      (if reads < 3 { first } else { changed }, Json::empty_object())
     },
-    () => Json::empty_object(),
   )
 
   assert_true(result is SavedInconsistent)
@@ -462,6 +461,8 @@ async fn report_write_in(
   read_states : () -> Json raise @failure.TaskFailed,
 ) -> Json raise @failure.TaskFailed {
   report_write_value(
-    report_write_result_in(input, caller, run, read_sessions, read_states),
+    report_write_result_in(input, caller, run, (p, g, _) => {
+      (read_sessions(p, g), read_states())
+    }),
   )
 }
