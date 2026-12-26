@@ -6,11 +6,9 @@ import {
 }
 
 // Values
-pub fn escape_braces(String) -> String
+pub fn format(String, Map[String, String], resolve? : (String) -> String raise @failure.TaskFailed) -> String raise @failure.TaskFailed
 
-pub fn format(String, Map[String, String], refuse? : (String) -> String?) -> String raise @failure.TaskFailed
-
-pub fn refuse_unless_name(String) -> String?
+pub fn unknown_field(String) -> String raise @failure.TaskFailed
 
 // Errors
 

@@ -80,21 +80,17 @@ fn render_as(
   path : String,
   fields : Map[String, String],
 ) -> String raise @failure.TaskFailed {
-  render(path, fields, gated_reply=kind is AutonomousReviewer) catch {
+  try {
+    let template = normalize_links(read_text(path))
+    let folder = @path.dirname(@store.resolve_real_path_or_self(path))
+
+    @template.format(template, fields, resolve=name => {
+      resolve_link(kind, folder, name, fields)
+    })
+  } catch {
     @failure.TaskFailed(message) =>
       @failure.fail("the \{kind.name()} template \{path}: \{message}")
   }
-}
-
-///|
-fn render(
-  path : String,
-  fields : Map[String, String],
-  gated_reply~ : Bool,
-) -> String raise @failure.TaskFailed {
-  let template = read_text(path)
-  // To keep inserted values from adding links, resolve links before expanding the values.
-  @template.format(resolve_links(template, path, fields, gated_reply~), fields)
 }
 
 ///|

@@ -28,134 +28,85 @@ class NativeTemplateFilling(unittest.TestCase):
         self.assertIn(f"({real('task-review-cycle/SKILL.md')}#レビュー時の確認事項)", text)
         self.assertIn(f"[返却方法]({real('task-review-cycle/references/reply-Codex.md')})", text)
 
-    def test_fills_a_template_of_its_own_without_resolving_links_in_the_values(self):
+    def test_explicit_links_match_the_standard_templates_for_each_route(self):
         fixture = Fixture(self)
-        root = fixture.root
-        linked = root / "linked.md"
-        document = root / "a](linked.md)"
-        escaped = root / "{task_id}.md"
-
-        for path in (linked, escaped, document):
-            path.write_text("", encoding="utf-8")
-
-        template = root / "templates" / "worker.md"
-        template.parent.mkdir()
-        template.write_text(
-            "{{task_id}} is {task_id}\n{document_refs}\n"
-            "[guide](https://example.com/guide) [local](/nowhere.md) [top](#top) [linked](../linked.md) [escaped](../{{task_id}}.md)\n"
-            "[ref][r]\n\n[r]: ../linked.md\n[注意]: 先に読むこと\n",
-            encoding="utf-8",
-        )
-        fixture.use_worker(template)
-
-        ok, text = fixture.fill_prompt("worker", {**WORKER_FIELDS, "task_id": "manual/TR1", "document_refs": f"- {document}"})
-
-        self.assertEqual(
-            (
-                True,
-                f"{{task_id}} is manual/TR1\n- {document}\n"
-                f"[guide](https://example.com/guide) [local](/nowhere.md) [top](#top) [linked]({linked}) [escaped]({escaped})\n"
-                "[ref][r]\n\n[r]: ../linked.md\n[注意]: 先に読むこと\n",
-            ),
-            (ok, text),
-        )
-
-    def test_resolves_only_the_links_outside_code_and_leaves_those_in_code_as_examples(self):
-        fixture = Fixture(self)
+        skills = shutil.copytree(SKILLS, fixture.root / "{task_id}")
+        review = skills / "task-review-cycle/references"
+        reviewer = review / "reviewer.md"
+        worker = skills / "task-session-launch/references/worker.md"
         linked = fixture.root / "linked.md"
-        linked.write_text("", encoding="utf-8")
-        template = fixture.root / "worker.md"
-        examples = (
-            "Cite as `[file](path/to/file.ts)` or ``[a](b`c.md)``.\n"
-            "```md\n[x](missing.md)\n```\n"
-            "~~~\n[y](gone.md)\n```\nstill code [z](none.md)\n~~~\n"
-            "1. Output format:\n\n    ~~~md\n    [file](path/to/file.ts)\n    ~~~\n\n"
-            "> ```\n> [q](quoted.md)\n> ```\n\n"
-        )
-        template.write_text(
-            f"{examples}<!--\n- [old](gone.md)\n\n# Old\n[x](gone.md)\n-->\nWrite `[text](` then <rules>\n[$s](linked.md)\n</rules>\n\n    ![i](linked.md)\n",
-            encoding="utf-8",
-        )
-        fixture.use_worker(template)
+        linked.symlink_to(worker)
+        fixture.configure({"templates": {"worker": str(linked), "reviewer": str(reviewer)}})
 
-        ok, text = fixture.fill_prompt("worker")
+        for ai in ("Codex", "Claude"):
+            (review / f"reply-{ai}.md").rename(review / f"reply-{ai.lower()}.md")
 
-        self.assertEqual(
-            (
-                True,
-                f"{examples}<!--\n- [old](gone.md)\n\n# Old\n[x](gone.md)\n-->\nWrite `[text](` then <rules>\n[$s]({linked})\n</rules>\n\n    ![i]({linked})\n",
-            ),
-            (ok, text),
+        fields = {**WORKER_FIELDS, "document_refs": "[doc](missing.md) {worker_skill}"}
+        original = fixture.fill_prompt("worker", fields)
+        worker.write_text(worker.read_text().replace("../../task-worker/SKILL.md", "{worker_skill}"))
+
+        self.assertEqual(original, fixture.fill_prompt("worker", fields))
+        self.assertTrue(original[0], original)
+        self.assertIn(fields["document_refs"], original[1])
+        self.assertIn(str(skills / "task-worker/SKILL.md"), original[1])
+
+        legacy = reviewer.read_text()
+        explicit = (
+            legacy.replace("../../ai-code-review/SKILL.md", "{review_skill}")
+            .replace("../SKILL.md", "{review_checklist}")
+            .replace("reply-{reply_to}.md", "{reply_path}")
         )
 
-    def test_refuses_a_missing_link_after_code_or_a_lone_backtick(self):
-        for name, text in MISSING_LINK_AFTER:
-            with self.subTest(name):
-                fixture = Fixture(self)
-                template = fixture.root / "worker.md"
-                template.write_text(text, encoding="utf-8")
-                fixture.use_worker(template)
+        for route in ("Codex", "Claude", "Cloud", "Cursor", "T3"):
+            with self.subTest(route):
+                fields = {**REVIEWER_FIELDS, "reply_to": route}
+                reviewer.write_text(legacy)
+                original = fixture.fill_prompt("reviewer", fields)
+                reviewer.write_text(explicit)
+                rendered = fixture.fill_prompt("reviewer", fields)
 
-                ok, message = fixture.fill_prompt("worker")
+                self.assertTrue(rendered[0], rendered)
+                self.assertEqual(original, rendered)
+                self.assertIn(f"reply-{route}.md".lower(), rendered[1].lower())
+                self.assertIn("SKILL.md#レビュー時の確認事項", rendered[1])
 
-                self.assertIs(False, ok)
-                self.assertIn(
-                    f"the worker template {template}: links to {fixture.root / 'missing.md'}, which is not a file",
-                    message,
-                )
-
-    def test_fills_an_anchor_and_a_field_led_target_in_a_link(self):
+    def test_refuses_unsupported_or_unsafe_targets(self):
         fixture = Fixture(self)
-        root = fixture.root
-        (root / "notes").mkdir()
-        (root / "notes" / "task.md").write_text("", encoding="utf-8")
-        template = root / "worker.md"
-        template.write_text("[note](notes/task.md#{task_id}) [id]({task_id})\n", encoding="utf-8")
-        fixture.use_worker(template)
+        template = fixture.root / "reviewer.md"
+        fixture.configure({"templates": {"reviewer": str(template)}})
 
-        ok, text = fixture.fill_prompt("worker", {**WORKER_FIELDS, "task_id": "TR-42"})
+        for target in (
+            "other.md",
+            "../reply-{reply_to}.md",
+            "/skills/reply-{reply_to}.md",
+            "reply-{reply_to}.md#other",
+            "{reply_path}/other",
+        ):
+            with self.subTest(target):
+                template.write_text(f"[reply]({target})")
 
-        self.assertEqual((True, f"[note]({root / 'notes' / 'task.md'}#TR-42) [id](TR-42)\n"), (ok, text))
+                ok, message = fixture.fill_prompt("reviewer", REVIEWER_FIELDS)
 
-    def test_resolves_links_beside_the_real_file_of_a_symlinked_template(self):
-        fixture = Fixture(self)
-        root = fixture.root
-        source = root / "source"
-        (source / "notes").mkdir(parents=True)
-        (source / "notes" / "task.md").write_text("", encoding="utf-8")
-        (source / "worker.md").write_text("[note](notes/task.md)\n", encoding="utf-8")
-        (root / "linked").mkdir()
-        template = root / "linked" / "worker.md"
-        template.symlink_to(source / "worker.md")
-        fixture.use_worker(template)
+                self.assertFalse(ok)
+                self.assertIn("unsupported template link", message)
 
-        ok, text = fixture.fill_prompt("worker")
+        template.write_text("[reply]({reply_path})")
+        ok, message = fixture.fill_prompt("reviewer", REVIEWER_FIELDS)
 
-        self.assertEqual((True, f"[note]({source / 'notes' / 'task.md'})\n"), (ok, text))
+        self.assertFalse(ok)
+        self.assertIn("which is not a file", message)
 
-    def test_refuses_a_link_to_a_target_the_filling_cannot_trust(self):
-        for name, link, task_id, error in REFUSED_LINKS:
-            with self.subTest(name):
-                fixture = Fixture(self)
-                root = fixture.root
+        for char in " #()\\":
+            target = fixture.root / f"bad{char}name"
+            target.touch()
+            reply = fixture.root / "reply-Codex.md"
+            reply.symlink_to(target)
 
-                def make_file_in(directory, name):
-                    (root / directory).mkdir()
-                    (root / directory / name).write_text("", encoding="utf-8")
+            ok, message = fixture.fill_prompt("reviewer", REVIEWER_FIELDS)
 
-                make_file_in("notes", "task.md")
-                make_file_in("My Skills", "SKILL.md")
-                (root / "spaced").symlink_to(root / "My Skills")
-                make_file_in("c#", "SKILL.md")
-                (root / "hashed").symlink_to(root / "c#")
-                template = root / "worker.md"
-                template.write_text(f"{link}\n", encoding="utf-8")
-                fixture.use_worker(template)
-
-                ok, message = fixture.fill_prompt("worker", {**WORKER_FIELDS, "task_id": task_id})
-
-                self.assertIs(False, ok)
-                self.assertIn(error, message)
+            self.assertFalse(ok)
+            self.assertIn("whose path has a space", message)
+            reply.unlink()
 
     def test_refuses_a_config_it_cannot_use(self):
         for name, config, error in REFUSED_CONFIGS:
@@ -224,33 +175,6 @@ REVIEWER_FIELDS = {
     "base": "1" * 40,
     "head": "2" * 40,
 }
-MISSING_LINK_AFTER = [
-    ("a code span", "`[a](b.md)` then [c](missing.md)\n"),
-    ("a lone backtick a CRLF blank line before another", "Type a ` to start.\r\n\r\n[c](missing.md)\r\n\r\nThen `x`.\r\n"),
-    ("a lone backtick a heading before another", "Type a backtick: `\n# Instructions\n[c](missing.md)\nUse `x`.\n"),
-    ("an escaped backtick", "Write \\` then [c](missing.md) and `x`.\n"),
-]
-REFUSED_LINKS = [
-    ("a real path with a space", "[$s](spaced/SKILL.md)", "TR1", "whose path has a space, parenthesis, # or backslash"),
-    ("a real path with #", "[$s](hashed/SKILL.md)", "TR1", "whose path has a space, parenthesis, # or backslash"),
-    ("a target with a title", '[n](notes/task.md "notes")', "TR1", "without angle brackets, spaces or a title"),
-    ("a target opening with escaped braces", "[n]({{task_id}}/task.md)", "TR1", "which is not a file"),
-    ("a target opening with a full-width space", "[n](　notes/task.md)", "TR1", "without angle brackets, spaces or a title"),
-    ("a target in angle brackets", "[n](<notes/task.md>)", "TR1", "without angle brackets, spaces or a title"),
-    (
-        "a field holding a path",
-        "[n](notes/{task_id}.md)",
-        "x/../../task",
-        "{task_id} may hold only letters, digits, _ and - inside a link target",
-    ),
-    (
-        "a field whose value would break the anchor",
-        "[n](notes/task.md#{task_id})",
-        "#42",
-        "{task_id} may hold only letters, digits, _ and - inside a link target",
-    ),
-    ("a field that is not a request value", "[n](notes/{constructor}.md)", "TR1", "unknown template field {constructor}"),
-]
 REFUSED_CONFIGS = [
     ("a missing config", None, "harnexus/task.json does not exist; set templates.worker"),
     ("a config without the worker template", {"templates": {"reviewer": "/reviewer.md"}}, "templates.worker is not set in"),

@@ -51,45 +51,8 @@ test "the first problem in a template is the one reported" {
 }
 
 ///|
-test "a value can be refused at the place it goes" {
-  inspect(
-    outcome("x/{task_id}/y", fields, refuse=refuse_unless_name),
-    content="x/T-1/y",
-  )
-
-  inspect(
-    outcome("x/{checkout}", fields, refuse=refuse_unless_name),
-    content="refused: {checkout} may hold only letters, digits, _ and - inside a link target",
-  )
-}
-
-///|
-test "a name may hold only ASCII letters and digits, _ and -" {
-  assert_eq(refuse_unless_name("Name_2-x"), None)
-
-  for value in ["名前", "", "a.b"] {
-    assert_eq(
-      refuse_unless_name(value),
-      Some("may hold only letters, digits, _ and - inside a link target"),
-      msg=value,
-    )
-  }
-}
-
-///|
-test "braces are escaped for a later fill" {
-  inspect(escape_braces("a{b}c"), content="a{{b}}c")
-
-  inspect(outcome(escape_braces("a{b}c"), fields), content="a{b}c")
-}
-
-///|
-fn outcome(
-  template : String,
-  fields : Map[String, String],
-  refuse~ : (String) -> String? = fn(_) { None },
-) -> String {
-  format(template, fields, refuse~) catch {
+fn outcome(template : String, fields : Map[String, String]) -> String {
+  format(template, fields) catch {
     @failure.TaskFailed(message) => "refused: \{message}"
   }
 }

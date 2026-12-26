@@ -10,7 +10,7 @@ python3 -m unittest discover -s test # 1つのプロセスで順に動かす
 ```
 
 実行ファイルの場所は `test/harness/binaries.py` が決める。
-既定は `_build/native/release/build/` の下で、`HARNEXUS_CREW_NATIVE`・`HARNEXUS_STORE_PROBE`・`HARNEXUS_MARKDOWN_PROBE`・`HARNEXUS_PROMPT_PROBE` で替えられる。
+既定は `_build/native/release/build/` の下で、`HARNEXUS_CREW_NATIVE`・`HARNEXUS_STORE_PROBE`・`HARNEXUS_PROMPT_PROBE` で替えられる。
 実行ファイルがなければ、試験は飛ばさず失敗する。
 模擬のブリッジはUnixソケットを作るため、ソケットの作成を禁じる環境では動かない。
 
@@ -26,12 +26,11 @@ python3 -m unittest discover -s test # 1つのプロセスで順に動かす
 | `test_adapter.py`       | `adapter serve` を実プロセスで動かし、応答の行、入力の終了、往復後のfd数を確かめる                                      |
 | `test_store.py`         | `test/probes/store` を複数起動し、ロック・原子的な書き込みの競合と途中終了を確かめる                                          |
 | `test_prompt.py`        | `test/probes/prompt` でテンプレートの展開とリンクの拒否を確かめる                                                             |
-| `test_markdown.py`      | `test/probes/markdown` でMarkdownのリンク判定を確かめる                                                                       |
 | `test_install.py`       | `scripts/install.sh` の実ビルド1回、入れ子prefixへの設置、失敗時の既存バイナリの保持                                    |
 | `test_harness.py`       | 実行器自身。意図した差を見つけること、重複した要求や結果不明を隠さないこと                                              |
 | `harness/`              | 実行器。一時領域、模擬のブリッジ、模擬コマンド、観測、置換、比較                                                        |
 | `fixtures/`             | テンプレートの試験用skill                                                                                               |
-| `native/`               | リンク判定と保存内容の事例、`moon test` が使う模擬コマンド                                                              |
+| `native/`               | 保存内容の事例、`moon test` が使う模擬コマンド                                                              |
 
 ## 事例
 

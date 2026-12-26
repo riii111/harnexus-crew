@@ -6,11 +6,10 @@ const CLOSE : UInt16 = '}'
 
 ///|
 /// An unknown name or a single brace fails.
-/// `refuse` names what is wrong with a value at the place it goes, or returns None to accept it.
 pub fn format(
   template : String,
   fields : Map[String, String],
-  refuse~ : (String) -> String? = fn(_) { None },
+  resolve~ : (String) -> String raise @failure.TaskFailed = unknown_field,
 ) -> String raise @failure.TaskFailed {
   let units = template.code_units()
   let out = StringBuilder()
@@ -31,7 +30,11 @@ pub fn format(
       }
 
       let name = template[at + 1:close].to_owned()
-      out.write_string(field_value(name, fields, refuse))
+      match fields.get(name) {
+        Some(value) => out.write_string(value)
+        None => out.write_string(resolve(name))
+      }
+
       at = close + 1
     } else if unit == CLOSE {
       @failure.fail("single '}' in template")
@@ -47,27 +50,6 @@ pub fn format(
   }
 
   out.to_string()
-}
-
-///|
-pub fn escape_braces(text : String) -> String {
-  text.replace_all(old="{", new="{{").replace_all(old="}", new="}}")
-}
-
-///|
-/// For a value that goes inside a link target: a name, never a path, so none can lead the link to another folder or break it.
-pub fn refuse_unless_name(value : String) -> String? {
-  let units = value.code_units()
-  if units.length() > 0 &&
-    units
-    .iter()
-    .all(fn(unit) {
-      @text.is_ascii_alphanumeric(unit.to_int()) || unit == '_' || unit == '-'
-    }) {
-    None
-  } else {
-    Some("may hold only letters, digits, _ and - inside a link target")
-  }
 }
 
 ///|
@@ -89,18 +71,6 @@ fn closing_brace(units : ArrayView[UInt16], from : Int32) -> Int32 {
 }
 
 ///|
-fn field_value(
-  name : String,
-  fields : Map[String, String],
-  refuse : (String) -> String?,
-) -> String raise @failure.TaskFailed {
-  guard fields.get(name) is Some(value) else {
-    @failure.fail("unknown template field {\{name}}")
-  }
-
-  if refuse(value) is Some(reason) {
-    @failure.fail("{\{name}} \{reason}")
-  }
-
-  value
+pub fn unknown_field(name : String) -> String raise @failure.TaskFailed {
+  @failure.fail("unknown template field {\{name}}")
 }
