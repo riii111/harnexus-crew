@@ -62,8 +62,8 @@ test "a host write response must identify exactly the next integer revision" {
 }
 
 ///|
-async test "write keeps parent goal separate and rejects unassigned callers" {
-  let sessions : Json = {
+fn assigned_worker_sessions() -> Json {
+  {
     "parentThreadId": "p",
     "autonomyGeneration": "g",
     "sessions": [
@@ -78,6 +78,11 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
       },
     ],
   }
+}
+
+///|
+async test "write keeps parent goal separate and rejects unassigned callers" {
+  let sessions = assigned_worker_sessions()
   let records : Json = {
     "one": {
       "parentThreadId": "p",
@@ -113,6 +118,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
 
   assert_true(saved is { "revision": Number(1, ..), .. })
   assert_eq(writes, 1)
+
   let rejected = Some(
     report_write_in(
       report_write_input(test_report_progress(), "w"),
@@ -126,6 +132,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
   }
 
   assert_true(rejected is None)
+
   let premature = Some(
     report_write_in(
       report_write_input(test_report_progress(), "w"),
@@ -144,21 +151,7 @@ async test "write keeps parent goal separate and rejects unassigned callers" {
 
 ///|
 async test "worker cannot replace target and a parent cannot change a registered goal" {
-  let sessions : Json = {
-    "parentThreadId": "p",
-    "autonomyGeneration": "g",
-    "sessions": [
-      {
-        "kind": "launch",
-        "taskId": "T",
-        "threadId": "w",
-        "statePath": "one",
-        "pending": null,
-        "autonomyBound": true,
-        "recordConflict": false,
-      },
-    ],
-  }
+  let sessions = assigned_worker_sessions()
   let states : Json = {
     "one": {
       "parentThreadId": "p",
@@ -166,6 +159,8 @@ async test "worker cannot replace target and a parent cannot change a registered
       "request": { "taskId": "T", "completionTarget": "draft_pr" },
     },
   }
+
+  let mut writes = 0
 
   let run : Query = (argv, _) => {
     match argv {
@@ -180,7 +175,11 @@ async test "worker cannot replace target and a parent cannot change a registered
             },
           ],
         }
-      _ => @failure.fail("write should not occur")
+      ["harnexus", "autonomy", "report-write"] => {
+        writes += 1
+        @failure.fail("unexpected write")
+      }
+      _ => @failure.fail("unexpected command")
     }
   }
 
@@ -197,12 +196,15 @@ async test "worker cannot replace target and a parent cannot change a registered
   }
 
   assert_true(forged is None)
+  assert_eq(writes, 0)
+
   let changed : Json = {
     "title": "Task",
     "goal": "Another goal",
     "target": "draft_pr",
     "expectedPullRequests": [],
   }
+
   let invalid = Some(
     report_write_in(
       report_write_input(changed, "w"),
@@ -216,25 +218,12 @@ async test "worker cannot replace target and a parent cannot change a registered
   }
 
   assert_true(invalid is None)
+  assert_eq(writes, 0)
 }
 
 ///|
 async test "worker update reaches the host and rejects an unknown host outcome" {
-  let sessions : Json = {
-    "parentThreadId": "p",
-    "autonomyGeneration": "g",
-    "sessions": [
-      {
-        "kind": "launch",
-        "taskId": "T",
-        "threadId": "w",
-        "statePath": "one",
-        "pending": null,
-        "autonomyBound": true,
-        "recordConflict": false,
-      },
-    ],
-  }
+  let sessions = assigned_worker_sessions()
   let states : Json = {
     "one": {
       "parentThreadId": "p",
@@ -298,12 +287,17 @@ async test "a changing launch snapshot stops before host write" {
     "sessions": [{ "kind": "launch", "taskId": "T" }],
   }
   let mut count = 0
+  let mut writes = 0
 
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
       ["harnexus", "autonomy", "report-list"] => { "records": [] }
-      _ => @failure.fail("write should not occur")
+      ["harnexus", "autonomy", "report-write"] => {
+        writes += 1
+        @failure.fail("unexpected write")
+      }
+      _ => @failure.fail("unexpected command")
     }
   }
 
@@ -329,6 +323,7 @@ async test "a changing launch snapshot stops before host write" {
 
   assert_true(result is None)
   assert_eq(count, 2)
+  assert_eq(writes, 0)
 }
 
 ///|

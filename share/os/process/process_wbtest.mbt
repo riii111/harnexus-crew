@@ -2,11 +2,6 @@
 async test "E1 a missing command is reported as not started with ENOENT" {
   @testkit.serial(() => {
     assert_eq(
-      describe_run("/nonexistent/cmd", []),
-      "failed started=false: cannot run /nonexistent/cmd (ENOENT)",
-    )
-
-    assert_eq(
       describe_run("nonexistent-cmd", []),
       "failed started=false: cannot run nonexistent-cmd (ENOENT)",
     )

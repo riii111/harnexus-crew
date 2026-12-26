@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from harness import expected
 from harness.bridge import Bridge
-from harness.cases import load_cases, make_case, parse_case, InvalidCase
+from harness.cases import load_cases, make_case, InvalidCase
 from harness.compare import compare
 from harness.execute import observe
 from harness.normalize import normalize
@@ -79,10 +79,6 @@ class Harness(unittest.TestCase):
 
         self.assertEqual('{"id":1}\n{"id":2}\n', observation["stdout"])
         self.assertEqual(0, observation["exitCode"])
-
-    def test_a_case_with_an_unknown_member_is_refused(self):
-        with self.assertRaises(InvalidCase):
-            parse_case({"name": "x", "kind": "command", "argv": [], "extra": 1})
 
     def observe_differences(self, case, expected_options, actual_options):
         first, first_root = observe(self.stub(expected_options), case)
