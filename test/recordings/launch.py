@@ -91,7 +91,11 @@ ROWS = [
         "launch-done-with-numeric-thread-holds-the-record",
         r.launch_pending(
             "threadId must be a nonempty single-line string",
-            '{\n "status": "unknown",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": 7,\n "answer": {\n  "outcome": "done",\n  "threadId": 7\n }\n}',
+            r.pending_worker(
+                status='unknown',
+                threadId=7,
+                answer={'outcome': 'done', 'threadId': 7},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "done", threadId=7)],
@@ -100,7 +104,11 @@ ROWS = [
         "launch-done-with-unusable-thread-holds-the-record",
         r.launch_pending(
             "threadId must be a confirmed chat ID without whitespace",
-            '{\n "status": "unknown",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": "w 1",\n "answer": {\n  "outcome": "done",\n  "threadId": "w 1"\n }\n}',
+            r.pending_worker(
+                status='unknown',
+                threadId='w 1',
+                answer={'outcome': 'done', 'threadId': 'w 1'},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "done", threadId="w 1")],
@@ -109,7 +117,11 @@ ROWS = [
         "launch-done-without-thread-holds-the-record",
         r.launch_pending(
             "thread ID is unknown; check the App, then resolve --sent --thread-id",
-            '{\n "status": "unknown",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": null,\n "answer": {\n  "outcome": "done"\n }\n}',
+            r.pending_worker(
+                status='unknown',
+                threadId=None,
+                answer={'outcome': 'done'},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "done")],
@@ -118,7 +130,11 @@ ROWS = [
         "launch-dropped-connection-holds-the-record",
         r.launch_pending(
             'create_thread result is unknown ({"outcome":"unknown","error":"no answer: answer without outcome"}); never resend. Ask the user to check the App',
-            '{\n "status": "unknown",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": null,\n "answer": {\n  "outcome": "unknown",\n  "error": "no answer: answer without outcome"\n }\n}',
+            r.pending_worker(
+                status='unknown',
+                threadId=None,
+                answer={'outcome': 'unknown', 'error': 'no answer: answer without outcome'},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[{"match": {"tool": "create_thread"}, "answer": "drop"}],
@@ -174,7 +190,12 @@ ROWS = [
         "launch-first-turn-refused",
         r.launch_pending(
             "the bridge refused the first turn of thread w1: quota; fix the cause, then resolve --not-sent",
-            '{\n "status": "refused",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": "w1",\n "answer": {\n  "outcome": "first_turn_refused",\n  "threadId": "w1",\n  "reason": "quota"\n },\n "reason": "quota"\n}',
+            r.pending_worker(
+                status='refused',
+                threadId='w1',
+                answer={'outcome': 'first_turn_refused', 'threadId': 'w1', 'reason': 'quota'},
+                reason='quota',
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "first_turn_refused", threadId="w1", reason="quota")],
@@ -183,7 +204,11 @@ ROWS = [
         "launch-lost-answer-holds-the-record",
         r.launch_pending(
             'create_thread result is unknown ({"outcome":"unknown","error":"timed out"}); never resend. Ask the user to check the App',
-            '{\n "status": "unknown",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": null,\n "answer": {\n  "outcome": "unknown",\n  "error": "timed out"\n }\n}',
+            r.pending_worker(
+                status='unknown',
+                threadId=None,
+                answer={'outcome': 'unknown', 'error': 'timed out'},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "unknown", error="timed out")],
@@ -192,7 +217,13 @@ ROWS = [
         "launch-model-mismatch-odd-settings",
         r.launch_pending(
             "thread w1 refused its first turn: expected x, actual 3; fix the model, then resolve --not-sent",
-            '{\n "status": "refused",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": "w1",\n "answer": {\n  "outcome": "model_mismatch",\n  "threadId": "w1",\n  "expected": "x",\n  "actual": 3\n },\n "expected": "x",\n "actual": 3\n}',
+            r.pending_worker(
+                status='refused',
+                threadId='w1',
+                answer={'outcome': 'model_mismatch', 'threadId': 'w1', 'expected': 'x', 'actual': 3},
+                expected='x',
+                actual=3,
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "model_mismatch", threadId="w1", expected="x", actual=3)],
@@ -201,7 +232,13 @@ ROWS = [
         "launch-model-mismatch",
         r.launch_pending(
             "thread w1 refused its first turn: asked for model other instead of gpt-6.1-terra; fix the model, then resolve --not-sent",
-            '{\n "status": "refused",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": "w1",\n "answer": {\n  "outcome": "model_mismatch",\n  "threadId": "w1",\n  "expected": {\n   "model": "gpt-6.1-terra",\n   "effort": "xhigh"\n  },\n  "actual": {\n   "model": "other",\n   "effort": "xhigh"\n  }\n },\n "expected": {\n  "model": "gpt-6.1-terra",\n  "effort": "xhigh"\n },\n "actual": {\n  "model": "other",\n  "effort": "xhigh"\n }\n}',
+            r.pending_worker(
+                status='refused',
+                threadId='w1',
+                answer={'outcome': 'model_mismatch', 'threadId': 'w1', 'expected': {'model': 'gpt-6.1-terra', 'effort': 'xhigh'}, 'actual': {'model': 'other', 'effort': 'xhigh'}},
+                expected={'model': 'gpt-6.1-terra', 'effort': 'xhigh'},
+                actual={'model': 'other', 'effort': 'xhigh'},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[
@@ -295,7 +332,11 @@ ROWS = [
         "launch-unknown-outcome-name-holds-the-record",
         r.launch_pending(
             'create_thread result is unknown ({"outcome":"queued","threadId":"w1"}); never resend. Ask the user to check the App',
-            '{\n "status": "unknown",\n "tool": "create_thread",\n "arguments": {\n  "prompt": "タスクID: TR1\\n参照文書のパス・URL:\\n- https://example.com/task\\n進めてよい範囲: draft_pr\\n\\n[$task-worker](<ROOT>/skills/task-worker/SKILL.md)\\n\\n独立レビュー指摘の採否・解決を判断したら harnexus-crew review-record --help の方法でサンドボックス外から記録する。\\n\\n\\n起動元のチャット（Codex App）: caller\\nこのタスクの範囲で、この起動元への相談と完了報告を許可する。\\n",\n  "target": {\n   "type": "project",\n   "projectId": "project",\n   "environment": {\n    "type": "worktree"\n   }\n  },\n  "title": "Impl TR1",\n  "model": "gpt-6.1-terra",\n  "thinking": "xhigh"\n },\n "request": {\n  "taskId": "TR1",\n  "documentRefs": [\n   "https://example.com/task"\n  ],\n  "completionTarget": "draft_pr",\n  "projectId": "project"\n },\n "workspace": {\n  "type": "project",\n  "projectId": "project",\n  "environment": {\n   "type": "worktree"\n  }\n },\n "threadId": "w1",\n "answer": {\n  "outcome": "queued",\n  "threadId": "w1"\n }\n}',
+            r.pending_worker(
+                status='unknown',
+                threadId='w1',
+                answer={'outcome': 'queued', 'threadId': 'w1'},
+            ),
             requests=r.CREATE_WORKER,
         ),
         bridge=[g.reply("create_thread", "queued", threadId="w1")],

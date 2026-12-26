@@ -1,5 +1,7 @@
 """Recorded outputs and effects of single commands, separate from their inputs."""
 
+import json
+
 LAUNCH_KEYS = [{"text": "project\nTR1", "length": 16}]
 REMOTE_KEYS = [{"text": "<ROOT>/home/repo\x00example", "length": 16}]
 REVIEW_KEYS = [{"text": "<ROOT>/home/.codex/worktrees/ab12/repo\nw1", "length": 16}]
@@ -105,6 +107,24 @@ def result(exit_code, *, stdout="", stderr="", keys=None, requests=None, command
 
 CREATED_WORKER = result(0, stdout=WORKER_OK, keys=LAUNCH_KEYS, requests=CREATE_WORKER, files=LAUNCHED)
 CREATED_REVIEW = result(0, stdout=REVIEW_OK, keys=REVIEW_KEYS, requests=CREATE_REVIEW, files=REVIEWED)
+
+
+def pending_worker(status, **details):
+    record = {
+        "status": status,
+        "tool": "create_thread",
+        "arguments": json.loads(CREATE_WORKER[0])["arguments"],
+        "request": {
+            "taskId": "TR1",
+            "documentRefs": ["https://example.com/task"],
+            "completionTarget": "draft_pr",
+            "projectId": "project",
+        },
+        "workspace": {"type": "project", "projectId": "project", "environment": {"type": "worktree"}},
+        **details,
+    }
+
+    return json.dumps(record, ensure_ascii=False, indent=1)
 
 
 def launch_pending(message, pending, *, requests):

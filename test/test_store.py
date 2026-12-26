@@ -237,18 +237,12 @@ class ReadingAndWritingFiles(StoreBetweenProcesses):
 
         self.assertEqual(f"cannot read {fifo}", refused["message"])
 
-    def test_a_record_file_is_owner_only(self):
+    def test_a_record_file_and_its_new_directories_are_owner_only(self):
         path = self.make_case_directory() / "made" / "deeper" / "state.json"
 
         run("save-json", str(path), '{"a":1}', "replace")
 
         self.assertEqual(0o600, path.stat().st_mode & 0o777)
-
-    def test_the_directories_made_for_a_record_file_are_owner_only(self):
-        path = self.make_case_directory() / "made" / "deeper" / "state.json"
-
-        run("save-json", str(path), '{"a":1}', "replace")
-
         self.assertEqual((0o700, 0o700), (path.parent.stat().st_mode & 0o777, path.parent.parent.stat().st_mode & 0o777))
 
     def test_an_exclusive_record_is_refused_when_one_exists(self):

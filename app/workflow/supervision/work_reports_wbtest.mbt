@@ -543,10 +543,8 @@ async test "multiple repositories are observed and review evidence cannot replac
 }
 
 ///|
-async test "tasks sharing a PR use one observation including an unavailable result" {
-  let url = "https://github.com/a/b/pull/1"
-  let head = "0123456789abcdef0123456789abcdef01234567"
-  let sessions : Json = {
+fn two_review_sessions(first_url : String, second_url : String) -> Json {
+  {
     "parentThreadId": "p",
     "autonomyGeneration": "g",
     "sessions": [
@@ -568,16 +566,23 @@ async test "tasks sharing a PR use one observation including an unavailable resu
         "kind": "review",
         "taskId": "A",
         "workerThreadId": "w1",
-        "prUrl": Json::string(url),
+        "prUrl": Json::string(first_url),
       },
       {
         "kind": "review",
         "taskId": "B",
         "workerThreadId": "w2",
-        "prUrl": Json::string(url),
+        "prUrl": Json::string(second_url),
       },
     ],
   }
+}
+
+///|
+async test "tasks sharing a PR use one observation including an unavailable result" {
+  let url = "https://github.com/a/b/pull/1"
+  let head = "0123456789abcdef0123456789abcdef01234567"
+  let sessions = two_review_sessions(url, url)
   let records : Json = {
     "one": {
       "parentThreadId": "p",
@@ -668,38 +673,8 @@ async test "a confirmed stack is passed only when both PRs and their matching co
   let child_url = "https://github.com/a/b/pull/2"
   let parent_head = "1111111111111111111111111111111111111111"
   let child_head = "2222222222222222222222222222222222222222"
-  let sessions : Json = {
-    "parentThreadId": "p",
-    "autonomyGeneration": "g",
-    "sessions": [
-      {
-        "kind": "launch",
-        "taskId": "A",
-        "threadId": "w1",
-        "statePath": "one",
-        "pendingPath": "one-pending",
-      },
-      {
-        "kind": "launch",
-        "taskId": "B",
-        "threadId": "w2",
-        "statePath": "two",
-        "pendingPath": "two-pending",
-      },
-      {
-        "kind": "review",
-        "taskId": "A",
-        "workerThreadId": "w1",
-        "prUrl": Json::string(parent_url),
-      },
-      {
-        "kind": "review",
-        "taskId": "B",
-        "workerThreadId": "w2",
-        "prUrl": Json::string(child_url),
-      },
-    ],
-  }
+  let main_head = "3333333333333333333333333333333333333333"
+  let sessions = two_review_sessions(parent_url, child_url)
   let records : Json = {
     "one": {
       "parentThreadId": "p",
@@ -765,10 +740,10 @@ async test "a confirmed stack is passed only when both PRs and their matching co
                     },
                   ),
                   "baseRefOid": Json::string(
-                    if same_base {
+                    if url == child_url && same_base {
                       parent_head
                     } else {
-                      child_head
+                      main_head
                     },
                   ),
                   "mergeStateStatus": "CLEAN",
@@ -792,6 +767,7 @@ async test "a confirmed stack is passed only when both PRs and their matching co
       () => records,
       _ => Json::null(),
     )
+
     guard @jsonio.field(result, "tasks") is Array(tasks) else {
       abort("missing tasks")
     }
@@ -803,6 +779,7 @@ async test "a confirmed stack is passed only when both PRs and their matching co
     guard child is [task] && @jsonio.field(task, "pullRequests") is [pr] else {
       abort("missing child")
     }
+
     assert_eq(@jsonio.field(pr, "dependsOn"), expected)
   }
 }

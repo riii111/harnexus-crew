@@ -94,18 +94,12 @@ async test "a duration that is not a positive whole number is refused" {
 }
 
 ///|
-test "a reply names the thread that thread.started gives, among other events" {
-  assert_eq(reply_of(noisy_events()).thread_id, Some(REVIEWER))
-}
+test "a completed turn retains the thread, last agent message and earlier failure" {
+  let reply = reply_of(noisy_events())
 
-///|
-test "a reply answers with the last agent message, skipping other items" {
-  assert_eq(reply_of(noisy_events()).answer, Some("last"))
-}
-
-///|
-test "a reply fails with the message of turn.failed even when the turn completes after it" {
-  assert_eq(reply_of(noisy_events()).failure, Some("late"))
+  assert_eq(reply.thread_id, Some(REVIEWER))
+  assert_eq(reply.answer, Some("last"))
+  assert_eq(reply.failure, Some("late"))
 }
 
 ///|
