@@ -74,8 +74,8 @@ fn read_regular_json_file(
 }
 
 ///|
-/// Only a missing file returns None. The final component must be a regular file
-/// owned by the current user with no group or other permissions.
+/// Only a missing file returns None. The final path component cannot be a symlink.
+/// The file must be regular, owned by the current user and inaccessible to group and others.
 pub fn read_private_json_if_exists(
   path : String,
 ) -> Json? raise @failure.TaskFailed {

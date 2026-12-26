@@ -70,7 +70,9 @@ if os.getenv("fail") == sys.argv[2]:
         self.invoke(expected=1, active=False)
         self.invoke("stale", expected=1, generation="new")
         self.assertIs(self.invoke(), True)
-        self.assertIs(self.invoke("two", repositories=["example/app", "example/tools"]), True)
+        alias = self.workspace.with_name("alias")
+        alias.symlink_to(self.workspace)
+        self.assertIs(self.invoke("two", cwd=alias, repositories=["example/app", "example/tools"]), True)
 
         bound = [json.loads(body) for operation, body in map(json.loads, self.calls.read_text().splitlines())
                  if operation == "bind"]
@@ -87,6 +89,9 @@ if os.getenv("fail") == sys.argv[2]:
         self.config.chmod(0o600)
         target = self.config.rename(self.config.with_suffix(".private"))
         self.config.symlink_to(target)
+        self.invoke(expected=1)
+        self.config.unlink()
+        os.mkfifo(self.config, 0o600)
         self.invoke(expected=1)
         self.assertFalse(self.calls.exists())
 
