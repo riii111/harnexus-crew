@@ -298,16 +298,12 @@ async test "a changing launch snapshot stops before host write" {
     "sessions": [{ "kind": "launch", "taskId": "T" }],
   }
   let mut count = 0
-  let mut writes = 0
 
   let run : Query = (argv, _) => {
     match argv {
       ["harnexus", "autonomy", "list"] => report_parents()
       ["harnexus", "autonomy", "report-list"] => { "records": [] }
-      _ => {
-        writes += 1
-        @failure.fail("write should not occur")
-      }
+      _ => @failure.fail("write should not occur")
     }
   }
 
@@ -333,7 +329,6 @@ async test "a changing launch snapshot stops before host write" {
 
   assert_true(result is None)
   assert_eq(count, 2)
-  assert_eq(writes, 0)
 }
 
 ///|

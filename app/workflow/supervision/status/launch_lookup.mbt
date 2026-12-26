@@ -17,6 +17,7 @@ pub fn report_launches(
     guard shown.get("taskId") == Some(Json::string(task)) else { continue }
 
     sessions.push(Json::object(shown))
+
     for name in list_names(directory) {
       if name.has_suffix(".json") {
         let path = @path.join([directory, name])
@@ -61,51 +62,50 @@ pub fn issue_state(
         continue
       }
       let task = @jsonio.field(request, "taskId")
+
       let refs = match @jsonio.field(request, "documentRefs") {
         Array(items) => items
         _ => []
       }
+
       let evidence : Array[Json] = []
-      let mut unqualified = false
+      let unqualified : Array[Json] = []
       let mut other_repo = false
 
       for i, reference in [task] + refs {
         guard reference is String(raw) else { continue }
+        let field = if i == 0 { "taskId" } else { "documentRefs" }
+        let reason : Json = { "field": Json::string(field), "value": reference }
+
         match @dispatch.issue_key(raw, []) {
-          Some(found) if found == key =>
-            evidence.push({
-              "field": Json::string(
-                if i == 0 {
-                  "taskId"
-                } else {
-                  "documentRefs"
-                },
-              ),
-              "value": reference,
-            })
+          Some(found) if found == key => evidence.push(reason)
           Some(found) if found.has_suffix("#" + number) => other_repo = true
-          _ if raw == number || raw == "#" + number => unqualified = true
+          _ if raw == number || raw == "#" + number => unqualified.push(reason)
           _ => ()
         }
       }
 
       let ambiguous = evidence.is_empty()
       if ambiguous {
-        guard unqualified && !other_repo else { continue }
-        evidence.push({ "field": "taskId", "value": task })
+        guard !unqualified.is_empty() && !other_repo else { continue }
       }
 
-      candidates.push({
+      let candidate : Map[String, Json] = {
         "source": Json::string(source),
         "taskId": task,
         "projectId": @jsonio.field(request, "projectId"),
         "threadId": @jsonio.field(record, "threadId"),
         "parentThreadId": @jsonio.field(record, "parentThreadId"),
         "autonomyGeneration": @jsonio.field(record, "autonomyGeneration"),
-        "status": @jsonio.field(record, "status"),
         "ambiguous": Json::boolean(ambiguous),
-        "evidence": Json::array(evidence),
-      })
+        "evidence": Json::array(if ambiguous { unqualified } else { evidence }),
+      }
+
+      if @jsonio.field(record, "status") is String(status) {
+        candidate["status"] = Json::string(status)
+      }
+
+      candidates.push(Json::object(candidate))
     }
   }
 

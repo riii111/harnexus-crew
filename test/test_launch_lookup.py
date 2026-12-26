@@ -18,6 +18,9 @@ class LaunchLookup(unittest.TestCase):
             "state/harnexus-crew/launch/b/state.json": record("#7"),
             "state/harnexus-crew/launch/c/state.json": record("7", "https://github.com/a/c/issues/7"),
             "state/harnexus-crew/launch/d/state.json": record("a/b#70"),
+            "state/harnexus-crew/launch/e/pending.json": json.dumps({
+                "status": "unknown", "request": {"taskId": "T", "documentRefs": ["7"]},
+            }),
             "state/harnexus-crew/review/key/state.json": "broken",
         }}
 
@@ -25,8 +28,13 @@ class LaunchLookup(unittest.TestCase):
 
         self.assertEqual(0, result["code"], result)
         rows = json.loads(result["stdout"])["candidates"]
-        self.assertEqual([("state", "taskId", False), ("pending", "documentRefs", False), ("state", "taskId", True)],
+
+        self.assertEqual([("state", "taskId", False), ("pending", "documentRefs", False), ("state", "taskId", True),
+                          ("pending", "documentRefs", True)],
                          [(row["source"], row["evidence"][0]["field"], row["ambiguous"]) for row in rows])
+        self.assertNotIn("status", rows[0])
+        self.assertEqual("unknown", rows[-1]["status"])
+        self.assertEqual([{"field": "documentRefs", "value": "7"}], rows[-1]["evidence"])
         self.assertEqual(("w", "p", "g"), tuple(rows[0][k] for k in ("threadId", "parentThreadId", "autonomyGeneration")))
 
     def test_missing_document_only_permitted_for_lookup(self):
@@ -50,6 +58,7 @@ class LaunchLookup(unittest.TestCase):
 
         self.assertEqual([0, 0, 1, 1], codes(results), results)
         self.assertEqual("w1", json.loads(results[1]["stdout"])["workerThreadId"])
+
         for result in results[2:]:
             self.assertIn("existing absolute path", result["stderr"])
 
