@@ -143,9 +143,9 @@ async fn attach_verdicts(
   gaps : Array[Json],
   run : Query,
   files : Json,
-  read_states : () -> Json raise @failure.TaskFailed,
+  read_states : () -> Json,
   recheck : async () -> Json raise @failure.TaskFailed,
-) -> Unit raise @failure.TaskFailed {
+) -> Unit noraise {
   let mut checked = None
 
   for entry in evidence {
@@ -205,8 +205,8 @@ async fn attach_verdicts(
           } else {
             Err("return_unconfirmed")
           }
-        None if files is Object(_) => Err("request_unconfirmed")
-        _ => verdict_for(task, url, review, metrics, now)
+        None => Err("request_unconfirmed")
+        Some(_) => verdict_for(task, url, review, metrics, now)
       }
 
       match verdict {

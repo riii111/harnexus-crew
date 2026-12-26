@@ -47,7 +47,7 @@ pub async fn monitor(
             include_verdict=true,
           )
         },
-        read_states=() => @status.state_command(env),
+        read_states=() => @status.state_command(env) catch { _ => Json::null() },
       )
     Run =>
       @store.with_monitor_state(input.state, state => {

@@ -32,7 +32,7 @@ def respond(command, args):
 
                 if log.count("harnexus autonomy review-status") == 2:
                     path, content = json.loads(os.environ["TEST_CHANGE"])
-                    Path(path).write_text(json.dumps(content))
+                    Path(path).write_text(content)
 
             if "TEST_RETURNS" in os.environ:
                 return json.loads(os.environ["TEST_RETURNS"])[request["eventId"]]

@@ -71,6 +71,13 @@ class ReviewVerdict(unittest.TestCase):
         check(changes, dict(passed, source="first"), reason="ambiguous_verdict")
         check(changes, dict(passed, verdict="other"), reason="invalid_verdict")
 
+        findings = state.with_name("findings.json")
+        findings.write_text("{")
+
+        check(changes, passed, reason="request_unconfirmed")
+
+        findings.unlink()
+
         for key in ("manager", "task", "repo", "reviewer"):
             check(changes, dict(passed, **{key: "other"}))
 
@@ -119,9 +126,10 @@ class ReviewVerdict(unittest.TestCase):
             calls = root / "calls"
 
             for path, content in [
-                (state, dict(saved, autonomyEventId="another-request")),
-                (state.with_name("pending.json"), {"status": "sending"}),
-                (state.with_name("findings.json"), [{"finding": "B1"}]),
+                (state, json.dumps(dict(saved, autonomyEventId="another-request"))),
+                (state.with_name("pending.json"), json.dumps({"status": "sending"})),
+                (state.with_name("findings.json"), json.dumps([{"finding": "B1"}])),
+                (state.with_name("findings.json"), "{"),
             ]:
                 with self.subTest(path=path.name):
                     calls.write_text("")

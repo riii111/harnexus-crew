@@ -321,7 +321,7 @@ async fn overview(
     Json::null()
   },
   metrics~ : Array[Json]? = Some([]),
-  read_states~ : () -> Json raise @failure.TaskFailed = () => Json::null(),
+  read_states~ : () -> Json = () => Json::null(),
 ) -> Json raise @failure.TaskFailed {
   let now = clock()
   let monitor = Monitor::new(manifest, state, run, clock)
