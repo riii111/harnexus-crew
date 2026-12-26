@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
   "riii111/harnexus-crew/share/failure",
   "riii111/harnexus-crew/share/jsonio",
   "riii111/harnexus-crew/share/os/unix",

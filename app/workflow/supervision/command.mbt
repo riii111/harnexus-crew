@@ -19,6 +19,7 @@ pub async fn run_command(
     ["harnexus" | "gh-loupe" as command, ..] => {
       let failure = "\{command} observation failed"
       guard which(command) is Some(binary) else { @failure.fail(failure) }
+      let binding = argv is ["harnexus", "autonomy", "status" | "bind"]
       let result = @process.run_process(
         binary,
         argv[1:],
@@ -28,12 +29,16 @@ pub async fn run_command(
         },
         cwd=".",
         env=env.to_map(),
-        timeout_ms=30000,
-        kill_grace_ms=5000,
+        timeout_ms=if binding { 8000 } else { 30000 },
+        kill_grace_ms=if binding { 0 } else { 5000 },
       ) catch {
         _ => @failure.fail(failure)
       }
       guard result.ended is Exit else { @failure.fail(failure) }
+
+      if binding && result.status != 0 {
+        @failure.fail("observer binding was not confirmed")
+      }
 
       if argv is ["harnexus", "autonomy", "report-list" | "report-write"] &&
         result.status != 0 {

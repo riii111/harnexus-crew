@@ -296,6 +296,7 @@ fn describe_parse(command : String, rest : Array[String]) -> String {
       Run(Watch(Status)) => "status"
       Run(Watch(Link(url))) => "link \{url}"
       Run(Monitor(_)) => "monitor"
+      Run(BindObserver(_)) => "bind-observer"
       Run(Rework(_)) => "record-rework"
       Run(CloudWorker(_, _, _)) => "codex-cloud-worker"
       Run(Environment) => "environment"

@@ -49,6 +49,8 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
     Resolve(args) => @delegation.resolve(args, env, which~)
     Name(args) => @delegation.name(args, env, which~)
     Monitor(args) => @supervision.monitor(args, env, which~)
+    BindObserver(generation) =>
+      @supervision.bind_observer(generation, env, which~)
     Watch(args) => @watch.watch(args, env, which~)
     Check => {
       @delegation.check_model_settings(env)

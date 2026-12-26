@@ -25,10 +25,11 @@
    合意した期限は UTC の `expiresAt`、ほかの終了条件と確認方法は `scope` に記す。
    返った `threadId` と `active` を確かめる。
    同じ開始依頼なら既存の有効な登録が返る。
-3. 現在の親の実ワークスペースのルートから、同じ実スレッドで `python3 ABSOLUTE_BIND_SCRIPT GENERATION` を実行する。
-   `ABSOLUTE_BIND_SCRIPT` はこの Skill に隣接する `../autonomy-wake-setup/bind.py` の実パス、`GENERATION` は開始で返った世代にする。
-   初回設定で許可したワークスペースで、対象リポジトリがすべて許可済みなら、この世代に Observer（`observer:<名前>`）を許可する。
-   それ以外の場所や範囲では何もせず、許可に失敗しても自律作業は続ける。
+3. 現在の親の実ワークスペースのルートから、同じ実スレッドで `harnexus-crew bind-observer --generation GENERATION` を実行する。
+   `GENERATION` には開始で返った世代を指定する。
+   初回設定で許可したワークスペースで、対象リポジトリがすべて許可済みなら、この世代に Observer を許可し、`{"bound":true}` を返す。
+   設定がない場合や許可範囲外なら、登録を見送り `{"bound":false}` を返す。
+   許可を確認できずコマンドが失敗しても、自律作業は続ける。
 
 再開後、未完の一片は新しい世代で新しい `taskId` の委任として起こす。
 古い子やイベントの世代は付け替えない。

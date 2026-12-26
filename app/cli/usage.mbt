@@ -46,6 +46,7 @@ fn usage_line(command : String) -> String {
       "resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]"
     "name" => "name --pr PR"
     "watch" => "watch (--status | --link PR)"
+    "bind-observer" => "bind-observer --generation ID"
     "monitor" =>
       "monitor (init | list [--compact] | run | accept TASK_ID --worker THREAD_ID | reserve-delivery --input FILE | record-delivery --input FILE | list-deliveries [--input FILE]) --manifest FILE --state FILE [--actor ACTOR] [--all]"
     "dispatch-state" => "dispatch-state ITEM"

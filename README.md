@@ -170,6 +170,9 @@ python3 scripts/link-autonomy-skills.py "${CODEX_HOME:-$HOME/.codex}/skills"
 In that thread, invoke `$autonomy-start` with a goal, permissions and a stopping condition.
 Use `$autonomy-stop` to end the delegation.
 
+At each start, the skill runs `harnexus-crew bind-observer --generation ID` from the workspace root.
+It grants the observer access for that generation only if the [observer configuration](skills/autonomy-wake-setup/SKILL.md#初回設定) covers the workspace and every repository in the task.
+
 For read-only reports without a monitor manifest, use `harnexus-crew reports`.
 The [work report guide](docs/work-reports.md) describes task selection, available evidence and missing records.
 
