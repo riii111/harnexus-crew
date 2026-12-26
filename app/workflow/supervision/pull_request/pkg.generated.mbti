@@ -9,7 +9,7 @@ import {
 // Values
 pub fn authorized_url(String, Array[String]) -> Bool
 
-pub async fn pr_observation(async (Array[String], @json.Json?) -> @json.Json raise @failure.TaskFailed, @json.Json, Array[String], Double) -> @json.Json raise @failure.TaskFailed
+pub async fn pr_observation(async (Array[String], @json.Json?) -> @json.Json raise @failure.TaskFailed, @json.Json, Array[String], Double, include_reviews? : Bool) -> @json.Json raise @failure.TaskFailed
 
 pub async fn pr_reference(async (Array[String], @json.Json?) -> @json.Json raise @failure.TaskFailed, String, Array[String], Double) -> @json.Json?
 

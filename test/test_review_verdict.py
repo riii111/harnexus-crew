@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 import unittest
@@ -115,7 +116,74 @@ class ReviewVerdict(unittest.TestCase):
             monitor.env["TEST_VERDICT"] = json.dumps(returned)
             monitor.env["TEST_HISTORY"] = "[]"
             self.assertEqual(verdict(), "lgtm")
+            calls = root / "calls"
+
+            for path, content in [
+                (state, dict(saved, autonomyEventId="another-request")),
+                (state.with_name("pending.json"), {"status": "sending"}),
+                (state.with_name("findings.json"), [{"finding": "B1"}]),
+            ]:
+                with self.subTest(path=path.name):
+                    calls.write_text("")
+                    monitor.env.update(TEST_CALLS=str(calls), TEST_CHANGE=json.dumps([str(path), content]))
+
+                    self.assertEqual(verdict(), "not_recorded")
+
+                    if path == state:
+                        state.write_text(json.dumps(saved))
+                    else:
+                        path.unlink()
+
+            monitor.env.pop("TEST_CHANGE")
             monitor.env["TEST_VERDICT"] = json.dumps(dict(returned, deliveryOutcome="unknown"))
             self.assertEqual(verdict(), "not_recorded")
+
+        with_rig(scenario(), exercise)
+
+    def test_monitor_batches_returns_and_only_lists_submitted_reviews_on_request(self):
+        def exercise(rig):
+            monitor = Monitor(rig)
+            monitor.run("init")
+            root = Path(monitor.env["XDG_STATE_HOME"])
+            state, = root.glob("harnexus-crew/review/*/state.json")
+            saved = json.loads(state.read_text())
+            candidate = saved["candidate"]
+            calls = root / "calls"
+            returns = {}
+
+            for number in range(1, 4):
+                reviewer = f"r{number}"
+                key = ["caller", GENERATION, "TR1", "w1", number, candidate["base"], candidate["head"]]
+                event = "crew-return-" + hashlib.sha256(json.dumps(key, separators=(",", ":")).encode()).hexdigest()
+                request = f"request-{number}"
+                record = dict(saved, reviewer=reviewer, autonomyReturnRound=number,
+                              autonomyReturnEventId=event, autonomyEventId=request)
+                path = state if number == 1 else state.parent.parent / reviewer / "state.json"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(json.dumps(record))
+                returns[event] = dict(parentThreadId="caller", generation=GENERATION, eventId=event,
+                                      requestEventId=request, workerThreadId="w1", reviewerThreadId=reviewer,
+                                      taskId="TR1", base=candidate["base"], head=candidate["head"],
+                                      verdict="lgtm", findingIds=[], evidence="private", deliveryOutcome="done",
+                                      at=time.time_ns() // 1000000)
+
+            monitor.env.update(TEST_RETURNS=json.dumps(returns), TEST_HEAD=candidate["head"],
+                               TEST_TURN="completed", TEST_CALLS=str(calls))
+            listed = monitor.run("list")
+            log = calls.read_text().splitlines()
+
+            self.assertEqual(log.count("harnexus autonomy review-status"), 2 * len(returns))
+            self.assertEqual(log.count("gh-loupe pr reviews"), 1)
+            self.assertEqual([r["verdict"] for r in listed["evidence"][0]["independentReviews"]], ["lgtm"] * 3)
+            self.assertNotIn("private", json.dumps(listed))
+
+            calls.write_text("")
+            result = monitor.run("run")
+            log = calls.read_text().splitlines()
+
+            self.assertNotIn("gh-loupe pr reviews", log)
+            self.assertEqual(log.count("gh-loupe pr overview"), 2)
+            self.assertEqual(log.count("harnexus autonomy review-status"), len(returns))
+            self.assertEqual(len(result["reviews"]), len(returns))
 
         with_rig(scenario(), exercise)

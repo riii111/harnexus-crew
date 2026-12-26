@@ -125,6 +125,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "manifest": Text,
         "state": Text,
         "actor": Text,
+        "compact": Flag,
         "all": Flag,
         "worker": Text,
         "input": Text,
@@ -238,6 +239,11 @@ fn build_command(
 fn parse_monitor_input(
   options : ParsedOptions,
 ) -> @workflow.MonitorInput raise UsageError {
+  let compact = options.flag("compact")
+  if compact && options.action != Some("list") {
+    raise UsageError("--compact requires monitor list")
+  }
+
   let actor = options.text("actor")
   match actor {
     None
@@ -255,7 +261,8 @@ fn parse_monitor_input(
 
   let action : @workflow.MonitorAction = match options.action {
     Some("init") => Init
-    Some("list") => List(actor, options.flag("all") || actor == Some("none"))
+    Some("list") =>
+      List(actor, options.flag("all") || actor == Some("none"), compact~)
     Some("run") => Run
     Some("accept") => {
       guard options.argument is Some(task) && task != "" else {

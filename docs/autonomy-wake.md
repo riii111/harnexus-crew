@@ -174,13 +174,24 @@ LaunchAgentの `PATH` に各コマンドを含め、標準エラーを確認で�
 `list` は初回の観測や着目点の記録漏れも `gaps` に含めるため、`run` と `coverage` が異なることがある。
 
 ```sh
-harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/state.json --actor orchestrator
+harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/state.json --actor orchestrator --compact
 ```
 
 - `--actor <誰の番か>`: その一者の行だけを表示する
 - `--all`: 誰の番でもない行も表示する
+- `--compact`: 一覧から `tasks` と `evidence` を省き、行の内訳に次の行動を示す `nextAction` を添える。監視コマンドでは `list` だけで使える
 
-出力は次の項目を持つ。
+短縮表示では `breakdown[].refs` で対象を確認する。
+たとえば `verify_completion` は完了報告の確認、`verify_return` はレビュー返却の照合、`restore_observation` は観測の復旧を促す。
+担当で絞っても `coverage` は全体を示し、表示対象外の行で観測できなかった対象と理由も `gaps` に残る。
+マージを判断するときは `--compact` を外して根拠を取得する。
+
+一覧は親と世代ごとに構造化レビューの返却をまとめて確認する。
+判定を載せる際にもう一度まとめて照会し、依頼、対象版、保留記録、指摘が変わった場合や送達を確認できない場合は合格としない。
+定期監視の `run` はGitHubの提出済みレビュー一覧の取得を省く。
+独立レビューの返却、CI、競合、未解決の指摘ID、取得前後のPRの版は引き続き確認する。
+
+通常の出力は次の項目を持つ。
 
 | 項目                 | 内容                                                               |
 | -------------------- | ------------------------------------------------------------------ |

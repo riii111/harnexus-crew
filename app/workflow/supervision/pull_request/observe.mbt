@@ -116,6 +116,7 @@ pub async fn pr_observation(
   watch : Json,
   repositories : Array[String],
   now : Double,
+  include_reviews~ : Bool = true,
 ) -> Json raise @failure.TaskFailed {
   guard watch is { "pr": String(url), .. } && authorized_url(url, repositories) else {
     @failure.fail("PR is outside the authorized repositories")
@@ -144,7 +145,13 @@ pub async fn pr_observation(
     issues.push("pr_notice_pending:\{url}")
   }
 
-  let (progress, facts) = observe(run, url, status is String("ended"), issues) catch {
+  let (progress, facts) = observe(
+    run,
+    url,
+    status is String("ended"),
+    issues,
+    include_reviews~,
+  ) catch {
     _ => {
       issues.push("pr_unavailable:\{url}")
       (Json::null(), Json::null())

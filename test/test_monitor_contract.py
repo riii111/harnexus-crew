@@ -48,6 +48,19 @@ class MonitorContract(unittest.TestCase):
                       [(row["task"], row["step"], row["status"]) for row in listed["rows"]])
         self.assertTrue(any(gap.get("reason") == "prs_unconfirmed" for gap in listed["gaps"]))
 
+        compact = monitor.run("list", "--actor", "orchestrator", "--compact")
+
+        self.assertNotIn("tasks", compact)
+        self.assertNotIn("evidence", compact)
+        self.assertTrue(all(row["actor"] == "orchestrator" for row in compact["rows"]))
+        completion, = [row for row in compact["rows"] if row["step"] == "completion"]
+        part, = completion["breakdown"]
+        self.assertEqual(part["nextAction"], "verify_completion")
+        self.assertEqual(part["refs"][0]["session"], "launch:TR1:w1")
+        self.assertEqual(compact["coverage"], "incomplete")
+        self.assertTrue(any(gap["reason"] == "prs_unconfirmed" for gap in compact["gaps"]))
+        self.assertEqual(monitor.state.read_bytes(), before)
+
         denied = monitor.invoke("accept", "TR1", "--worker", "w1")
         self.assertNotEqual(denied.returncode, 0)
         self.assertEqual(monitor.state.read_bytes(), before)

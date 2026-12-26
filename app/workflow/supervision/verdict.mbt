@@ -142,8 +142,12 @@ async fn attach_verdicts(
   now : Double,
   gaps : Array[Json],
   run : Query,
+  files : Json,
   read_states : () -> Json raise @failure.TaskFailed,
+  recheck : async () -> Json raise @failure.TaskFailed,
 ) -> Unit raise @failure.TaskFailed {
+  let mut checked = None
+
   for entry in evidence {
     guard entry
       is {
@@ -170,19 +174,32 @@ async fn attach_verdicts(
         continue
       }
 
-      let files = read_states()
       let matched = monitor_review_match(files, task, review)
       let verdict = match matched {
         Some(item) if !(@jsonio.field(item.state, "reviewProtocol") is Null) =>
           if @jsonio.field(review, "requestConfirmed") is True &&
             @jsonio.field(review, "turn") == Json::string("completed") &&
             @jsonio.field(review, "return") == Json::string("processed") {
-            let result = structured_result(run, item, now)
+            let (snapshot, latest) = match checked {
+              Some(pair) => pair
+              None => {
+                let snapshot = recheck() catch { _ => Json::null() }
+                let pair = (snapshot, read_states())
+                checked = Some(pair)
+                pair
+              }
+            }
 
-            match monitor_review_match(read_states(), task, review) {
-              Some(fresh) if fresh.state == item.state &&
+            match monitor_review_match(latest, task, review) {
+              Some(fresh) if fresh.path == item.path &&
+                fresh.state == item.state &&
                 fresh.pending == item.pending &&
-                fresh.findings == item.findings => result
+                fresh.findings == item.findings &&
+                @jsonio.field(review, "round") ==
+                @jsonio.field(item.state, "autonomyReturnRound") &&
+                @jsonio.field(review, "requestedAt") ==
+                @jsonio.field(item.state, "requestedAt") =>
+                structured_result(run, item, now, rechecked=snapshot)
               _ => Err("request_changed")
             }
           } else {

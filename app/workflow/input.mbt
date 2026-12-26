@@ -51,7 +51,7 @@ pub(all) enum WatchInput {
 ///|
 pub(all) enum MonitorAction {
   Init
-  List(String?, Bool)
+  List(String?, Bool, compact~ : Bool)
   Run
   Accept(String, String)
   ReserveDelivery(String)
