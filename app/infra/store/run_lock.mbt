@@ -39,11 +39,14 @@ pub async fn[T] with_file_lock(
     }
 
     let remaining = deadline - @async.now()
-    if remaining <= 0 {
-      @failure.fail(busy)
+    if remaining > 0 {
+      @async.sleep(remaining.min(RETRY_MS).to_int())
     }
 
-    @async.sleep(remaining.min(RETRY_MS).to_int())
+    // A suspended process may wake up after the deadline and find the lock free.
+    if @async.now() >= deadline {
+      @failure.fail(busy)
+    }
   }
 
   work()
