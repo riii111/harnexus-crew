@@ -94,6 +94,7 @@ async fn review_request(
     "reviewer": field(s, "threadId"),
     "worker": field(s, "workerThreadId"),
     "requestedAt": field(s, "requestedAt"),
+    "firstRequestedAt": field(s, "firstRequestedAt"),
     "requestConfirmed": @json.to_json(
       field(s, "autonomyBound") is True && field(s, "pending") is Null,
     ),

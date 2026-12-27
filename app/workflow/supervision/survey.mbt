@@ -282,6 +282,28 @@ fn next_action(step : Json, part : Json, actor : Json) -> String {
 }
 
 ///|
+fn Report::review_progress(self : Report, now : Double) -> Json {
+  let progress : Map[String, Json] = Map([])
+  if self.survey.targets is Some(Object(targets)) {
+    for key, target in targets {
+      if target is { "review": _, "request": request, .. } {
+        let elapsed = match @jsonio.field(request, "firstRequestedAt") {
+          Number(ms, ..) if ms > 0 && ms.floor() == ms && ms <= now * 1000 =>
+            Json::number(((now * 1000 - ms) / 1000).floor())
+          _ => Json::null()
+        }
+        progress[key] = {
+          "round": @jsonio.field(request, "round"),
+          "elapsedSeconds": elapsed,
+          "turn": @jsonio.field(target, "turn"),
+        }
+      }
+    }
+  }
+  Json::object(progress)
+}
+
+///|
 fn compact_rows(
   rows : Array[Json],
   actor : String?,
@@ -379,6 +401,7 @@ async fn overview(
 
   if compact {
     compact_rows(report.rows, actor, gaps)
+    result["reviewProgress"] = report.review_progress(now)
   } else {
     result["tasks"] = @jsonio.field(report.board, "tasks")
     result["evidence"] = @jsonio.field(report.board, "evidence")
