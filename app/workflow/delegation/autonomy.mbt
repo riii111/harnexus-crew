@@ -201,8 +201,11 @@ fn reviewer_guidance(
 }
 
 ///|
-fn next_return_round(session : Session) -> Int32 raise @failure.TaskFailed {
-  let mut latest = recorded_return_round(state_json(session.state))
+fn next_review_request(
+  session : Session,
+) -> (Int32, Json, Json) raise @failure.TaskFailed {
+  let mut previous = state_json(session.state)
+  let mut latest = recorded_return_round(previous)
 
   // To let an unsent request keep its return ID while a retried refusal gets a new one, only confirmed and refused requests count as rounds.
   if @store.read_json_or_null(session.history_path) is Array(entries) {
@@ -210,11 +213,18 @@ fn next_return_round(session : Session) -> Int32 raise @failure.TaskFailed {
       let round = recorded_return_round(entry)
       if round > latest {
         latest = round
+        previous = entry
       }
     }
   }
 
-  latest + 1
+  let now = Json::number(@env.now().to_double())
+  let first = match latest {
+    0 => now
+    1 => @jsonio.field(previous, "requestedAt")
+    _ => @jsonio.field(previous, "firstRequestedAt")
+  }
+  (latest + 1, now, first)
 }
 
 ///|
@@ -308,7 +318,7 @@ fn keep_autonomy(
   for
     key in [
       "parentThreadId", "autonomyGeneration", "autonomyEventId", "autonomyReturnEventId",
-      "autonomyReturnRound", "requestedAt", "reviewProtocol",
+      "autonomyReturnRound", "requestedAt", "firstRequestedAt", "reviewProtocol",
     ] {
     if pending.get(key) is Some(value) {
       state[key] = value

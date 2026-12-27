@@ -121,9 +121,16 @@ async fn review_locked(
     ctx.probe,
   )
 
+  let records = [
+    ("candidate", data),
+    ("workspace", @jsonio.field(data, "checkout")),
+  ]
+
   let returning = match autonomy {
     Some(launch) => {
-      let round = next_return_round(session)
+      let (round, requested, first) = next_review_request(session)
+      records.push(("requestedAt", requested))
+      records.push(("firstRequestedAt", first))
       let event = review_return_event_id(
         parent=launch.parent,
         generation=launch.generation,
@@ -149,11 +156,6 @@ async fn review_locked(
   let (tool, sent) = prepare_review_message(
     ctx, session, args, caller, prompt, data,
   )
-  let records = [
-    ("candidate", data),
-    ("workspace", @jsonio.field(data, "checkout")),
-  ]
-
   let session = match returning {
     Some((launch, round, event)) => {
       if session.state is None {
@@ -170,7 +172,6 @@ async fn review_locked(
       let protocol_marker = "\{review_directory(ctx.env, request, caller)}/protocol-\{event}.json"
       records.append(autonomy_metadata(launch.parent, launch.generation, id))
 
-      records.push(("requestedAt", Json::number(@env.now().to_double())))
       records.push(("autonomyReturnEventId", Json::string(event)))
       records.push(("autonomyReturnRound", Json::number(round.to_double())))
 

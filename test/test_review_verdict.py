@@ -24,6 +24,8 @@ class ReviewVerdict(unittest.TestCase):
         state, = root.glob("harnexus-crew/review/*/state.json")
 
         legacy = json.loads(state.read_text())
+        legacy.pop("firstRequestedAt")
+        legacy["requestedAt"] -= 3600000
         legacy.pop("reviewProtocol")
         state.write_text(json.dumps(legacy))
 
@@ -50,6 +52,13 @@ class ReviewVerdict(unittest.TestCase):
 
             return review
 
+        first = legacy["requestedAt"]
+
+        def progress():
+            listed = monitor.run("list", "--actor", "orchestrator", "--compact")
+            return listed["reviewProgress"]["review:TR1:r1"], listed["observedAt"]
+
+        self.assertEqual(progress()[0]["round"], 1)
         changes = result("changes", "first")
         check(changes, expected="changes")
         rig.commit("test: revise candidate", "{{home}}/.codex/worktrees/ab12/repo")
@@ -60,6 +69,12 @@ class ReviewVerdict(unittest.TestCase):
         legacy = json.loads(state.read_text())
         legacy.pop("reviewProtocol")
         state.write_text(json.dumps(legacy))
+        current, observed = progress()
+        self.assertEqual(current["round"], 2)
+        self.assertEqual(current["elapsedSeconds"], int((observed * 1000 - first) / 1000))
+        legacy.pop("firstRequestedAt")
+        state.write_text(json.dumps(legacy))
+        self.assertIsNone(progress()[0]["elapsedSeconds"])
         passed = result("lgtm", "second")
         review = check(changes, passed, expected="lgtm")
         self.assertEqual((review["round"], review["worker"], review["reviewer"], review["source"], review["at"]),
