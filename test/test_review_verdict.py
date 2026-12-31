@@ -61,6 +61,9 @@ class ReviewVerdict(unittest.TestCase):
         self.assertEqual(progress()[0]["round"], 1)
         changes = result("changes", "first")
         check(changes, expected="changes")
+        evidence, = progress()[0]["reviewEvidence"]
+        self.assertEqual((evidence["matchesHead"], evidence["verdict"], evidence["source"]),
+                         (True, "changes", "first"))
         rig.commit("test: revise candidate", "{{home}}/.codex/worktrees/ab12/repo")
         monitor.env["CODEX_THREAD_ID"] = "w1"
         sent = rig.run(["review", "--request", "review.json", "--autonomy-generation", GENERATION])
@@ -102,6 +105,9 @@ class ReviewVerdict(unittest.TestCase):
         check(changes, dict(passed, base="b" * 40), reason="verdict_version_mismatch")
         monitor.env["TEST_HEAD"] = "c" * 40
         check(changes, passed, reason="version_changed")
+        evidence, = progress()[0]["reviewEvidence"]
+        self.assertEqual((evidence["currentHead"], evidence["matchesHead"], evidence["verdict"]),
+                         ("c" * 40, False, "not_recorded"))
         self.assertFalse(monitor.events.exists())
 
     def test_structured_verdict_is_shared_and_does_not_need_metrics(self):

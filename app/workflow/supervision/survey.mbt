@@ -282,6 +282,34 @@ fn next_action(step : Json, part : Json, actor : Json) -> String {
 }
 
 ///|
+fn Report::session_problem(self : Report, key : Json, target : Json) -> String {
+  if key is Null || target is Null || @jsonio.field(target, "progress") is Null {
+    return "unobservable"
+  }
+  let issues = array_field(target, "issues")
+  if issues.contains("crew_pending") || issues.contains("binding_unconfirmed") {
+    return "unobservable"
+  }
+  for row in self.rows {
+    for part in array_field(row, "breakdown") {
+      if array_field(part, "refs").any(item => {
+          @jsonio.field(item, "session") == key
+        }) {
+        if part is { "carried": true, .. } {
+          return "unobservable"
+        }
+        match @jsonio.field(part, "status") {
+          String("stalled" | "failed" | "interrupted" | "unobservable") as status =>
+            return @jsonio.as_text(status)
+          _ => ()
+        }
+      }
+    }
+  }
+  ""
+}
+
+///|
 fn Report::review_progress(self : Report, now : Double) -> Json {
   let progress : Map[String, Json] = Map([])
   if self.survey.targets is Some(Object(targets)) {
@@ -292,10 +320,83 @@ fn Report::review_progress(self : Report, now : Double) -> Json {
             Json::number(((now * 1000 - ms) / 1000).floor())
           _ => Json::null()
         }
+        let worker = @jsonio.field(request, "worker")
+        let worker_key = match (@task_state.subject(key), worker) {
+          (Session(task, IndependentReview, _), String(id)) =>
+            Json::string("launch:\{task}:\{id}")
+          _ => Json::null()
+        }
+        let worker_target = match worker_key {
+          String(id) => targets.get(id).unwrap_or(Json::null())
+          _ => Json::null()
+        }
+        let worker_turn = @jsonio.field(worker_target, "turn")
+        let review = @jsonio.field(target, "review")
+        let delivery = @jsonio.field(review, "return")
+        let reviewer_turn = @jsonio.field(target, "turn")
+        let evidence : Array[Json] = []
+        for pr in array_field(self.board, "evidence") {
+          for entry in array_field(pr, "independentReviews") {
+            if @jsonio.field(entry, "session") == Json::string(key) {
+              evidence.push({
+                "pr": @jsonio.field(pr, "pr"),
+                "currentHead": @jsonio.field(pr, "head"),
+                "reviewedHead": @jsonio.field(entry, "head"),
+                "matchesHead": @jsonio.field(entry, "matchesHead"),
+                "verdict": @jsonio.field(entry, "verdict"),
+                "source": @jsonio.field(entry, "source"),
+              })
+            }
+          }
+        }
+        let request_confirmed = @jsonio.field(request, "requestConfirmed")
+          is True
+        let reviewer_problem = self.session_problem(Json::string(key), target)
+        let worker_problem = self.session_problem(worker_key, worker_target)
+        let return_confirmed = @jsonio.field(review, "basis") is String(_)
+        let (actor, action, reason) = match (delivery, worker_turn) {
+          _ if !request_confirmed =>
+            ("orchestrator", "verify_return", "request_unconfirmed")
+          _ if reviewer_problem == "unobservable" =>
+            ("orchestrator", "restore_observation", "reviewer_unobservable")
+          _ if reviewer_problem != "" =>
+            ("orchestrator", "check_reviewer", reviewer_problem)
+          (String("no_record" | "not_applicable"), _) if reviewer_turn
+            is String("inProgress") =>
+            ("reviewer", "wait", "review_in_progress")
+          (String("unverifiable"), _) if reviewer_turn is String("inProgress") &&
+            @jsonio.field(review, "reason") ==
+            Json::string("verdict_unavailable") =>
+            ("reviewer", "wait", "review_in_progress")
+          (String("pending"), _) if reviewer_turn is String("inProgress") =>
+            ("reviewer", "wait", "return_pending")
+          _ if return_confirmed && worker_problem == "unobservable" =>
+            ("orchestrator", "restore_observation", "worker_unobservable")
+          _ if return_confirmed && worker_problem != "" =>
+            ("orchestrator", "check_worker", worker_problem)
+          (_, String("inProgress")) if return_confirmed =>
+            ("worker", "wait", "worker_in_progress")
+          (_, String("completed")) if return_confirmed =>
+            ("unknown", "wait", "worker_turn_completed")
+          _ => ("orchestrator", "verify_return", "return_unconfirmed")
+        }
         progress[key] = {
           "round": @jsonio.field(request, "round"),
           "elapsedSeconds": elapsed,
           "turn": @jsonio.field(target, "turn"),
+          "workerTurn": worker_turn,
+          "return": delivery,
+          "returnBasis": @jsonio.field(review, "basis"),
+          "reviewedBase": @jsonio.field(
+            @jsonio.field(target, "version"),
+            "base",
+          ),
+          "reviewedHead": @jsonio.field(
+            @jsonio.field(target, "version"),
+            "head",
+          ),
+          "next": { "actor": actor, "action": action, "reason": reason },
+          "reviewEvidence": Json::array(evidence),
         }
       }
     }
