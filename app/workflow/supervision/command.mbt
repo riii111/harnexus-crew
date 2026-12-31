@@ -40,6 +40,17 @@ pub async fn run_command(
         @failure.fail("observer binding was not confirmed")
       }
 
+      if argv is ["harnexus", "autonomy", "report-write"] && result.status == 4 {
+        let answer = @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
+          _ => @failure.fail("report operation failed or outcome unknown")
+        }
+        if answer
+          is { "outcome": "rejected", "reason": "report_revision_conflict", .. } {
+          return answer
+        }
+        @failure.fail("report operation failed or outcome unknown")
+      }
+
       if argv is ["harnexus", "autonomy", "report-list" | "report-write"] &&
         result.status != 0 {
         @failure.fail("report operation failed or outcome unknown")
@@ -49,9 +60,15 @@ pub async fn run_command(
         @failure.fail("fixed-head checks unavailable")
       }
 
-      @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
+      let answer = @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
         _ => @failure.fail(failure)
       }
+      if argv is ["harnexus", "autonomy", "report-write"] &&
+        answer
+        is { "outcome": "rejected", "reason": "report_revision_conflict", .. } {
+        @failure.fail("report operation failed or outcome unknown")
+      }
+      answer
     }
     _ => @failure.fail("unsupported observation command")
   }

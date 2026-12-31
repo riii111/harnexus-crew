@@ -8,6 +8,7 @@ USAGE = {
     "review-status": "  harnexus-crew review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]",
     "reports": "  harnexus-crew reports [--parent THREAD --generation ID [--task-id ID]]",
     "report-write": "  harnexus-crew report-write --input JSON",
+    "report-patch": "  harnexus-crew report-patch --input JSON [--retry]",
     "state": "  harnexus-crew state [--request REQUEST [--compact] | --issue OWNER/REPO#123 | --parent THREAD --generation ID]",
     "resolve": "  harnexus-crew resolve --request REQUEST (--sent | --not-sent) [--thread-id THREAD_ID]",
     "name": "  harnexus-crew name --pr PR",
@@ -27,7 +28,7 @@ FOOTER = "To report a bug, open an issue at https://github.com/riii111/taskctl/i
 UNKNOWN = r.result(
     2,
     stderr=ALL
-    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, state, resolve, name, watch, monitor, bind-observer, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
+    + "harnexus-crew: expected a subcommand: launch, review, review-record, review-status, reports, report-write, report-patch, state, resolve, name, watch, monitor, bind-observer, dispatch-state, dispatch-purpose, dispatch-check, environment, check, record-rework, codex-cloud-worker\n",
 )
 
 ROWS = [
@@ -40,6 +41,6 @@ ROWS = [
         argv=["launch"],
     ),
 ]
-for command in ["check", "environment", "launch", "name", "resolve", "review", "review-record", "reports", "report-write", "state", "watch"]:
+for command in ["check", "environment", "launch", "name", "resolve", "review", "review-record", "reports", "report-write", "report-patch", "state", "watch"]:
     text = "usage:\n" + USAGE[command] + "\n" + FOOTER
     ROWS.append(g.help("help-" + command, r.result(0, stdout=text), argv=[command, "--help"]))

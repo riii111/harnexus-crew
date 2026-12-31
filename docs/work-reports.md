@@ -18,6 +18,26 @@ For PR URLs registered by the parent, reported by the worker, or found in matchi
 
 `harnexus-crew report-write --input FILE` sends one JSON object to the local Harnexus report store. The command uses the current `CODEX_THREAD_ID` and the host's existing trust boundary. The parent registers the task and sets the goal, target and expected PRs; an assigned worker can update only its own progress. A parent-only task has a null `workerThreadId` and may place its progress in `selfReport`. Assigned tasks require one confirmed, bound launch for the task and the same worker. The target must fit the launch permission and any research-only launch instruction. The registered goal and target cannot be changed through this command.
 
+### Update selected fields
+
+`harnexus-crew report-patch --input FILE` reads the latest registered task, replaces only fields in `changes`, and sends the resulting complete payload through the same authorization and assignment checks as `report-write`. The parent can update parent fields, such as `expectedPullRequests` and `expectedHeads`; the assigned worker can update worker progress fields. Fields not named in `changes` remain as saved. Arrays and objects named in `changes` are replaced as a whole. An absent first worker report starts with empty arrays and heads, an empty blocker, `nextActor: "unknown"`, and `complete: false`; supply `progress` and `claimed` for that first update. Set `handoff: true` on a worker update to set `nextActor` to `coordinator`; it cannot be combined with an explicit `nextActor`.
+
+For example, an assigned worker can provide:
+
+```json
+{
+  "parentThreadId": "example-parent", "generation": "example-generation", "taskId": "R1",
+  "workerThreadId": "example-worker", "eventId": "R1-progress-2",
+  "changes": {"progress": "Waiting for CI"}
+}
+```
+
+Use a new input file and event ID for each new update. Before sending, Crew creates an owner-only `FILE.journal` containing the original input, the exact full request, the report and assignment used to prepare it. Keep this file for recovery; the adjacent lock file serializes operations on it. An unknown outcome leaves the journal prepared. Run the same command with the unchanged input to resend the exact same event and payload; a changed assignment stops recovery for inspection. Do not create a new event when the outcome is unknown. A saved-but-inconsistent result also requires inspection, not an automatic resend.
+
+Only exit 4 with `outcome: "rejected"` and `reason: "report_revision_conflict"` establishes that the write was rejected for a revision conflict. `report-patch` returns `{"status":"conflict",...}` and records that outcome in the journal. To retry, change only `eventId` in the same input file and run the command with `--retry`. Crew rereads the task and checks the assignment, changed fields and decision context before preparing the new request; if they changed, it stops. The checks are conservative: for example, a change to the other party's payload prevents this retry. If the retry's outcome becomes unknown, omit `--retry` and rerun the unchanged input to recover that exact request.
+
+The new Crew accepts the existing full-payload `report-write` interface with either host. On an older host, a nonzero response without the exact conflict reason remains an unknown outcome. An older Crew can still write full payloads to a new host, but cannot distinguish this conflict and must retain the original event and input. Detect partial-update support by `harnexus-crew report-patch --help`; deploy the new host first to make confirmed conflict retries available.
+
 For example, the parent registers a parent-only investigation:
 
 ```json

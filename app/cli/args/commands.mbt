@@ -6,6 +6,7 @@ pub enum Command {
   ReviewStatus(String, Bool, String, String, String?)
   Reports(String?, String?, String?)
   ReportWrite(String)
+  ReportPatch(String, Bool)
   State(@workflow.StateInput)
   Resolve(@workflow.ResolveInput)
   Name(@workflow.NameInput)
@@ -33,9 +34,9 @@ pub enum Parsed {
 pub fn command_names() -> Array[String] {
   [
     "launch", "review", "review-record", "review-status", "reports", "report-write",
-    "state", "resolve", "name", "watch", "monitor", "bind-observer", "dispatch-state",
-    "dispatch-purpose", "dispatch-check", "environment", "check", "record-rework",
-    "codex-cloud-worker",
+    "report-patch", "state", "resolve", "name", "watch", "monitor", "bind-observer",
+    "dispatch-state", "dispatch-purpose", "dispatch-check", "environment", "check",
+    "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -105,6 +106,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
       }
     "reports" => { "parent": Text, "generation": Text, "task-id": Text }
     "report-write" => { "input": Text }
+    "report-patch" => { "input": Text, "retry": Flag }
     "review-record" =>
       {
         "request": Text,
@@ -194,6 +196,8 @@ fn build_command(
       Reports(parent, generation, task)
     }
     "report-write" => ReportWrite(require_text(options, "input"))
+    "report-patch" =>
+      ReportPatch(require_text(options, "input"), options.flag("retry"))
     "review-record" =>
       ReviewRecord({
         request: require_text(options, "request"),

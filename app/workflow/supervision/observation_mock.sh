@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 case "$*" in
+  "autonomy report-write")
+    printf '%s\n' "$FAKE_REPORT_BODY"
+    exit "$FAKE_REPORT_STATUS" ;;
   "watch status --json") echo '{"prs":[{"pending":0.0}]}' ;;
   "observer event fake observer")
     [ "$#" = 3 ] && [ "$3" = "fake observer" ] || exit 2
