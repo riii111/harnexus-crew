@@ -6,7 +6,7 @@ from harness.rig import with_rig
 
 
 class ReportPatch(unittest.TestCase):
-    def exercise(self, body, actor="w"):
+    def exercise(self, body, actor="w", parent_only=False):
         launch = {"threadId": "w", "parentThreadId": "p", "autonomyGeneration": "g", "autonomyBound": True,
                   "request": {"taskId": "T", "completionTarget": "draft_pr"}}
         progress = {"progress": "working", "artifacts": [], "validation": [], "blocker": "", "nextActor": "worker",
@@ -16,11 +16,17 @@ class ReportPatch(unittest.TestCase):
                   "workerPayload": progress}
         patch = {"parentThreadId": "p", "generation": "g", "taskId": "T", "workerThreadId": "w",
                  "eventId": "e1", "changes": {"progress": "waiting"}}
+        if parent_only:
+            record["workerThreadId"] = None
+            record["workerPayload"] = None
+            record["parentPayload"]["selfReport"] = progress
+            patch["workerThreadId"] = None
         fields = {"name": "patch-" + self._testMethodName, "env": {"CODEX_THREAD_ID": actor}, "files": {
-            "state/harnexus-crew/launch/key/state.json": json.dumps(launch),
             "work/patch.json": json.dumps(patch), "work/list.json": json.dumps({"records": [record]}),
             "work/mode": "success",
         }}
+        if not parent_only:
+            fields["files"]["state/harnexus-crew/launch/key/state.json"] = json.dumps(launch)
 
         def run(rig):
             host = Path(rig.sandbox.root, "bin/harnexus")
@@ -133,4 +139,45 @@ esac
         self.assertNotEqual(first["code"], 0, first)
         self.assertNotEqual(second["code"], 0, second)
         self.assertIn("launch records changed", second["stderr"])
+        self.assertEqual(len(writes), 1)
+
+    def test_completion_retry_stops_when_validation_changes(self):
+        def run(rig, record, patch):
+            work = Path(rig.sandbox.cwd)
+            record["workerPayload"]["validation"] = ["passed"]
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch["changes"] = {"complete": True}
+            rig.write_work("patch.json", json.dumps(patch))
+            (work / "mode").write_text("conflict")
+            first = rig.run(["report-patch", "--input", "patch.json"])
+            record["workerPayload"]["validation"] = ["failed"]
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch["eventId"] = "e2"
+            rig.write_work("patch.json", json.dumps(patch))
+            second = rig.run(["report-patch", "--input", "patch.json", "--retry"])
+            return first, second, (work / "writes").read_text().splitlines()
+        first, second, writes = self.exercise(run)
+        self.assertEqual(json.loads(first["stdout"])["status"], "conflict")
+        self.assertNotEqual(second["code"], 0, second)
+        self.assertEqual(len(writes), 1)
+
+    def test_parent_completion_retry_stops_when_target_head_changes(self):
+        def run(rig, record, patch):
+            work = Path(rig.sandbox.cwd)
+            record["parentPayload"]["implementationTarget"] = {"repository": "a/b", "head": "a" * 40}
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            progress = dict(record["parentPayload"]["selfReport"], complete=True)
+            patch["changes"] = {"selfReport": progress}
+            rig.write_work("patch.json", json.dumps(patch))
+            (work / "mode").write_text("conflict")
+            first = rig.run(["report-patch", "--input", "patch.json"])
+            record["parentPayload"]["implementationTarget"]["head"] = "b" * 40
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch["eventId"] = "e2"
+            rig.write_work("patch.json", json.dumps(patch))
+            second = rig.run(["report-patch", "--input", "patch.json", "--retry"])
+            return first, second, (work / "writes").read_text().splitlines()
+        first, second, writes = self.exercise(run, "p", parent_only=True)
+        self.assertEqual(json.loads(first["stdout"])["status"], "conflict")
+        self.assertNotEqual(second["code"], 0, second)
         self.assertEqual(len(writes), 1)

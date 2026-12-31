@@ -191,34 +191,21 @@ pub async fn report_patch(
           listed=cached,
           launches=Some(launch_data),
         )
-        let updated : Json = match result {
-          Written(answer) =>
-            {
-              "input": input,
-              "baseline": @jsonio.field(journal, "baseline"),
-              "launchSnapshot": @jsonio.field(journal, "launchSnapshot"),
-              "prepared": @jsonio.field(journal, "prepared"),
-              "status": "written",
-              "answer": answer,
-            }
-          RevisionConflict =>
-            {
-              "input": input,
-              "baseline": @jsonio.field(journal, "baseline"),
-              "launchSnapshot": @jsonio.field(journal, "launchSnapshot"),
-              "prepared": @jsonio.field(journal, "prepared"),
-              "status": "conflict",
-            }
-          SavedInconsistent =>
-            {
-              "input": input,
-              "baseline": @jsonio.field(journal, "baseline"),
-              "launchSnapshot": @jsonio.field(journal, "launchSnapshot"),
-              "prepared": @jsonio.field(journal, "prepared"),
-              "status": "saved_inconsistent",
-            }
+        let updated : Map[String, Json] = Map([
+          ("input", input),
+          ("baseline", @jsonio.field(journal, "baseline")),
+          ("launchSnapshot", @jsonio.field(journal, "launchSnapshot")),
+          ("prepared", @jsonio.field(journal, "prepared")),
+        ])
+        match result {
+          Written(answer) => {
+            updated["status"] = "written"
+            updated["answer"] = answer
+          }
+          RevisionConflict => updated["status"] = "conflict"
+          SavedInconsistent => updated["status"] = "saved_inconsistent"
         }
-        @store.save_json(journal_path, updated, exclusive=false)
+        @store.save_json(journal_path, Json::object(updated), exclusive=false)
         match result {
           Written(answer) => answer
           RevisionConflict =>
@@ -263,14 +250,16 @@ fn report_patch_retry_allowed(
     return old == current
   }
   guard @jsonio.field(input, "changes") is Object(changes) else { return false }
-  let required = if parent {
-    ["goal", "target"]
-  } else {
-    [
-      "progress", "blocker", "nextActor", "claimed", "complete", "questions", "pullRequests",
-      "heads", "researchResult", "implementation",
-    ]
+  if parent ||
+    changes.length() != 1 ||
+    !changes.contains("progress") ||
+    @jsonio.field(input, "handoff") is True {
+    return old == current
   }
+  let required = [
+    "progress", "blocker", "nextActor", "claimed", "complete", "questions", "pullRequests",
+    "heads", "researchResult", "implementation",
+  ]
   required.all(key => @jsonio.field(old, key) == @jsonio.field(current, key)) &&
   changes
   .keys()
