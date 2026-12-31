@@ -27,6 +27,10 @@ async fn launch_in(
     @failure.fail("report registration requires an autonomous launch")
   }
 
+  if request.draft_candidate is Some(_) && args.autonomy_generation is None {
+    @failure.fail("draftCandidate requires an autonomous launch")
+  }
+
   if args.autonomy_generation is None {
     open_launch_session(ctx.env, ctx.ports, request).check_idle()
   }
@@ -128,6 +132,12 @@ async fn launch_locked(
 
   let records = [("request", data), ("workspace", Json::object(target))]
 
+  if request.draft_candidate is Some(_) {
+    records.push(
+      ("draftCandidateRequestedAt", Json::number(@env.now().to_double())),
+    )
+  }
+
   let session = if args.autonomy_generation is Some(generation) {
     let event_id = retry_event_id(
       session,
@@ -201,6 +211,10 @@ fn open_launch_session(
       }
 
       keep_autonomy(pending, state)
+
+      if pending.get("draftCandidateRequestedAt") is Some(at) {
+        state["draftCandidateRequestedAt"] = at
+      }
 
       if pending.get("autonomyGeneration") is Some(String(_)) {
         state["autonomyBound"] = binding_value(

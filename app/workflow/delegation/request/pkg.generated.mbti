@@ -37,6 +37,7 @@ pub struct LaunchRequest {
   starting_branch : OptionalText
   report : @json.Json?
   stack_pull_request : @json.Json?
+  draft_candidate : @json.Json?
   // private fields
 }
 pub async fn LaunchRequest::build_worker_fields(Self, FileProbe) -> Map[String, String] raise @failure.TaskFailed

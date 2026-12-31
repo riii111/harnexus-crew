@@ -4,7 +4,7 @@ pub enum Command {
   Review(@workflow.ReviewInput)
   ReviewRecord(@workflow.ReviewRecordInput)
   ReviewStatus(String, Bool, String, String, String?)
-  Reports(String?, String?, String?)
+  Reports(String?, String?, String?, Bool)
   ReportWrite(String)
   ReportPatch(String, Bool)
   State(@workflow.StateInput)
@@ -104,7 +104,13 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "head": Text,
         "pr": Text,
       }
-    "reports" => { "parent": Text, "generation": Text, "task-id": Text }
+    "reports" =>
+      {
+        "parent": Text,
+        "generation": Text,
+        "task-id": Text,
+        "draft-candidates": Flag,
+      }
     "report-write" => { "input": Text }
     "report-patch" => { "input": Text, "retry": Flag }
     "review-record" =>
@@ -187,13 +193,14 @@ fn build_command(
       let task = options.text("task-id")
 
       if (parent is None) != (generation is None) ||
-        (task is Some(_) && parent is None) {
+        (task is Some(_) && parent is None) ||
+        (options.flag("draft-candidates") && (task is None || parent is None)) {
         raise UsageError(
           "--parent and --generation are required together for a report",
         )
       }
 
-      Reports(parent, generation, task)
+      Reports(parent, generation, task, options.flag("draft-candidates"))
     }
     "report-write" => ReportWrite(require_text(options, "input"))
     "report-patch" =>

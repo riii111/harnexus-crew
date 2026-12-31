@@ -16,6 +16,29 @@ pub async fn run_command(
       @watch.watch(Status, env, which~) catch {
         _ => @failure.fail("PR watch state unavailable")
       }
+    ["gh", "pr", "view", url, "--json", fields] if fields ==
+      "url,state,isDraft,author,createdAt,headRefName,baseRefName,headRefOid,headRepository,headRepositoryOwner" => {
+      guard which("gh") is Some(binary) else {
+        @failure.fail("PR details unavailable")
+      }
+      let result = @process.run_process(
+        binary,
+        ["pr", "view", url, "--json", fields],
+        "",
+        cwd=".",
+        env=env.to_map(),
+        timeout_ms=30000,
+        kill_grace_ms=5000,
+      ) catch {
+        _ => @failure.fail("PR details unavailable")
+      }
+      guard result.ended is Exit && result.status == 0 else {
+        @failure.fail("PR details unavailable")
+      }
+      @jsonio.parse(result.stdout, preserve_number_repr=true) catch {
+        _ => @failure.fail("PR details unavailable")
+      }
+    }
     ["harnexus" | "gh-loupe" as command, ..] => {
       let failure = "\{command} observation failed"
       guard which(command) is Some(binary) else { @failure.fail(failure) }

@@ -1300,3 +1300,25 @@ async test "autonomous launch and review require the send capability" {
     })
   }
 }
+
+///|
+async test "an autonomous draft permission keeps its original request time on repeated launch" {
+  with_rig("draft-candidate-launch", [done("child")], rig => {
+    let path = "\{rig.root}/draft-launch.json"
+    write_text(
+      path, "{\"taskId\":\"TR1\",\"projectId\":\"project\",\"completionTarget\":\"merge\",\"documentRefs\":[\"https://example.com/task\"],\"report\":{\"title\":\"Draft\",\"goal\":\"Draft\",\"target\":\"draft_pr\",\"expectedPullRequests\":[]},\"draftCandidate\":{\"repository\":\"a/b\",\"author\":\"alice\",\"headBranch\":\"feature\",\"baseBranch\":\"main\"}}",
+    )
+    let parent = rig.context([])
+    let args = launch_args(path, extra=autonomy_options)
+    ignore(launch_in(parent, args))
+    let first = @store.read_records(rig.launch_dir()).loaded
+    assert_true(@jsonio.field(first, "draftCandidateRequestedAt") is Number(_))
+    ignore(launch_in(parent, args))
+    let again = @store.read_records(rig.launch_dir()).loaded
+    assert_eq(
+      @jsonio.field(first, "draftCandidateRequestedAt"),
+      @jsonio.field(again, "draftCandidateRequestedAt"),
+    )
+    assert_eq(rig.calls.length(), 1)
+  })
+}

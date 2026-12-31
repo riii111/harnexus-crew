@@ -697,3 +697,52 @@ fn parse_json(text : String) -> Json raise {
 fn query_of(argv : Array[String]) -> String {
   argv[9:].to_owned().join(" ")
 }
+
+///|
+async test "draft candidate permission is explicit and limited to an initially unknown draft" {
+  let base : Json = {
+    "taskId": "T",
+    "projectId": "p",
+    "completionTarget": "merge",
+    "documentRefs": ["https://e.com/t"],
+    "report": {
+      "title": "Draft",
+      "goal": "Draft",
+      "target": "draft_pr",
+      "expectedPullRequests": [],
+    },
+    "draftCandidate": {
+      "repository": "a/b",
+      "author": "alice",
+      "headBranch": "feature",
+      "baseBranch": "main",
+    },
+  }
+  let parsed = LaunchRequest::from_json(base, probe())
+  assert_eq(parsed.to_json(), base)
+  guard base is Object(original) else { abort("fixture") }
+  let known = original.copy()
+  known["report"] = {
+    "title": "Draft",
+    "goal": "Draft",
+    "target": "draft_pr",
+    "expectedPullRequests": ["https://github.com/a/b/pull/1"],
+  }
+  assert_true(launch(Json::object(known).stringify()).has_prefix("refused:"))
+  let research = original.copy()
+  research["report"] = {
+    "title": "Research",
+    "goal": "Research",
+    "target": "research",
+    "expectedPullRequests": [],
+  }
+  assert_true(launch(Json::object(research).stringify()).has_prefix("refused:"))
+  let invalid = original.copy()
+  invalid["draftCandidate"] = {
+    "repository": "a/b",
+    "author": "alice",
+    "headBranch": "-bad",
+    "baseBranch": "main",
+  }
+  assert_true(launch(Json::object(invalid).stringify()).has_prefix("refused:"))
+}
