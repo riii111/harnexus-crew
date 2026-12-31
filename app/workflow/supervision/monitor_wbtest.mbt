@@ -86,7 +86,7 @@ async test "review return distinguishes an active worker from missing or finishe
 
 ///|
 async test "an uncertain review return requires reconciliation even while the worker is active" {
-  for status in ["unknown", "unverifiable", "not_sent", "no_record"] {
+  for status in ["pending", "unknown", "unverifiable", "not_sent", "no_record"] {
     let run : Query = (argv, payload) => {
       if argv is ["harnexus", "observer", "progress", "o"] &&
         payload is Some({ "childThreadId": "w", .. }) {
@@ -182,7 +182,7 @@ async test "confirmed manual returns and unconfirmed processed returns remain di
 
 ///|
 async test "review in progress is not treated as an uncertain delivery" {
-  for status in ["no_record", "not_applicable", "unverifiable"] {
+  for status in ["no_record", "not_applicable", "unverifiable", "pending"] {
     let run : Query = (argv, payload) => {
       if argv is ["harnexus", "observer", "progress", "o"] &&
         payload is Some({ "childThreadId": "r", .. }) {
@@ -224,91 +224,54 @@ async test "review in progress is not treated as an uncertain delivery" {
 }
 
 ///|
-async test "unchanged worker progress becomes a stall rather than an indefinite wait" {
-  let mut now = 1000.0
-  let run : Query = (argv, payload) => {
-    if argv is ["harnexus", "observer", "progress", "o"] &&
-      payload is Some({ "childThreadId": child, .. }) {
-      {
-        "outcome": "done",
-        "observedAt": Json::number(now * 1000),
-        "childThreadId": child,
-        "turnId": "turn",
-        "status": if child == Json::string("w") {
-          "inProgress"
-        } else {
-          "completed"
-        },
-        "progressToken": "token",
+async test "unchanged worker or reviewer progress becomes a stall" {
+  for
+    (child_id, return_status, action) in [
+      ("w", "processed", "check_worker"),
+      ("r", "no_record", "check_reviewer"),
+    ] {
+    let mut now = 1000.0
+    let run : Query = (argv, payload) => {
+      if argv is ["harnexus", "observer", "progress", "o"] &&
+        payload is Some({ "childThreadId": child, .. }) {
+        {
+          "outcome": "done",
+          "observedAt": Json::number(now * 1000),
+          "childThreadId": child,
+          "turnId": "turn",
+          "status": if child == Json::string(child_id) {
+            "inProgress"
+          } else {
+            "completed"
+          },
+          "progressToken": "token",
+        }
+      } else {
+        healthy(argv, payload, return_status~)
       }
-    } else {
-      healthy(argv, payload)
     }
+    let mut state = initial
+    ignore(cycle(manifest, state, run, () => now, value => state = value))
+    now = 4601.0
+    let result = overview(
+      manifest,
+      state,
+      run,
+      () => now,
+      None,
+      true,
+      compact=true,
+    )
+    let item = @jsonio.field(
+      @jsonio.field(result, "reviewProgress"),
+      "review:team:r",
+    )
+    assert_true(
+      @jsonio.field(item, "next")
+      is { "action": String(actual), "reason": "stalled", .. } &&
+      actual == action,
+    )
   }
-  let mut state = initial
-  ignore(cycle(manifest, state, run, () => now, value => state = value))
-  now = 4601.0
-  let result = overview(
-    manifest,
-    state,
-    run,
-    () => now,
-    None,
-    true,
-    compact=true,
-  )
-  let item = @jsonio.field(
-    @jsonio.field(result, "reviewProgress"),
-    "review:team:r",
-  )
-  assert_true(
-    @jsonio.field(item, "next")
-    is { "action": "check_worker", "reason": "stalled", .. },
-  )
-}
-
-///|
-async test "an unfinished review with unchanged progress becomes a stall" {
-  let mut now = 1000.0
-  let run : Query = (argv, payload) => {
-    if argv is ["harnexus", "observer", "progress", "o"] &&
-      payload is Some({ "childThreadId": child, .. }) {
-      {
-        "outcome": "done",
-        "observedAt": Json::number(now * 1000),
-        "childThreadId": child,
-        "turnId": "turn",
-        "status": if child == Json::string("r") {
-          "inProgress"
-        } else {
-          "completed"
-        },
-        "progressToken": "token",
-      }
-    } else {
-      healthy(argv, payload, return_status="no_record")
-    }
-  }
-  let mut state = initial
-  ignore(cycle(manifest, state, run, () => now, value => state = value))
-  now = 4601.0
-  let result = overview(
-    manifest,
-    state,
-    run,
-    () => now,
-    None,
-    true,
-    compact=true,
-  )
-  let item = @jsonio.field(
-    @jsonio.field(result, "reviewProgress"),
-    "review:team:r",
-  )
-  assert_true(
-    @jsonio.field(item, "next")
-    is { "action": "check_reviewer", "reason": "stalled", .. },
-  )
 }
 
 ///|

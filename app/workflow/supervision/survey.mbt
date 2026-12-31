@@ -368,7 +368,8 @@ fn Report::review_progress(self : Report, now : Double) -> Json {
             @jsonio.field(review, "reason") ==
             Json::string("verdict_unavailable") =>
             ("reviewer", "wait", "review_in_progress")
-          (String("pending"), _) => ("reviewer", "wait", "return_pending")
+          (String("pending"), _) if reviewer_turn is String("inProgress") =>
+            ("reviewer", "wait", "return_pending")
           _ if return_confirmed && worker_problem == "unobservable" =>
             ("orchestrator", "restore_observation", "worker_unobservable")
           _ if return_confirmed && worker_problem != "" =>
