@@ -8,6 +8,7 @@ pub struct LaunchRequest {
   priv completion_target : CompletionTarget
   report : Json?
   stack_pull_request : Json?
+  draft_candidate : Json?
 }
 
 ///|
@@ -18,7 +19,9 @@ pub async fn LaunchRequest::from_json(
   let members = read_request(
     json,
     ["taskId", "documentRefs", "completionTarget", "projectId"],
-    ["startingBranch", "displayName", "report", "stackPullRequest"],
+    [
+      "startingBranch", "displayName", "report", "stackPullRequest", "draftCandidate",
+    ],
   )
   let task_id = parse_task_id(members.get("taskId"))
   let display_name = parse_display_name(members.get("displayName"))
@@ -33,6 +36,50 @@ pub async fn LaunchRequest::from_json(
     completion_target.name(),
     document_refs,
   )
+
+  let draft_candidate = match members.get("draftCandidate") {
+    None => None
+    Some(value) => {
+      let fields = read_request(
+        value,
+        ["repository", "author", "headBranch", "baseBranch"],
+        [],
+      )
+      let repository = parse_single_line(
+        fields.get("repository"),
+        "draftCandidate.repository",
+      )
+      let author = parse_single_line(
+        fields.get("author"),
+        "draftCandidate.author",
+      )
+      let head = parse_single_line(
+        fields.get("headBranch"),
+        "draftCandidate.headBranch",
+      )
+      let base = parse_single_line(
+        fields.get("baseBranch"),
+        "draftCandidate.baseBranch",
+      )
+      guard repository.split("/").collect() is [owner, repo] &&
+        !owner.is_empty() &&
+        !repo.is_empty() &&
+        !@text.has_space(repository) &&
+        !@text.has_space(author) &&
+        is_branch_name(head) &&
+        is_branch_name(base) &&
+        completion_target is (DraftPr | Merge) &&
+        report
+        is Some(
+          { "expectedPullRequests": [], "target": "draft_pr" | "merge", .. }
+        ) else {
+        @failure.fail(
+          "draftCandidate requires a repository, author, branches, draft permission and an empty expected PR list",
+        )
+      }
+      Some(value)
+    }
+  }
 
   let stack_pull_request = match members.get("stackPullRequest") {
     None => None
@@ -57,6 +104,7 @@ pub async fn LaunchRequest::from_json(
     completion_target,
     report,
     stack_pull_request,
+    draft_candidate,
   }
 }
 
@@ -80,6 +128,9 @@ pub fn LaunchRequest::to_json(self : LaunchRequest) -> Json {
 
   if self.stack_pull_request is Some(value) {
     members["stackPullRequest"] = value
+  }
+  if self.draft_candidate is Some(value) {
+    members["draftCandidate"] = value
   }
 
   Json::object(members)

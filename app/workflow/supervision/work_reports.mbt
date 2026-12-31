@@ -5,6 +5,7 @@ pub async fn work_reports(
   task : String?,
   env : @environment.Env,
   which~ : (String) -> String?,
+  candidates~ : Bool = false,
 ) -> Json raise @failure.TaskFailed {
   let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
   work_reports_in(
@@ -15,6 +16,7 @@ pub async fn work_reports(
     (p, g) => @status.autonomy_state_command(env, p, g, which~),
     () => @status.state_command(env),
     input => review_status(input, env, which~),
+    candidates~,
     load_reports=(p, g) => {
       if report_protocol(env, which~) == 0 {
         None
@@ -44,6 +46,7 @@ async fn work_reports_in(
   read_sessions : async (String, String) -> Json raise @failure.TaskFailed,
   read_states : () -> Json raise @failure.TaskFailed,
   read_review : async (ReviewStatusInput) -> Json raise @failure.TaskFailed,
+  candidates~ : Bool = false,
   load_reports~ : async (String, String) -> Array[Json]? raise @failure.TaskFailed = (
     _,
     _,
@@ -115,6 +118,13 @@ async fn work_reports_in(
     @failure.fail("crew sessions unavailable")
   }
   let raw = read_states()
+  let watches = if candidates {
+    run(["harnexus-crew", "watch", "--status"], None) catch {
+      _ => Json::null()
+    }
+  } else {
+    Json::null()
+  }
   let stored = load_reports(parent, generation)
   let stored_by_task : Map[String, Json] = Map([])
   let stored_ids : Set[String] = Set([])
@@ -478,7 +488,14 @@ async fn work_reports_in(
       }
     }
 
-    tasks.push({
+    let candidate_result = if candidates {
+      draft_candidates(
+        run, registration, id, group, sessions, raw, watches, parent_payload,
+      )
+    } else {
+      Json::null()
+    }
+    let task_result : Map[String, Json] = {
       "identity": {
         "parentThreadId": Json::string(parent),
         "generation": Json::string(generation),
@@ -525,7 +542,11 @@ async fn work_reports_in(
         "pullRequests": "incomplete",
       },
       "observations": Json::array(goal_observations),
-    })
+    }
+    if candidates {
+      task_result["draftCandidates"] = candidate_result
+    }
+    tasks.push(Json::object(task_result))
   }
 
   for url, pr in pr_items {
@@ -578,6 +599,15 @@ async fn work_reports_in(
   let final_registration = run(["harnexus", "autonomy", "status", parent], None)
   if final_registration != registration {
     @failure.fail("parent or generation changed during collection")
+  }
+  if candidates {
+    let final_watches = run(["harnexus-crew", "watch", "--status"], None) catch {
+      _ => Json::null()
+    }
+    if candidate_watch_snapshot(final_watches, final_sessions, task) !=
+      candidate_watch_snapshot(watches, state, task) {
+      @failure.fail("PR watches changed during collection")
+    }
   }
 
   {

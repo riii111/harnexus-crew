@@ -36,7 +36,8 @@ fn usage_line(command : String) -> String {
       "review --request REQUEST [--model MODEL] [--thinking THINKING] [--update-base] [--recover discard] [--ask FILE] [--autonomy-generation ID] [--retry-refused] [--replace-return EVENT]"
     "review-status" =>
       "review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]"
-    "reports" => "reports [--parent THREAD --generation ID [--task-id ID]]"
+    "reports" =>
+      "reports [--parent THREAD --generation ID [--task-id ID [--draft-candidates]]]"
     "report-write" => "report-write --input JSON"
     "report-patch" => "report-patch --input JSON [--retry]"
     "review-record" =>
