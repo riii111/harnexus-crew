@@ -68,7 +68,12 @@ fn candidate_details() -> Json {
 fn candidate_watches() -> Json {
   {
     "prs": [
-      { "pr": Json::string(candidate_url), "worker": "w", "status": "watching" },
+      {
+        "pr": Json::string(candidate_url),
+        "worker": "w",
+        "status": "watching",
+        "handingOver": false,
+      },
     ],
   }
 }
@@ -134,6 +139,7 @@ async test "candidate requires parent permission, matching watch, GitHub facts a
           "pr": Json::string(candidate_url),
           "worker": "other",
           "status": "watching",
+          "handingOver": false,
         },
       ],
     })
@@ -182,11 +188,17 @@ async test "conditions, ambiguous watch and missing PR facts never produce a can
   )
   let duplicate : Json = {
     "prs": [
-      { "pr": Json::string(candidate_url), "worker": "w", "status": "watching" },
+      {
+        "pr": Json::string(candidate_url),
+        "worker": "w",
+        "status": "watching",
+        "handingOver": false,
+      },
       {
         "pr": Json::string(candidate_url),
         "worker": "other",
         "status": "watching",
+        "handingOver": false,
       },
     ],
   }
@@ -265,11 +277,17 @@ test "unrelated watches do not change the candidate snapshot" {
   let sessions : Json = { "sessions": [candidate_launch()] }
   let unrelated : Json = {
     "prs": [
-      { "pr": Json::string(candidate_url), "worker": "w", "status": "watching" },
+      {
+        "pr": Json::string(candidate_url),
+        "worker": "w",
+        "status": "watching",
+        "handingOver": false,
+      },
       {
         "pr": "https://github.com/a/b/pull/99",
         "worker": "another",
         "status": "watching",
+        "handingOver": false,
       },
     ],
   }
@@ -283,11 +301,39 @@ test "unrelated watches do not change the candidate snapshot" {
         "pr": Json::string(candidate_url),
         "worker": "another",
         "status": "watching",
+        "handingOver": false,
       },
     ],
   }
   assert_true(
     candidate_watch_snapshot(candidate_watches(), sessions, Some("T")) !=
     candidate_watch_snapshot(transferred, sessions, Some("T")),
+  )
+}
+
+///|
+async test "a watch being handed over cannot identify a candidate" {
+  let watch : Json = {
+    "prs": [
+      {
+        "pr": Json::string(candidate_url),
+        "worker": "w",
+        "status": "watching",
+        "handingOver": true,
+      },
+    ],
+  }
+  assert_true(
+    candidate_run(candidate_details(), watches=watch)
+    is {
+      "status": "unconfirmed",
+      "candidates": [{ "reason": "watch_handover_unconfirmed", .. }],
+      ..
+    },
+  )
+  let sessions : Json = { "sessions": [candidate_launch()] }
+  assert_true(
+    candidate_watch_snapshot(candidate_watches(), sessions, Some("T")) !=
+    candidate_watch_snapshot(watch, sessions, Some("T")),
   )
 }

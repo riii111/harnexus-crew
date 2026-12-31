@@ -91,6 +91,15 @@ async fn draft_candidates(
       continue
     }
     seen.add(key)
+    if !(@jsonio.field(entry, "handingOver") is False) {
+      uncertain = true
+      results.push({
+        "url": Json::string(url),
+        "status": "unconfirmed",
+        "reason": "watch_handover_unconfirmed",
+      })
+      continue
+    }
     if !(@jsonio.field(entry, "status") is String("watching" | "draft")) {
       uncertain = true
       results.push({
@@ -281,6 +290,7 @@ fn candidate_watch_snapshot(
         @jsonio.field(e, "pr"),
         @jsonio.field(e, "worker"),
         @jsonio.field(e, "status"),
+        @jsonio.field(e, "handingOver"),
       ])
     })
   snapshot.sort_by((a, b) => {
