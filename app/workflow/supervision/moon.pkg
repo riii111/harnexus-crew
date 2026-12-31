@@ -16,6 +16,7 @@ import {
   "riii111/harnexus-crew/share/text",
   "riii111/harnexus-crew/share/timestamp",
   "riii111/harnexus-crew/share/os/process",
+  "riii111/harnexus-crew/share/path",
 }
 
 import {

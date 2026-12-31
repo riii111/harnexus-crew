@@ -17,6 +17,12 @@ pub async fn report_write_for_launch(
 ) -> Json raise @failure.TaskFailed {
   match report_write_result_env(input, env, which~) {
     Written(answer) => { "status": "registered", "result": answer }
+    RevisionConflict =>
+      {
+        "status": "unconfirmed",
+        "reason": "report revision conflict",
+        "input": input,
+      }
     SavedInconsistent =>
       {
         "status": "saved_inconsistent",
@@ -29,6 +35,7 @@ pub async fn report_write_for_launch(
 ///|
 priv enum ReportWriteResult {
   Written(Json)
+  RevisionConflict
   SavedInconsistent
 }
 
@@ -41,6 +48,8 @@ fn report_write_value(
 ) -> Json raise @failure.TaskFailed {
   match result {
     Written(answer) => answer
+    RevisionConflict =>
+      @failure.fail("report revision conflict; no write occurred")
     SavedInconsistent => @failure.fail(SAVED_INCONSISTENT)
   }
 }
@@ -50,6 +59,8 @@ async fn report_write_result_env(
   input : Json,
   env : @environment.Env,
   which~ : (String) -> String?,
+  listed~ : Json? = None,
+  launches~ : (Json, Json)? = None,
 ) -> ReportWriteResult raise @failure.TaskFailed {
   if report_protocol(env, which~) != 1 {
     @failure.fail("report writing is unsupported by this host")
@@ -60,10 +71,23 @@ async fn report_write_result_env(
     _ => @failure.fail("report writing requires a thread")
   }
 
-  let run : Query = (argv, payload) => run_command(env, argv, payload, which~)
+  let run : Query = (argv, payload) => {
+    if argv is ["harnexus", "autonomy", "report-list"] && listed is Some(value) {
+      value
+    } else {
+      run_command(env, argv, payload, which~)
+    }
+  }
 
+  let mut initial_launches = launches
   report_write_result_in(input, caller, run, (parent, generation, task) => {
-    @status.report_launches(env, parent, generation, task)
+    match initial_launches {
+      Some(value) => {
+        initial_launches = None
+        value
+      }
+      None => @status.report_launches(env, parent, generation, task)
+    }
   })
 }
 
@@ -233,6 +257,10 @@ async fn report_write_result_in(
       @failure.fail(
         "report write outcome unknown; retry the same event and input",
       )
+  }
+  if answer
+    is { "outcome": "rejected", "reason": "report_revision_conflict", .. } {
+    return RevisionConflict
   }
   guard report_valid_write_answer(answer, revision) else {
     @failure.fail(

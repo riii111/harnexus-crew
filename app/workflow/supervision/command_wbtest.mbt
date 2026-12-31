@@ -4,6 +4,43 @@ fn mock_path() -> String {
 }
 
 ///|
+async test "only the exact host conflict exit and reason confirms an unsaved report" {
+  for
+    (status, body, conflict) in [
+      (
+        "4", "{\"outcome\":\"rejected\",\"reason\":\"report_revision_conflict\"}",
+        true,
+      ),
+      (
+        "0", "{\"outcome\":\"rejected\",\"reason\":\"report_revision_conflict\"}",
+        false,
+      ),
+      (
+        "1", "{\"outcome\":\"rejected\",\"reason\":\"report_revision_conflict\"}",
+        false,
+      ),
+      ("4", "{\"outcome\":\"rejected\"}", false),
+      ("4", "not json", false),
+    ] {
+    let answer = Some(
+      run_command(
+        @environment.Env::new({
+          "PATH": "/bin:/usr/bin",
+          "FAKE_REPORT_STATUS": status,
+          "FAKE_REPORT_BODY": body,
+        }),
+        ["harnexus", "autonomy", "report-write"],
+        None,
+        which=_ => Some(mock_path()),
+      ),
+    ) catch {
+      _ => None
+    }
+    assert_eq(answer is Some(_), conflict)
+  }
+}
+
+///|
 async test "Crew queries use the supplied state directory and pr-wake directly" {
   let home = @testkit.scratch("supervision")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(home))

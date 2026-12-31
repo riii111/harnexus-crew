@@ -45,6 +45,8 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
     Reports(parent, generation, task) =>
       @supervision.work_reports(parent, generation, task, env, which~)
     ReportWrite(path) => @supervision.report_write(path, env, which~)
+    ReportPatch(input, retry) =>
+      @supervision.report_patch(input, retry, env, which~)
     ReviewRecord(args) => @delegation.record_review_finding(args, env, which~)
     Resolve(args) => @delegation.resolve(args, env, which~)
     Name(args) => @delegation.name(args, env, which~)
