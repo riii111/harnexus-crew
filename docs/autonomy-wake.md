@@ -189,6 +189,12 @@ harnexus-crew monitor list --manifest /absolute/manifest.json --state /absolute/
 短縮表示の `reviewProgress` は、担当者で絞り込んでも監視中の独立レビューをセッションごとに示す。
 `round` は拒否された依頼も含む依頼回、`turn` はレビュー担当の直近の状態、`elapsedSeconds` は初回依頼から一覧の観測時点までの累計秒数を示す。
 修正中や返却後の時間も含み、再依頼でリセットされない。旧記録などで初回時刻が分からない場合や初回時刻が未来の場合は `null` になる。
+`workerTurn` は作業担当の直近の状態、`return` は返却の送達状態を示す。
+`next` は返却と担当状態に基づく確認先であり、操作の実行や許可を意味しない。
+返却済みで担当が作業中なら `wait`、担当のターンが終了・失敗・中断していれば `check_worker`、観測できなければ `restore_observation` を示す。
+返却や依頼が確認できなければ `verify_return` を示し、再送を判断しない。
+`previousInterruption`、`resumeReason`、`ownerHold` は現在の観測元から取得できないため `unknown` とする。
+本人の保留、対象版、レビュー判定や未解決事項を別途確認する。
 長引いた案件は通常表示で対象版や判定の変化を確認する。
 
 一覧は親と世代ごとに構造化レビューの返却をまとめて確認する。

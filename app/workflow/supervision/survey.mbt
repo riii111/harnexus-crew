@@ -292,10 +292,57 @@ fn Report::review_progress(self : Report, now : Double) -> Json {
             Json::number(((now * 1000 - ms) / 1000).floor())
           _ => Json::null()
         }
+        let worker = @jsonio.field(request, "worker")
+        let worker_target = match (@task_state.subject(key), worker) {
+          (Session(task, IndependentReview, _), String(id)) =>
+            targets.get("launch:\{task}:\{id}").unwrap_or(Json::null())
+          _ => Json::null()
+        }
+        let worker_turn = @jsonio.field(worker_target, "turn")
+        let delivery = @jsonio.field(@jsonio.field(target, "review"), "return")
+        let issues = array_field(worker_target, "issues")
+        let request_confirmed = @jsonio.field(request, "requestConfirmed")
+          is True
+        let reviewer_completed = @jsonio.field(target, "turn") ==
+          Json::string("completed")
+        let worker_bound = !(worker_target is Null) &&
+          !issues.contains("crew_pending") &&
+          !issues.contains("binding_unconfirmed")
+        let (actor, action, reason) = match (delivery, worker_turn) {
+          _ if !request_confirmed =>
+            ("orchestrator", "verify_return", "request_unconfirmed")
+          (String("processed"), _) if !reviewer_completed =>
+            ("orchestrator", "verify_return", "reviewer_not_completed")
+          (String("processed"), _) if !worker_bound =>
+            ("orchestrator", "restore_observation", "worker_unobservable")
+          (String("processed"), String("inProgress")) =>
+            ("worker", "wait", "worker_in_progress")
+          (String("processed"), String("completed" | "failed" | "interrupted")) =>
+            ("orchestrator", "check_worker", "worker_state_requires_inspection")
+          (String("processed"), _) =>
+            ("orchestrator", "restore_observation", "worker_unobservable")
+          (
+            String(
+              "pending"
+              | "unknown"
+              | "unverifiable"
+              | "not_sent"
+              | "no_record"
+            ),
+            _,
+          ) => ("orchestrator", "verify_return", "delivery_unconfirmed")
+          _ => ("unknown", "inspect", "return_unconfirmed")
+        }
         progress[key] = {
           "round": @jsonio.field(request, "round"),
           "elapsedSeconds": elapsed,
           "turn": @jsonio.field(target, "turn"),
+          "workerTurn": worker_turn,
+          "return": delivery,
+          "next": { "actor": actor, "action": action, "reason": reason },
+          "previousInterruption": "unknown",
+          "resumeReason": "unknown",
+          "ownerHold": "unknown",
         }
       }
     }
