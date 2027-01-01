@@ -179,47 +179,15 @@ async fn draft_candidates(
       })
       continue
     }
-    let conflicting = sessions.any(s => {
-      s is { "kind": "review", "taskId": String(t), "prUrl": String(pr), .. } &&
-      t == task &&
-      pr.to_lower() == key &&
-      @jsonio.field(s, "workerThreadId") != Json::string(worker)
-    })
-    if conflicting {
+    let review_problem = candidate_review_problem(
+      sessions, task, worker, url, sha,
+    )
+    if !review_problem.is_empty() {
       uncertain = true
       results.push({
         "url": Json::string(url),
         "status": "unconfirmed",
-        "reason": "review_worker_mismatch",
-      })
-      continue
-    }
-    let fixed = sessions.filter(s => {
-      s
-      is {
-        "kind": "review",
-        "taskId": String(t),
-        "workerThreadId": String(w),
-        "head": String(h),
-        "pending": Null,
-        "autonomyBound": True,
-        "recordConflict": False,
-        ..
-      } &&
-      t == task &&
-      w == worker &&
-      h == sha &&
-      (
-        @jsonio.field(s, "prUrl") is Null ||
-        (@jsonio.field(s, "prUrl") is String(pr) && pr.to_lower() == key)
-      )
-    })
-    if fixed.is_empty() {
-      uncertain = true
-      results.push({
-        "url": Json::string(url),
-        "status": "unconfirmed",
-        "reason": "fixed_head_unavailable",
+        "reason": Json::string(review_problem),
       })
       continue
     }
@@ -255,6 +223,48 @@ async fn draft_candidates(
     "candidates": Json::array(results),
     "comparison": comparison,
   }
+}
+
+///|
+fn candidate_review_problem(
+  sessions : Array[Json],
+  task : String,
+  worker : String,
+  url : String,
+  head : String,
+) -> String {
+  let key = url.to_lower()
+  if sessions.any(s => {
+      s is { "kind": "review", "taskId": String(t), "prUrl": String(pr), .. } &&
+      t == task &&
+      pr.to_lower() == key &&
+      @jsonio.field(s, "workerThreadId") != Json::string(worker)
+    }) {
+    return "review_worker_mismatch"
+  }
+  if !sessions.any(s => {
+      s
+      is {
+        "kind": "review",
+        "taskId": String(t),
+        "workerThreadId": String(w),
+        "head": String(h),
+        "pending": Null,
+        "autonomyBound": True,
+        "recordConflict": False,
+        ..
+      } &&
+      t == task &&
+      w == worker &&
+      h == head &&
+      (
+        @jsonio.field(s, "prUrl") is Null ||
+        (@jsonio.field(s, "prUrl") is String(pr) && pr.to_lower() == key)
+      )
+    }) {
+    return "fixed_head_unavailable"
+  }
+  ""
 }
 
 ///|
