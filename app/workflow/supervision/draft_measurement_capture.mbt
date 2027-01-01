@@ -94,22 +94,23 @@ async fn observe_draft_worker_in(
     w == worker else {
     return
   }
-  if !items.any(item => {
-      item
-      is {
-        "kind": "review",
-        "taskId": String(t),
-        "workerThreadId": String(w),
-        "head": String(head),
-        "pending": Null,
-        "autonomyBound": True,
-        "recordConflict": False,
-        ..
-      } &&
-      t == task &&
-      w == worker &&
-      commit_id(Json::string(head))
-    }) {
+  let reviews = items.filter(item => {
+    item
+    is {
+      "kind": "review",
+      "taskId": String(t),
+      "workerThreadId": String(w),
+      "head": String(head),
+      "pending": Null,
+      "autonomyBound": True,
+      "recordConflict": False,
+      ..
+    } &&
+    t == task &&
+    w == worker &&
+    commit_id(Json::string(head))
+  })
+  if reviews.is_empty() {
     return
   }
   let registration = run(["harnexus", "autonomy", "status", parent], None)
@@ -158,21 +159,8 @@ async fn observe_draft_worker_in(
   for entry in eligible {
     guard entry is { "pr": String(url), .. } else { continue }
     let heads : Set[String] = Set([])
-    for item in items {
-      if item
-        is {
-          "kind": "review",
-          "taskId": String(t),
-          "workerThreadId": String(whose),
-          "head": String(head),
-          "pending": Null,
-          "autonomyBound": True,
-          "recordConflict": False,
-          ..
-        } &&
-        t == task &&
-        whose == worker &&
-        commit_id(Json::string(head)) &&
+    for item in reviews {
+      if item is { "head": String(head), .. } &&
         (
           @jsonio.field(item, "prUrl") is Null ||
           (

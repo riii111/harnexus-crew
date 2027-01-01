@@ -144,6 +144,10 @@ class DraftMeasurementFlow(unittest.TestCase):
             self.assertEqual(step["code"], 0, step)
             self.assertEqual(do_name()["code"], 0)
             self.assertEqual((work / "gh-count").read_text().splitlines(), ["1"])
+            if not rollover:
+                rig.write_work("worker-patch.json", json.dumps({"parentThreadId": "caller", "generation": GENERATION, "taskId": "TR1", "workerThreadId": "w1", "eventId": "worker-progress", "changes": {"progress": "Reviewing", "claimed": "In progress"}}))
+                progress = rig.run(["report-patch", "--input", "worker-patch.json"])
+                self.assertEqual(progress["code"], 0, progress)
             rig.sandbox.env["CODEX_THREAD_ID"] = "caller"
             if rollover:
                 result = rig.run(["draft-measurements", "--parent", "caller", "--generation", GENERATION])
@@ -194,6 +198,7 @@ class DraftMeasurementFlow(unittest.TestCase):
             else:
                 self.assertEqual(summary["counts"]["match"], 1, summary)
                 self.assertEqual(summary["counts"]["preauthorizedBefore" if authorized else "noPermissionBefore"], 1, summary)
+                self.assertEqual(summary["cost"]["storedObservations"], 2 if second_head else 1, summary)
             expected_calls = 2 if second_head else 1
             self.assertEqual(summary["cost"]["apiAttempts"], expected_calls, summary)
             self.assertEqual((work / "gh-count").read_text().splitlines(), ["1"] * expected_calls)
