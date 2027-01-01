@@ -68,14 +68,16 @@ fn record_draft_measurement(
     } else {
       Json::null()
     },
-    "target": if caller == parent {
-      @jsonio.field(payload, "target")
-    } else {
-      Json::null()
-    },
   }
   let path = "\{directory}/revision-\{revision.to_int()}.json"
-  let previous = @store.read_json_or_null(path)
+  let previous = match @store.read_json_or_null(path) {
+    Object(fields) => {
+      let normalized = fields.copy()
+      normalized.remove("target") |> ignore
+      Json::object(normalized)
+    }
+    other => other
+  }
   if previous is Null {
     @store.save_json(path, event, exclusive=true) catch {
       _ => ()

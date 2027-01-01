@@ -11,6 +11,18 @@ pub fn state_command(env : @environment.Env) -> Json raise @failure.TaskFailed {
 }
 
 ///|
+pub fn launch_states(
+  env : @environment.Env,
+) -> Array[Json] raise @failure.TaskFailed {
+  let listed : Array[Json] = []
+  for directory in list_subdirectories(@path.join([env.state_root(), "launch"])) {
+    let path = @path.join([directory, "state.json"])
+    listed.push(@store.read_json_or_null(path))
+  }
+  listed
+}
+
+///|
 pub async fn autonomy_state_command(
   env : @environment.Env,
   parent : String,

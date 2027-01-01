@@ -63,12 +63,9 @@ async fn observe_draft_worker_in(
   worker : String,
   run : Query,
 ) -> Unit raise @failure.TaskFailed {
-  let raw = @status.state_command(env)
-  guard raw is Object(records) else { return }
   let own : Array[Json] = []
-  for path, record in records {
-    if path.has_suffix("/state.json") &&
-      @jsonio.field(record, "threadId") == Json::string(worker) &&
+  for record in @status.launch_states(env) {
+    if @jsonio.field(record, "threadId") == Json::string(worker) &&
       @jsonio.field(record, "draftMeasurementVersion") == Json::number(2) {
       own.push(record)
     }
@@ -86,6 +83,35 @@ async fn observe_draft_worker_in(
     start > 0 else {
     return
   }
+  let sessions = @status.autonomy_state_in(env, parent, generation, _ => None)
+  guard @jsonio.field(sessions, "sessions") is Array(items) else { return }
+  let launches = items.filter(s => {
+    s is { "kind": "launch", "taskId": String(t), "autonomyBound": True, .. } &&
+    t == task
+  })
+  guard launches
+    is [{ "threadId": String(w), "pending": Null, "recordConflict": False, .. }] &&
+    w == worker else {
+    return
+  }
+  if !items.any(item => {
+      item
+      is {
+        "kind": "review",
+        "taskId": String(t),
+        "workerThreadId": String(w),
+        "head": String(head),
+        "pending": Null,
+        "autonomyBound": True,
+        "recordConflict": False,
+        ..
+      } &&
+      t == task &&
+      w == worker &&
+      commit_id(Json::string(head))
+    }) {
+    return
+  }
   let registration = run(["harnexus", "autonomy", "status", parent], None)
   guard registration
     is {
@@ -100,17 +126,6 @@ async fn observe_draft_worker_in(
     repos.all(r => r is String(_)) else {
     return
   }
-  let sessions = @status.autonomy_state_in(env, parent, generation, _ => None)
-  guard @jsonio.field(sessions, "sessions") is Array(items) else { return }
-  let launches = items.filter(s => {
-    s is { "kind": "launch", "taskId": String(t), "autonomyBound": True, .. } &&
-    t == task
-  })
-  guard launches
-    is [{ "threadId": String(w), "pending": Null, "recordConflict": False, .. }] &&
-    w == worker else {
-    return
-  }
   let watches = run(["harnexus-crew", "watch", "--status"], None)
   guard watches is { "prs": Array(entries), .. } &&
     entries.all(e => {
@@ -118,25 +133,30 @@ async fn observe_draft_worker_in(
     }) else {
     return
   }
-  for entry in entries {
-    guard entry
-      is {
-        "pr": String(url),
-        "worker": String(w),
-        "status": String("watching" | "draft"),
-        "handingOver": False,
-        ..
-      } &&
-      w == worker &&
-      @pull_request.authorized_url(url, repos.map(@jsonio.as_text)) &&
-      entries
-      .filter(e => {
-        @jsonio.as_text(@jsonio.field(e, "pr")).to_lower() == url.to_lower()
-      })
-      .length() ==
-      1 else {
-      continue
-    }
+  let eligible = entries.filter(entry => {
+    entry
+    is {
+      "pr": String(url),
+      "worker": String(w),
+      "status": String("watching" | "draft"),
+      "handingOver": False,
+      ..
+    } &&
+    w == worker &&
+    @pull_request.authorized_url(url, repos.map(@jsonio.as_text)) &&
+    entries
+    .filter(e => {
+      @jsonio.as_text(@jsonio.field(e, "pr")).to_lower() == url.to_lower()
+    })
+    .length() ==
+    1
+  })
+  if eligible.is_empty() {
+    return
+  }
+  let (_, raw) = @status.report_launches(env, parent, generation, task)
+  for entry in eligible {
+    guard entry is { "pr": String(url), .. } else { continue }
     let heads : Set[String] = Set([])
     for item in items {
       if item
@@ -258,12 +278,6 @@ async fn observe_draft_pr(
       let after_watches = run(["harnexus-crew", "watch", "--status"], None) catch {
         _ => Json::null()
       }
-      let after_registration = run(
-        ["harnexus", "autonomy", "status", parent],
-        None,
-      ) catch {
-        _ => Json::null()
-      }
       let after_sessions = @status.autonomy_state_in(env, parent, generation, _ => {
         None
       }) catch {
@@ -277,8 +291,7 @@ async fn observe_draft_pr(
       })() catch {
         _ => false
       }
-      let sources_stable = after_registration == registration &&
-        !(after_watches is Null) &&
+      let sources_stable = !(after_watches is Null) &&
         launch_unchanged &&
         candidate_watch_snapshot(watches, sessions, Some(task)) ==
         candidate_watch_snapshot(after_watches, after_sessions, Some(task)) &&

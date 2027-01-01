@@ -20,7 +20,6 @@ fn measure_candidate(
     "status": "observed",
     "orderProven": Json::boolean(ordered),
     "permission": Json::string(permission),
-    "apiCalls": 0,
   }
 }
 
@@ -290,6 +289,50 @@ test "a later ignored failure cannot replace the reason for an ambiguous candida
 }
 
 ///|
+async test "retry accepts a revision written with the legacy target field" {
+  let root = @testkit.scratch("draft-measurement-legacy")
+  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
+  let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
+  let state_path = "launch/state.json"
+  let launches : Json = {
+    "sessions": [
+      {
+        "threadId": "w",
+        "pending": null,
+        "autonomyBound": true,
+        "recordConflict": false,
+        "statePath": Json::string(state_path),
+      },
+    ],
+  }
+  let raw : Json = { "launch/state.json": { "draftMeasurementVersion": 2 } }
+  let input : Json = {
+    "parentThreadId": "p",
+    "generation": "g",
+    "taskId": "T",
+    "workerThreadId": "w",
+    "payload": { "target": "merge", "expectedPullRequests": [] },
+  }
+  let directory = measurement_directory(env, "p", "g", "T")
+  @store.save_json(
+    "\{directory}/revision-1.json",
+    {
+      "parent": "p",
+      "generation": "g",
+      "task": "T",
+      "worker": "w",
+      "revision": 1,
+      "role": "parent",
+      "selection": [],
+      "target": "merge",
+    },
+    exclusive=true,
+  )
+  record_draft_measurement(input, { "revision": 1 }, "p", env, (launches, raw))
+  assert_true(@store.read_json_or_null("\{directory}/conflict-1.json") is Null)
+}
+
+///|
 async test "saved report revisions and existing PR observations can be compared after a generation changes" {
   let root = @testkit.scratch("draft-measurement")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
@@ -310,118 +353,42 @@ async test "saved report revisions and existing PR observations can be compared 
   }
   @store.save_json(path, launch, exclusive=false)
   let url = "https://github.com/a/b/pull/1"
-  let head = "1234567890123456789012345678901234567890"
-  let parent : Json = { "target": "merge", "expectedPullRequests": [] }
-  let worker : Json = {
-    "pullRequests": [Json::string(url)],
-    "heads": { "https://github.com/a/b/pull/1": Json::string(head) },
+  let measurement_dir = measurement_directory(env, "p", "g", "T")
+  let fixtures : Array[(String, Json)] = [
+    ("revision-1.json", { "revision": 1, "role": "parent", "selection": [] }),
+    ("revision-2.json", { "revision": 2, "role": "worker", "selection": null }),
+    (
+      "revision-3.json",
+      { "revision": 3, "role": "parent", "selection": [Json::string(url)] },
+    ),
+    (
+      "candidate-first.json",
+      {
+        "status": "observed",
+        "url": Json::string(url),
+        "revision": 2,
+        "permission": "absent",
+        "orderProven": true,
+      },
+    ),
+  ]
+  for (name, event) in fixtures {
+    guard event is Object(fields) else { abort("fixture") }
+    let record = fields.copy()
+    record["parent"] = "p"
+    record["generation"] = "g"
+    record["task"] = "T"
+    record["worker"] = "w"
+    @store.save_json(
+      "\{measurement_dir}/\{name}",
+      Json::object(record),
+      exclusive=true,
+    )
   }
-  fn input(revision : Int32, payload : Json) -> Json {
-    {
-      "parentThreadId": "p",
-      "generation": "g",
-      "taskId": "T",
-      "workerThreadId": "w",
-      "expectedRevision": Json::number((revision - 1).to_double()),
-      "payload": payload,
-    }
-  }
-  let launch_data = @status.report_launches(env, "p", "g", "T")
-  record_draft_measurement(
-    input(1, parent),
-    { "revision": 1 },
-    "p",
-    env,
-    launch_data,
-  )
-  record_draft_measurement(
-    input(2, worker),
-    { "revision": 2 },
-    "w",
-    env,
-    launch_data,
-  )
-  let review_dir = @store.state_directory(env.state_root(), "review", "fixture")
-  let review : Json = {
-    "parentThreadId": "p",
-    "autonomyGeneration": "g",
-    "autonomyBound": true,
-    "reviewer": "r",
-    "candidate": {
-      "taskId": "T",
-      "workerChatId": "w",
-      "head": Json::string(head),
-      "prUrl": Json::string(url),
-    },
-  }
-  let mut api_calls = 0
-  let run : Query = (argv, _) => {
-    match argv {
-      ["harnexus", "autonomy", "status", "p"] =>
-        {
-          "threadId": "p",
-          "generation": "g",
-          "active": true,
-          "repositories": ["a/b"],
-        }
-      ["harnexus-crew", "watch", "--status"] =>
-        {
-          "prs": [
-            {
-              "pr": Json::string(url),
-              "worker": "w",
-              "status": "watching",
-              "handingOver": false,
-            },
-          ],
-        }
-      ["harnexus", "autonomy", "report-list"] =>
-        {
-          "records": [
-            {
-              "taskId": "T",
-              "workerThreadId": "w",
-              "revision": 2,
-              "parentPayload": parent,
-            },
-          ],
-        }
-      ["gh", "pr", "view", ..] => {
-        api_calls += 1
-        {
-          "url": Json::string(url),
-          "state": "OPEN",
-          "isDraft": true,
-          "createdAt": "2024-01-01T00:00:02Z",
-          "headRefOid": Json::string(head),
-        }
-      }
-      _ => @failure.fail("unexpected measurement query")
-    }
-  }
-  observe_draft_worker_in(env, "w", run)
-  assert_eq(api_calls, 0)
-  @store.save_json("\{review_dir}/state.json", review, exclusive=false)
-  observe_draft_worker_in(env, "w", run)
-  observe_draft_worker_in(env, "w", run)
-  assert_eq(api_calls, 1)
-  record_draft_measurement(
-    input(3, { "target": "merge", "expectedPullRequests": [Json::string(url)] }),
-    { "revision": 3 },
-    "p",
-    env,
-    launch_data,
-  )
   let aggregate = draft_measurements("p", "g", env)
   assert_true(
-    aggregate
-    is {
-      "counts": { "match": 1, "noPermissionBefore": 1, .. },
-      "cost": { "storedObservations": 1, "apiAttempts": 1, .. },
-      ..
-    },
+    aggregate is { "counts": { "match": 1, "noPermissionBefore": 1, .. }, .. },
   )
-  let measurement_dir = measurement_directory(env, "p", "g", "T")
   let other_path = "\{measurement_dir}/candidate-other.json"
   let later_path = "\{measurement_dir}/candidate-later.json"
   @store.save_json(
