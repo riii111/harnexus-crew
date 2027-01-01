@@ -481,6 +481,9 @@ test "merge requires the complete parent and worker PR sets at the observed merg
   }
   let progress : Json = {
     "complete": true,
+    "blocker": "",
+    "questions": [],
+    "nextActor": "none",
     "pullRequests": [Json::string(url)],
     "heads": heads,
   }
@@ -550,4 +553,169 @@ test "merge requires the complete parent and worker PR sets at the observed merg
       [Json::string(url), "https://github.com/a/b/pull/2"],
     ),
   )
+}
+
+///|
+test "finished worker handoff verifies only a clear merge at the declared head" {
+  let url = "https://github.com/a/b/pull/1"
+  let sha = "0123456789abcdef0123456789abcdef01234567"
+  let heads = Json::object(Map::from_array([(url, Json::string(sha))]))
+  let parent : Json = {
+    "target": "merge",
+    "expectedPullRequests": [Json::string(url)],
+    "expectedHeads": heads,
+  }
+  let progress : Json = {
+    "complete": false,
+    "workerFinished": true,
+    "blocker": "",
+    "questions": [],
+    "nextActor": "coordinator",
+    "pullRequests": [Json::string(url)],
+    "heads": heads,
+  }
+  let merged : Json = {
+    "url": Json::string(url),
+    "observation": { "pr": { "state": "MERGED", "head": Json::string(sha) } },
+  }
+  assert_true(
+    @jsonio.field(
+      report_goal_assessment(parent, progress, "worker", [merged]),
+      "verified",
+    )
+    is True,
+  )
+  assert_false(
+    @jsonio.field(
+      report_goal_assessment(parent, progress, null, [merged]),
+      "verified",
+    )
+    is True,
+  )
+  assert_false(
+    @jsonio.field(
+      report_goal_assessment(parent, progress, "worker", []),
+      "verified",
+    )
+    is True,
+  )
+  for
+    (key, value) in [
+      ("workerFinished", Json::null()),
+      ("blocker", Json::string("on hold")),
+      ("nextActor", Json::string("worker")),
+      ("nextActor", Json::string("person")),
+      ("questions", Json::array([Json::string("pending")])),
+      ("heads", Json::object(Map([]))),
+    ] {
+    guard progress is Object(fields) else { abort("fixture") }
+    let changed = fields.copy()
+    changed[key] = value
+    assert_false(
+      @jsonio.field(
+        report_goal_assessment(parent, Json::object(changed), "worker", [merged]),
+        "verified",
+      )
+      is True,
+    )
+  }
+}
+
+///|
+async test "report presents a finished handoff only after the observed merge" {
+  let url = "https://github.com/a/b/pull/1"
+  let sha = "0123456789abcdef0123456789abcdef01234567"
+  let heads = Json::object(Map::from_array([(url, Json::string(sha))]))
+  guard test_report_progress() is Object(base) else { abort("fixture") }
+  let progress = base.copy()
+  progress["complete"] = false
+  progress["workerFinished"] = true
+  progress["pullRequests"] = [Json::string(url)]
+  progress["heads"] = heads
+  let record : Json = {
+    "taskId": "T",
+    "workerThreadId": "w",
+    "revision": 2,
+    "updatedAt": "2026-12-23T01:00:00Z",
+    "parentPayload": {
+      "title": "Task",
+      "goal": "Merge",
+      "target": "merge",
+      "expectedPullRequests": [Json::string(url)],
+      "expectedHeads": heads,
+    },
+    "workerPayload": Json::object(progress),
+  }
+  let sessions : Json = {
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
+    "sessions": [
+      {
+        "kind": "launch",
+        "taskId": "T",
+        "threadId": "w",
+        "statePath": "one",
+        "pendingPath": "pending",
+        "pending": null,
+        "autonomyBound": true,
+        "recordConflict": false,
+      },
+    ],
+  }
+  let raw : Json = {
+    "one": {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "request": { "taskId": "T", "completionTarget": "merge" },
+    },
+  }
+  for state in ["OPEN", "MERGED"] {
+    let report = work_reports_in(
+      Some("p"),
+      Some("g"),
+      Some("T"),
+      (argv, _) => {
+        match argv {
+          ["harnexus", "autonomy", "status", "p"] => report_registration()
+          ["gh-loupe", "pr", "overview", _] =>
+            {
+              "schemaVersion": 1,
+              "data": {
+                "pullRequest": {
+                  "url": Json::string(url),
+                  "state": Json::string(state),
+                  "headRefOid": Json::string(sha),
+                  "mergeStateStatus": "CLEAN",
+                  "isDraft": false,
+                },
+                "checks": {
+                  "required": 1,
+                  "passed": 1,
+                  "pending": 0,
+                  "failed": 0,
+                  "all": { "total": 1, "passed": 1, "pending": 0, "failed": 0 },
+                },
+                "reviewThreads": { "unresolved": 0 },
+              },
+            }
+          ["gh-loupe", "pr", "reviews", _] =>
+            { "schemaVersion": 1, "data": { "reviews": [] } }
+          _ => @failure.fail("unexpected query")
+        }
+      },
+      (_, _) => sessions,
+      () => raw,
+      _ => @failure.fail("unexpected review"),
+      load_reports=(_, _) => Some([record]),
+    )
+    guard report is { "tasks": [item], .. } else { abort("missing task") }
+    assert_eq(
+      @jsonio.field(@jsonio.field(item, "completion"), "verified"),
+      Json::boolean(state == "MERGED"),
+    )
+    assert_eq(
+      @jsonio.field(item, "nextActor"),
+      Json::string(if state == "MERGED" { "none" } else { "coordinator" }),
+    )
+  }
 }

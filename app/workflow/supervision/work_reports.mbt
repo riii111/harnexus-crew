@@ -515,7 +515,14 @@ async fn work_reports_in(
       } else {
         null
       },
-      "nextActor": report_value(progress_payload, "nextActor", "unknown"),
+      "nextActor": if @jsonio.field(assessment, "verified") is True &&
+        @jsonio.field(parent_payload, "target") == Json::string("merge") &&
+        @jsonio.field(progress_payload, "workerFinished") is True &&
+        @jsonio.field(progress_payload, "complete") is False {
+        "none"
+      } else {
+        report_value(progress_payload, "nextActor", "unknown")
+      },
       "updatedAt": @jsonio.field(saved_report, "updatedAt"),
       "completion": {
         "target": report_value(parent_payload, "target", "unknown"),

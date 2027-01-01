@@ -112,8 +112,16 @@ async fn launch_locked(
   let fields = request.build_worker_fields(ctx.probe)
 
   let report_prompt = match request.report {
-    Some(report) =>
-      "\n親が明示した作業報告の目標: \{report.stringify()}\n"
+    Some(report) => {
+      let handoff = if args.autonomy_generation is Some(_) &&
+        @jsonio.field(report, "target") == Json::string("merge") {
+        "親のマージだけを残して担当の作業が終わる場合の報告は、https://github.com/riii111/harnexus-crew/blob/main/docs/work-reports.md の workerFinished を参照する。\n"
+      } else {
+        ""
+      }
+      "\n親が明示した作業報告の目標: \{report.stringify()}\n" +
+      handoff
+    }
     None => ""
   }
 

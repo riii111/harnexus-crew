@@ -6,13 +6,13 @@ from harness.rig import with_rig
 
 
 class ReportPatch(unittest.TestCase):
-    def exercise(self, body, actor="w", parent_only=False):
+    def exercise(self, body, actor="w", parent_only=False, target="draft_pr"):
         launch = {"threadId": "w", "parentThreadId": "p", "autonomyGeneration": "g", "autonomyBound": True,
-                  "request": {"taskId": "T", "completionTarget": "draft_pr"}}
+                  "request": {"taskId": "T", "completionTarget": target}}
         progress = {"progress": "working", "artifacts": [], "validation": [], "blocker": "", "nextActor": "worker",
                     "claimed": "working", "complete": False, "questions": [], "pullRequests": [], "heads": {}}
         record = {"taskId": "T", "revision": 1, "workerThreadId": "w",
-                  "parentPayload": {"title": "Task", "goal": "Build", "target": "draft_pr", "expectedPullRequests": []},
+                  "parentPayload": {"title": "Task", "goal": "Build", "target": target, "expectedPullRequests": []},
                   "workerPayload": progress}
         patch = {"parentThreadId": "p", "generation": "g", "taskId": "T", "workerThreadId": "w",
                  "eventId": "e1", "changes": {"progress": "waiting"}}
@@ -51,6 +51,31 @@ esac
             return body(rig, record, patch)
 
         return with_rig(fields, run).result
+
+    def test_finished_handoff_is_explicit_and_later_patch_clears_it(self):
+        def run(rig, record, patch):
+            work = Path(rig.sandbox.cwd)
+            patch["handoff"] = True
+            patch["workerFinished"] = True
+            rig.write_work("patch.json", json.dumps(patch))
+            first = rig.run(["report-patch", "--input", "patch.json"])
+            writes = [json.loads(line) for line in (work / "writes").read_text().splitlines()]
+            record["workerPayload"] = writes[0]["payload"]
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch.pop("handoff")
+            patch.pop("workerFinished")
+            patch["eventId"] = "e2"
+            rig.write_work("second.json", json.dumps(patch))
+            second = rig.run(["report-patch", "--input", "second.json"])
+            writes = [json.loads(line) for line in (work / "writes").read_text().splitlines()]
+            return first, second, writes
+        first, second, writes = self.exercise(run, target="merge")
+        self.assertEqual(first["code"], 0, first)
+        self.assertEqual(second["code"], 0, second)
+        self.assertTrue(writes[0]["payload"]["workerFinished"])
+        self.assertFalse(writes[0]["payload"]["complete"])
+        self.assertEqual(writes[0]["payload"]["nextActor"], "coordinator")
+        self.assertNotIn("workerFinished", writes[1]["payload"])
 
     def test_partial_worker_and_parent_use_one_list_and_preserve_fields(self):
         for actor in ["w", "p"]:
@@ -121,6 +146,27 @@ esac
         first, second, writes = self.exercise(run)
         self.assertEqual(json.loads(first["stdout"])["status"], "conflict")
         self.assertNotEqual(second["code"], 0, second)
+        self.assertIn("retry is unsafe", second["stderr"])
+        self.assertEqual(len(writes), 1)
+
+    def test_progress_retry_stops_if_worker_finishes_during_conflict(self):
+        def run(rig, record, patch):
+            work = Path(rig.sandbox.cwd)
+            record["workerPayload"]["nextActor"] = "coordinator"
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            (work / "mode").write_text("conflict")
+            first = rig.run(["report-patch", "--input", "patch.json"])
+            record["workerPayload"]["workerFinished"] = True
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch["eventId"] = "e2"
+            rig.write_work("patch.json", json.dumps(patch))
+            (work / "mode").write_text("success")
+            second = rig.run(["report-patch", "--input", "patch.json", "--retry"])
+            return first, second, (work / "writes").read_text().splitlines()
+        first, second, writes = self.exercise(run, target="merge")
+        self.assertEqual(json.loads(first["stdout"])["status"], "conflict")
+        self.assertNotEqual(second["code"], 0, second)
+        self.assertIn("retry is unsafe", second["stderr"])
         self.assertEqual(len(writes), 1)
 
     def test_changed_assignment_stops_unknown_recovery(self):

@@ -54,7 +54,7 @@ fn report_questions(value : Json) -> Bool {
 fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
   let fields = [
     "progress", "artifacts", "validation", "blocker", "nextActor", "claimed", "complete",
-    "questions", "pullRequests", "heads", "researchResult", "implementation",
+    "questions", "pullRequests", "heads", "researchResult", "implementation", "workerFinished",
   ]
   guard report_fields(value, fields) &&
     value
@@ -78,6 +78,7 @@ fn report_progress_fields(value : Json, repositories : Array[String]) -> Bool {
     report_text_array(@jsonio.field(value, "artifacts")) &&
     report_text_array(@jsonio.field(value, "validation")) &&
     report_questions(@jsonio.field(value, "questions")) &&
+    @jsonio.field(value, "workerFinished") is (Null | True | False) &&
     prs.all(pr => {
       pr is String(url) && @pull_request.authorized_url(url, repositories)
     }) else {
