@@ -253,6 +253,43 @@ test "a later failure for the selected PR does not erase its earlier observed ca
 }
 
 ///|
+test "a later ignored failure cannot replace the reason for an ambiguous candidate" {
+  let url = "https://github.com/a/b/pull/1"
+  let events = [
+    measure_event(1, "parent", []),
+    measure_event(2, "parent", [Json::string(url)]),
+  ]
+  let earlier = measure_candidate(1, url, "verified")
+  let other : Json = {
+    "status": "unconfirmed",
+    "url": "https://github.com/a/b/pull/2",
+    "reason": "pr_details_unavailable",
+  }
+  let later : Json = {
+    "status": "unconfirmed",
+    "url": Json::string(url),
+    "selectionBeforeRevision": 2,
+    "reason": "pr_changed_or_not_draft",
+  }
+  for evidence in [[earlier, other, later], [earlier, later, other]] {
+    let result = measurement_result("T", events, evidence, false)
+    assert_true(
+      result
+      is {
+        "comparison": "unconfirmed",
+        "reason": "pr_details_unavailable",
+        "candidateReasons": [
+          "pr_changed_or_not_draft",
+          "pr_details_unavailable",
+        ],
+        ..
+      },
+      msg=result.stringify(),
+    )
+  }
+}
+
+///|
 async test "saved report revisions and existing PR observations can be compared after a generation changes" {
   let root = @testkit.scratch("draft-measurement")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
@@ -370,6 +407,51 @@ async test "saved report revisions and existing PR observations can be compared 
       ..
     },
   )
+  let measurement_dir = measurement_directory(env, "p", "g", "T")
+  let other_path = "\{measurement_dir}/candidate-other.json"
+  let later_path = "\{measurement_dir}/candidate-later.json"
+  @store.save_json(
+    other_path,
+    {
+      "parent": "p",
+      "generation": "g",
+      "task": "T",
+      "worker": "w",
+      "status": "unconfirmed",
+      "url": "https://github.com/a/b/pull/2",
+      "reason": "pr_details_unavailable",
+    },
+    exclusive=true,
+  )
+  @store.save_json(
+    later_path,
+    {
+      "parent": "p",
+      "generation": "g",
+      "task": "T",
+      "worker": "w",
+      "status": "unconfirmed",
+      "url": Json::string(url),
+      "selectionBeforeRevision": 3,
+      "reason": "pr_changed_or_not_draft",
+    },
+    exclusive=true,
+  )
+  let failures = draft_measurements("p", "g", env)
+  assert_true(
+    failures
+    is {
+      "reasons": { "pr_details_unavailable": 1, .. },
+      "candidateReasons": {
+        "pr_details_unavailable": 1,
+        "pr_changed_or_not_draft": 1,
+        ..
+      },
+      ..
+    },
+  )
+  @store.remove_record(other_path)
+  @store.remove_record(later_path)
   let next = draft_measurements("p", "other", env)
   assert_true(next is { "tasks": [], .. })
   for

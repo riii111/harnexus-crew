@@ -262,13 +262,16 @@ pub async fn draft_measurements(
       }
       reasons[reason] = Json::number(count + 1)
     }
-    if @jsonio.field(item, "candidateReason") is String(reason) &&
-      !reason.is_empty() {
-      let count = match candidate_reasons.get(reason) {
-        Some(Number(n, ..)) => n
-        _ => 0.0
+    if @jsonio.field(item, "candidateReasons") is Array(items) {
+      for entry in items {
+        if entry is String(reason) && !reason.is_empty() {
+          let count = match candidate_reasons.get(reason) {
+            Some(Number(n, ..)) => n
+            _ => 0.0
+          }
+          candidate_reasons[reason] = Json::number(count + 1)
+        }
       }
-      candidate_reasons[reason] = Json::number(count + 1)
     }
   }
   {
@@ -399,8 +402,8 @@ fn measurement_result(
     }
   }
   let mut candidate_invalid = false
-  let mut candidate_failure = "candidate_unavailable"
-  let mut has_failure = false
+  let failures : Set[String] = Set([])
+  let blocking_failures : Set[String] = Set([])
   for candidate in candidates {
     if !(candidate
       is {
@@ -415,11 +418,11 @@ fn measurement_result(
       at >= 0 &&
       at <= 2147483647 &&
       at.to_int().to_double() == at) {
-      has_failure = true
-      if @jsonio.field(candidate, "reason") is String(reason) &&
-        !reason.is_empty() {
-        candidate_failure = reason
+      let failure = match @jsonio.field(candidate, "reason") {
+        String(reason) if !reason.is_empty() => reason
+        _ => "candidate_unavailable"
       }
+      failures.add(failure)
       let later_same = before &&
         selected is Some(chosen) &&
         candidate
@@ -435,8 +438,16 @@ fn measurement_result(
         r.to_int().to_double() == r
       if !later_same {
         candidate_invalid = true
+        blocking_failures.add(failure)
       }
     }
+  }
+  let all_failures = failures.to_array()
+  all_failures.sort_by(String::lexical_compare)
+  let blocking = blocking_failures.to_array()
+  blocking.sort_by(String::lexical_compare)
+  if all_failures.is_empty() && urls.is_empty() {
+    all_failures.push("candidate_not_observed")
   }
   let comparison = if conflict || selection_invalid {
     "unconfirmed"
@@ -472,7 +483,7 @@ fn measurement_result(
   } else if selected is None {
     "selection_not_observed"
   } else if candidate_invalid {
-    candidate_failure
+    blocking[0]
   } else if urls.is_empty() {
     "candidate_not_observed"
   } else if urls.length() != 1 {
@@ -505,14 +516,13 @@ fn measurement_result(
     "timing": Json::string(timing),
     "candidateStatus": Json::string(candidate_status),
     "candidateReason": Json::string(
-      if has_failure {
-        candidate_failure
-      } else if urls.is_empty() {
-        "candidate_not_observed"
-      } else {
+      if all_failures.is_empty() {
         ""
+      } else {
+        all_failures[0]
       },
     ),
+    "candidateReasons": Json::array(all_failures.map(Json::string)),
     "selectionStatus": Json::string(selection_status),
   }
 }
