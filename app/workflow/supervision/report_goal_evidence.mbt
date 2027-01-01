@@ -91,7 +91,14 @@ fn report_goal_assessment(
   let mut reason = "目標に対応する根拠が不足しています"
   let mut evidence : Json = Json::null()
 
-  if @jsonio.field(progress, "complete") is True {
+  let finished_handoff = target == Json::string("merge") &&
+    worker is String(_) &&
+    @jsonio.field(progress, "workerFinished") is True &&
+    @jsonio.field(progress, "complete") is False &&
+    @jsonio.field(progress, "nextActor") == Json::string("coordinator") &&
+    @jsonio.field(progress, "blocker") == Json::string("") &&
+    @jsonio.field(progress, "questions") == Json::array([])
+  if @jsonio.field(progress, "complete") is True || finished_handoff {
     match target {
       String("research") => {
         let result = @jsonio.field(progress, "researchResult")
@@ -181,7 +188,10 @@ fn report_goal_assessment(
         }
       }
       String("merge") =>
-        if @jsonio.field(parent, "expectedPullRequests") is Array(expected) &&
+        if @jsonio.field(progress, "blocker") == Json::string("") &&
+          @jsonio.field(progress, "questions") == Json::array([]) &&
+          @jsonio.field(progress, "nextActor") is String("coordinator" | "none") &&
+          @jsonio.field(parent, "expectedPullRequests") is Array(expected) &&
           !expected.is_empty() &&
           @jsonio.field(progress, "pullRequests") is Array(claimed) &&
           expected.length() == claimed.length() &&

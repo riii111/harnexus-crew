@@ -13,7 +13,7 @@ pub async fn report_patch(
   }
   guard report_fields(input, [
       "parentThreadId", "generation", "taskId", "workerThreadId", "eventId", "changes",
-      "handoff",
+      "handoff", "workerFinished",
     ]) &&
     input
     is {
@@ -45,13 +45,22 @@ pub async fn report_patch(
         ]
       },
     ) &&
-    @jsonio.field(input, "handoff") is (Null | True | False) else {
+    @jsonio.field(input, "handoff") is (Null | True | False) &&
+    @jsonio.field(input, "workerFinished") is (Null | True | False) else {
     @failure.fail("invalid report patch")
   }
   if @jsonio.field(input, "handoff") is True &&
     (caller == parent || changes.contains("nextActor")) {
     @failure.fail(
       "handoff requires a worker and cannot be combined with nextActor",
+    )
+  }
+  if @jsonio.field(input, "workerFinished") is True &&
+    !(@jsonio.field(input, "handoff") is True &&
+    caller != parent &&
+    !changes.contains("complete")) {
+    @failure.fail(
+      "workerFinished requires a worker handoff without a completion change",
     )
   }
   @store.with_lock(@path.dirname(journal_path), @path.basename(journal_path), () => {
@@ -92,6 +101,11 @@ pub async fn report_patch(
           @jsonio.field(record, "workerThreadId") == worker &&
           @jsonio.field(record, "revision") is Number(_, ..) else {
           @failure.fail("saved report or worker unavailable")
+        }
+        if @jsonio.field(input, "workerFinished") is True &&
+          @jsonio.field(@jsonio.field(record, "parentPayload"), "target") !=
+          Json::string("merge") {
+          @failure.fail("workerFinished requires a merge target")
         }
         let launch_data = @status.report_launches(env, parent, generation, task)
         let launch_snapshot = report_session_snapshot(
@@ -145,8 +159,19 @@ pub async fn report_patch(
         for key, value in changes {
           progress[key] = value
         }
+        if @jsonio.field(input, "workerFinished") is True &&
+          progress.get("complete") != Some(Json::boolean(false)) {
+          @failure.fail("workerFinished requires complete: false")
+        }
         if @jsonio.field(input, "handoff") is True {
           progress["nextActor"] = "coordinator"
+        }
+        if caller != parent {
+          // 担当が再び更新した後に古い終了申告を使わないため、引き継ぎ時だけ記録する。
+          progress.remove("workerFinished") |> ignore
+          if @jsonio.field(input, "workerFinished") is True {
+            progress["workerFinished"] = true
+          }
         }
         let prepared : Json = {
           "parentThreadId": Json::string(parent),

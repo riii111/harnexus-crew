@@ -52,6 +52,37 @@ esac
 
         return with_rig(fields, run).result
 
+    def test_finished_handoff_is_explicit_and_later_patch_clears_it(self):
+        def run(rig, record, patch):
+            work = Path(rig.sandbox.cwd)
+            record["parentPayload"]["target"] = "merge"
+            launch = Path(rig.sandbox.root, "state/harnexus-crew/launch/key/state.json")
+            current = json.loads(launch.read_text())
+            current["request"]["completionTarget"] = "merge"
+            launch.write_text(json.dumps(current))
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch["handoff"] = True
+            patch["workerFinished"] = True
+            rig.write_work("patch.json", json.dumps(patch))
+            first = rig.run(["report-patch", "--input", "patch.json"])
+            writes = [json.loads(line) for line in (work / "writes").read_text().splitlines()]
+            record["workerPayload"] = writes[0]["payload"]
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch.pop("handoff")
+            patch.pop("workerFinished")
+            patch["eventId"] = "e2"
+            rig.write_work("second.json", json.dumps(patch))
+            second = rig.run(["report-patch", "--input", "second.json"])
+            writes = [json.loads(line) for line in (work / "writes").read_text().splitlines()]
+            return first, second, writes
+        first, second, writes = self.exercise(run)
+        self.assertEqual(first["code"], 0, first)
+        self.assertEqual(second["code"], 0, second)
+        self.assertTrue(writes[0]["payload"]["workerFinished"])
+        self.assertFalse(writes[0]["payload"]["complete"])
+        self.assertEqual(writes[0]["payload"]["nextActor"], "coordinator")
+        self.assertNotIn("workerFinished", writes[1]["payload"])
+
     def test_partial_worker_and_parent_use_one_list_and_preserve_fields(self):
         for actor in ["w", "p"]:
             def run(rig, record, patch):

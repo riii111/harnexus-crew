@@ -405,6 +405,39 @@ async test "a report is prepared only after the autonomous worker is bound" {
 }
 
 ///|
+async test "merge worker launch points to finished handoff instructions" {
+  for target in ["merge", "draft_pr"] {
+    with_rig(
+      "autonomy-launch-finished-handoff",
+      [@bridge.CallAnswer::new(Done, [("threadId", "child"), ("bound", true)])],
+      rig => {
+        let path = rig.write_launch_file()
+        let request = @jsonio.parse(launch_request_text())
+        guard request is Object(fields) else { abort("fixture") }
+        fields["completionTarget"] = "merge"
+        fields["report"] = {
+          "title": "Task",
+          "goal": "Deliver",
+          "target": Json::string(target),
+          "expectedPullRequests": [],
+        }
+        write_text(path, request.stringify())
+        ignore(
+          launch_in(rig.context([]), launch_args(path, extra=autonomy_options)),
+        )
+        let prompt = @jsonio.as_text(
+          @jsonio.field(value_of(rig.calls[0].2, "arguments"), "prompt"),
+        )
+        assert_eq(
+          prompt.contains("docs/work-reports.md の workerFinished"),
+          target == "merge",
+        )
+      },
+    )
+  }
+}
+
+///|
 async test "explicit resolve recovers the original child receipt, without launching or waking anything" {
   let id = launch_event_id("project\nTR1")
   with_rig(

@@ -4,9 +4,11 @@ pub async fn report_write(
   env : @environment.Env,
   which~ : (String) -> String?,
 ) -> Json raise @failure.TaskFailed {
-  report_write_value(
-    report_write_result_env(@store.read_regular_json(path), env, which~),
-  )
+  let input = @store.read_regular_json(path)
+  if @jsonio.field(@jsonio.field(input, "payload"), "workerFinished") is True {
+    @failure.fail("workerFinished requires an explicit report-patch handoff")
+  }
+  report_write_value(report_write_result_env(input, env, which~))
 }
 
 ///|
