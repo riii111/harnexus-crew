@@ -18,6 +18,7 @@ fn record_draft_measurement(
   answer : Json,
   caller : String,
   env : @environment.Env,
+  launch_data : (Json, Json),
 ) -> Unit raise @failure.TaskFailed {
   let started = @env.now().to_double()
   guard input
@@ -34,7 +35,7 @@ fn record_draft_measurement(
     revision.to_int().to_double() == revision else {
     return
   }
-  let (launches, raw) = @status.report_launches(env, parent, generation, task)
+  let (launches, raw) = launch_data
   guard @jsonio.field(launches, "sessions") is [launch] &&
     launch
     is {
@@ -370,19 +371,8 @@ fn measurement_result(
   let mut before = false
   let mut permission = "absent"
   for candidate in candidates {
-    if candidate
-      is {
-        "url": String(url),
-        "status": "observed",
-        "revision": Number(at, ..),
-        "permission": String("verified" | "unverified" | "absent"),
-        "orderProven": True
-        | False,
-        ..
-      } &&
-      at >= 0 &&
-      at <= 2147483647 &&
-      at.to_int().to_double() == at {
+    if valid_measurement_candidate(candidate) &&
+      candidate is { "url": String(url), "revision": Number(at, ..), .. } {
       urls.add(url.to_lower())
       if selected is Some(chosen) &&
         url.to_lower() == chosen &&
@@ -405,19 +395,7 @@ fn measurement_result(
   let failures : Set[String] = Set([])
   let blocking_failures : Set[String] = Set([])
   for candidate in candidates {
-    if !(candidate
-      is {
-        "url": String(_),
-        "status": "observed",
-        "revision": Number(at, ..),
-        "permission": String("verified" | "unverified" | "absent"),
-        "orderProven": True
-        | False,
-        ..
-      } &&
-      at >= 0 &&
-      at <= 2147483647 &&
-      at.to_int().to_double() == at) {
+    if !valid_measurement_candidate(candidate) {
       let failure = match @jsonio.field(candidate, "reason") {
         String(reason) if !reason.is_empty() => reason
         _ => "candidate_unavailable"
@@ -525,4 +503,21 @@ fn measurement_result(
     "candidateReasons": Json::array(all_failures.map(Json::string)),
     "selectionStatus": Json::string(selection_status),
   }
+}
+
+///|
+fn valid_measurement_candidate(candidate : Json) -> Bool {
+  candidate
+  is {
+    "url": String(_),
+    "status": "observed",
+    "revision": Number(at, ..),
+    "permission": String("verified" | "unverified" | "absent"),
+    "orderProven": True
+    | False,
+    ..
+  } &&
+  at >= 0 &&
+  at <= 2147483647 &&
+  at.to_int().to_double() == at
 }

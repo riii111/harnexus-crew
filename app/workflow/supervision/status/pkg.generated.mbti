@@ -16,6 +16,10 @@ pub async fn environment_command(@environment.Env) -> @json.Json
 
 pub fn issue_state(@environment.Env, String) -> @json.Json raise @failure.TaskFailed
 
+pub fn launch_records_for_task(@json.Json, String) -> @json.Json raise @failure.TaskFailed
+
+pub fn launch_states(@environment.Env) -> Array[@json.Json] raise @failure.TaskFailed
+
 pub fn report_launches(@environment.Env, String, String, String) -> (@json.Json, @json.Json) raise @failure.TaskFailed
 
 pub fn state_command(@environment.Env) -> @json.Json raise @failure.TaskFailed

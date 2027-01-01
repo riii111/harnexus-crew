@@ -82,21 +82,26 @@ async fn report_write_result_env(
   }
 
   let mut initial_launches = launches
+  let mut measurement_launches : (Json, Json)? = None
   let result = report_write_result_in(input, caller, run, (
     parent,
     generation,
     task,
   ) => {
-    match initial_launches {
+    let value = match initial_launches {
       Some(value) => {
         initial_launches = None
         value
       }
       None => @status.report_launches(env, parent, generation, task)
     }
+    if measurement_launches is None {
+      measurement_launches = Some(value)
+    }
+    value
   })
-  if result is Written(answer) {
-    record_draft_measurement(input, answer, caller, env) catch {
+  if result is Written(answer) && measurement_launches is Some(launch_data) {
+    record_draft_measurement(input, answer, caller, env, launch_data) catch {
       _ => ()
     }
   }

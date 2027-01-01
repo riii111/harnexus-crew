@@ -37,6 +37,37 @@ pub fn report_launches(
 }
 
 ///|
+pub fn launch_records_for_task(
+  sessions : Json,
+  task : String,
+) -> Json raise @failure.TaskFailed {
+  guard @jsonio.field(sessions, "sessions") is Array(items) else {
+    @failure.fail("launch records unavailable")
+  }
+  let raw : Map[String, Json] = Map([])
+  for item in items {
+    guard item
+      is {
+        "kind": "launch",
+        "taskId": String(id),
+        "statePath": String(path),
+        ..
+      } &&
+      id == task else {
+      continue
+    }
+    let directory = @path.dirname(path)
+    for name in list_names(directory) {
+      if name.has_suffix(".json") {
+        let record_path = @path.join([directory, name])
+        raw[record_path] = @store.read_json_or_null(record_path)
+      }
+    }
+  }
+  Json::object(raw)
+}
+
+///|
 pub fn issue_state(
   env : @environment.Env,
   issue : String,
