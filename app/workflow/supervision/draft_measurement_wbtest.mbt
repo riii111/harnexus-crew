@@ -200,6 +200,59 @@ test "missing revisions, absent observations and duplicate evidence are explicit
 }
 
 ///|
+test "a later failure for the selected PR does not erase its earlier observed candidate" {
+  let url = "https://github.com/a/b/pull/1"
+  let earlier = measure_candidate(1, url, "verified")
+  let events = [
+    measure_event(1, "parent", []),
+    measure_event(2, "parent", [Json::string(url)]),
+  ]
+  let later : Json = {
+    "status": "unconfirmed",
+    "url": Json::string(url),
+    "selectionBeforeRevision": 2,
+    "reason": "pr_changed_or_not_draft",
+  }
+  assert_true(
+    measurement_result("T", events, [earlier, later], false)
+    is {
+      "comparison": "match",
+      "timing": "preauthorizedBefore",
+      "candidateReason": "pr_changed_or_not_draft",
+      ..
+    },
+  )
+  let unknown : Json = {
+    "status": "unconfirmed",
+    "url": Json::string(url),
+    "selectionBeforeRevision": null,
+    "reason": "pr_changed_or_not_draft",
+  }
+  assert_true(
+    measurement_result("T", events, [earlier, unknown], false)
+    is { "comparison": "unconfirmed", "timing": "notApplicable", .. },
+  )
+  let other : Json = {
+    "status": "unconfirmed",
+    "url": "https://github.com/a/b/pull/2",
+    "selectionBeforeRevision": 2,
+    "reason": "pr_changed_or_not_draft",
+  }
+  assert_true(
+    measurement_result("T", events, [earlier, other], false)
+    is { "comparison": "unconfirmed", "timing": "notApplicable", .. },
+  )
+  let selection_with_gap = [
+    measure_event(1, "parent", []),
+    measure_event(3, "parent", [Json::string(url)]),
+  ]
+  assert_true(
+    measurement_result("T", selection_with_gap, [earlier, later], false)
+    is { "comparison": "unconfirmed", "timing": "notApplicable", .. },
+  )
+}
+
+///|
 async test "saved report revisions and existing PR observations can be compared after a generation changes" {
   let root = @testkit.scratch("draft-measurement")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))

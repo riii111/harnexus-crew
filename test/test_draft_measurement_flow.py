@@ -21,6 +21,8 @@ if op == "origin":
 elif op == "review-capabilities": out = {"reviewProtocol": 1, "sendProtocol": 1}
 elif op == "report-capabilities": out = {"reportProtocol": 1}
 elif op == "review-register": sys.stdin.read(); out = {"registered": True}
+elif op == "review-status" and os.environ.get("FAKE_AUTONOMY_RETURN"):
+    sys.stdin.read(); out = json.loads(Path(os.environ["FAKE_AUTONOMY_RETURN"]).read_text())
 elif op == "status": out = {"threadId": "caller", "generation": s["generation"], "active": s["active"], "repositories": ["a/b"]}
 elif op == "list": out = [{"threadId": "caller", "generation": s["generation"], "active": s["active"], "repositories": ["a/b"]}]
 elif op == "report-list": sys.stdin.read(); out = {"records": list(s["records"].values())}
@@ -74,7 +76,7 @@ def executable(path, code):
 
 
 class DraftMeasurementFlow(unittest.TestCase):
-    def run_flow(self, review_first, authorized, failure=False, rollover=False, timeout=False):
+    def run_flow(self, review_first, authorized, failure=False, rollover=False, timeout=False, second_head=False):
         launch = inputs("launch-creates-worker")
         review = inputs("review-creates-reviewer")
         launch.update(name=f"draft-flow-{review_first}-{authorized}", argv=[], git=review["git"])
@@ -92,6 +94,8 @@ class DraftMeasurementFlow(unittest.TestCase):
         named = {"match": {"tool": "name_thread"}, "answer": {"outcome": "done"}}
         review_steps = [review["bridge"][0], create_review]
         launch["bridge"] = [create_worker, *(review_steps + [named] if review_first else [named] + review_steps), named]
+        if second_head:
+            launch["bridge"].append({"match": {"tool": "autonomy_send"}, "answer": {"outcome": "done", "threadId": "r1"}})
 
         def exercise(rig):
             root = Path(rig.sandbox.root)
@@ -134,6 +138,26 @@ class DraftMeasurementFlow(unittest.TestCase):
             rig.write_work("patch.json", json.dumps({"parentThreadId": "caller", "generation": GENERATION, "taskId": "TR1", "workerThreadId": "w1", "eventId": "selection", "changes": {"expectedPullRequests": [URL]}}))
             selected = rig.run(["report-patch", "--input", "patch.json"])
             self.assertEqual(selected["code"], 0, selected)
+            if second_head:
+                rig.sandbox.env["CODEX_THREAD_ID"] = "w1"
+                state_result = rig.run(["state", "--request", "review.json", "--compact"])
+                self.assertEqual(state_result["code"], 0, state_result)
+                state = json.loads(state_result["stdout"])
+                receipt = {"parentThreadId": "caller", "generation": GENERATION,
+                    "eventId": state["autonomyReturnEventId"], "requestEventId": state["autonomyEventId"],
+                    "workerThreadId": "w1", "reviewerThreadId": "r1", "taskId": "TR1",
+                    "base": state["base"], "head": state["head"], "verdict": "lgtm",
+                    "findingIds": [], "evidence": "checked", "deliveryOutcome": "done"}
+                receipt_path = work / "review-return.json"
+                receipt_path.write_text(json.dumps(receipt))
+                rig.sandbox.env["FAKE_AUTONOMY_RETURN"] = str(receipt_path)
+                rig.commit("test: candidate 2", "{{home}}/.codex/worktrees/ab12/repo")
+                details["headRefOid"] = rig.run_git("-C", str(repo), "rev-parse", "HEAD")
+                details["isDraft"] = False
+                (work / "gh.json").write_text(json.dumps(details))
+                again = do_review()
+                self.assertEqual(again["code"], 0, again)
+                rig.sandbox.env["CODEX_THREAD_ID"] = "caller"
             status = json.loads((work / "host.json").read_text())
             status["active"] = False
             status["generation"] = "replacement-generation"
@@ -153,8 +177,11 @@ class DraftMeasurementFlow(unittest.TestCase):
             else:
                 self.assertEqual(summary["counts"]["match"], 1, summary)
                 self.assertEqual(summary["counts"]["preauthorizedBefore" if authorized else "noPermissionBefore"], 1, summary)
-            self.assertEqual(summary["cost"]["apiAttempts"], 1, summary)
-            self.assertEqual((work / "gh-count").read_text().splitlines(), ["1"])
+            expected_calls = 2 if second_head else 1
+            self.assertEqual(summary["cost"]["apiAttempts"], expected_calls, summary)
+            self.assertEqual((work / "gh-count").read_text().splitlines(), ["1"] * expected_calls)
+            if second_head:
+                self.assertEqual(summary["candidateReasons"]["pr_changed_or_not_draft"], 1, summary)
         with_rig(launch, exercise)
 
     def test_name_and_review_in_either_order_with_and_without_permission(self):
@@ -169,3 +196,6 @@ class DraftMeasurementFlow(unittest.TestCase):
 
     def test_slow_probe_does_not_change_worker_result_or_retry(self):
         self.run_flow(False, False, timeout=True)
+
+    def test_after_selection_ready_recheck_keeps_preselection_match(self):
+        self.run_flow(False, True, second_head=True)

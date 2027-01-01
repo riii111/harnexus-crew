@@ -211,6 +211,31 @@ async fn observe_draft_pr(
         "elapsedMs": null,
       }
       @store.save_json(probe_path, probe, exclusive=true)
+      let before_query = run(
+        ["harnexus", "autonomy", "report-list"],
+        Some({
+          "parentThreadId": Json::string(parent),
+          "generation": Json::string(generation),
+        }),
+      ) catch {
+        _ => Json::null()
+      }
+      let before_records = match @jsonio.field(before_query, "records") {
+        Array(records) =>
+          records.filter(r => @jsonio.field(r, "taskId") == Json::string(task))
+        _ => []
+      }
+      let selection_before = match before_records {
+        [
+          {
+            "workerThreadId": String(w),
+            "revision": Number(r, ..),
+            "parentPayload": { "expectedPullRequests": Array(selected), .. },
+            ..
+          },
+        ] if w == worker && r > 0 && !selected.is_empty() => Json::number(r)
+        _ => Json::null()
+      }
       let started = @env.now().to_double()
       let fields = "url,state,isDraft,author,createdAt,headRefName,baseRefName,headRefOid,headRepository,headRepositoryOwner"
       let details = run(["gh", "pr", "view", url, "--json", fields], None) catch {
@@ -360,6 +385,7 @@ async fn observe_draft_pr(
         },
         "reason": Json::string(reason),
         "orderProven": Json::boolean(before && sources_stable),
+        "selectionBeforeRevision": selection_before,
         "permission": Json::string(permission),
       }
       @store.save_json(

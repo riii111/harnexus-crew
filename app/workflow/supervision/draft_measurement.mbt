@@ -364,8 +364,8 @@ fn measurement_result(
     }
   }
   let urls : Set[String] = Set([])
-  let mut candidate_invalid = false
-  let mut candidate_failure = "candidate_unavailable"
+  let mut before = false
+  let mut permission = "absent"
   for candidate in candidates {
     if candidate
       is {
@@ -381,11 +381,60 @@ fn measurement_result(
       at <= 2147483647 &&
       at.to_int().to_double() == at {
       urls.add(url.to_lower())
-    } else {
-      candidate_invalid = true
+      if selected is Some(chosen) &&
+        url.to_lower() == chosen &&
+        @jsonio.field(candidate, "orderProven") is True &&
+        at < selected_revision &&
+        !selection_gap &&
+        !selection_invalid &&
+        !conflict {
+        before = true
+        match @jsonio.field(candidate, "permission") {
+          String("verified") => permission = "verified"
+          String("unverified") if permission != "verified" =>
+            permission = "unverified"
+          _ => ()
+        }
+      }
+    }
+  }
+  let mut candidate_invalid = false
+  let mut candidate_failure = "candidate_unavailable"
+  let mut has_failure = false
+  for candidate in candidates {
+    if !(candidate
+      is {
+        "url": String(_),
+        "status": "observed",
+        "revision": Number(at, ..),
+        "permission": String("verified" | "unverified" | "absent"),
+        "orderProven": True
+        | False,
+        ..
+      } &&
+      at >= 0 &&
+      at <= 2147483647 &&
+      at.to_int().to_double() == at) {
+      has_failure = true
       if @jsonio.field(candidate, "reason") is String(reason) &&
         !reason.is_empty() {
         candidate_failure = reason
+      }
+      let later_same = before &&
+        selected is Some(chosen) &&
+        candidate
+        is {
+          "url": String(url),
+          "status": "unconfirmed",
+          "selectionBeforeRevision": Number(r, ..),
+          ..
+        } &&
+        url.to_lower() == chosen &&
+        r >= selected_revision &&
+        r <= 2147483647 &&
+        r.to_int().to_double() == r
+      if !later_same {
+        candidate_invalid = true
       }
     }
   }
@@ -402,33 +451,7 @@ fn measurement_result(
   } else {
     "different"
   }
-  let mut before = false
-  let mut permission = "absent"
-  if selected is Some(url) &&
-    comparison == "match" &&
-    !selection_gap &&
-    !selection_invalid {
-    for candidate in candidates {
-      if candidate
-        is {
-          "url": String(found),
-          "revision": Number(at, ..),
-          "orderProven": True,
-          "status": "observed",
-          ..
-        } &&
-        found.to_lower() == url &&
-        at < selected_revision {
-        before = true
-        match @jsonio.field(candidate, "permission") {
-          String("verified") => permission = "verified"
-          String("unverified") if permission != "verified" =>
-            permission = "unverified"
-          _ => ()
-        }
-      }
-    }
-  }
+  before = before && comparison == "match"
   let timing = if before && permission == "verified" {
     "preauthorizedBefore"
   } else if before && permission == "unverified" {
@@ -482,7 +505,7 @@ fn measurement_result(
     "timing": Json::string(timing),
     "candidateStatus": Json::string(candidate_status),
     "candidateReason": Json::string(
-      if candidate_invalid {
+      if has_failure {
         candidate_failure
       } else if urls.is_empty() {
         "candidate_not_observed"
