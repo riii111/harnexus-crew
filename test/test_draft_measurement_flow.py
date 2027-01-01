@@ -69,6 +69,11 @@ if Path("rollover").exists():
     state = json.loads(p.read_text())
     state["generation"] = "replacement-generation"
     p.write_text(json.dumps(state))
+if Path("launch-change").exists():
+    p = Path(os.environ["FAKE_LAUNCH_STATE"])
+    state = json.loads(p.read_text())
+    state["draftMeasurementStartedAt"] -= 1
+    p.write_text(json.dumps(state))
 print(Path("gh.json").read_text())
 '''
 
@@ -79,7 +84,7 @@ def executable(path, code):
 
 
 class DraftMeasurementFlow(unittest.TestCase):
-    def run_flow(self, review_first, authorized, failure=False, rollover=False, timeout=False, second_head=False):
+    def run_flow(self, review_first, authorized, failure=False, rollover=False, timeout=False, second_head=False, launch_change=False):
         launch = inputs("launch-creates-worker")
         review = inputs("review-creates-reviewer")
         launch.update(name=f"draft-flow-{review_first}-{authorized}", argv=[], git=review["git"])
@@ -123,6 +128,8 @@ class DraftMeasurementFlow(unittest.TestCase):
             state["draftMeasurementStartedAt"] -= 10000
             if authorized: state["draftCandidateRequestedAt"] -= 10000
             state_path.write_text(json.dumps(state))
+            rig.sandbox.env["FAKE_LAUNCH_STATE"] = str(state_path)
+            if launch_change: (work / "launch-change").touch()
             rig.sandbox.env["CODEX_THREAD_ID"] = "w1"
             do_name = lambda: rig.run(["name", "--pr", URL])
             do_review = lambda: rig.run(["review", "--request", "review.json", "--autonomy-generation", GENERATION])
@@ -144,12 +151,12 @@ class DraftMeasurementFlow(unittest.TestCase):
             self.assertEqual(step["code"], 0, step)
             self.assertEqual(do_name()["code"], 0)
             self.assertEqual((work / "gh-count").read_text().splitlines(), ["1"])
-            if not rollover:
+            if not (rollover or launch_change):
                 rig.write_work("worker-patch.json", json.dumps({"parentThreadId": "caller", "generation": GENERATION, "taskId": "TR1", "workerThreadId": "w1", "eventId": "worker-progress", "changes": {"progress": "Reviewing", "claimed": "In progress"}}))
                 progress = rig.run(["report-patch", "--input", "worker-patch.json"])
                 self.assertEqual(progress["code"], 0, progress)
             rig.sandbox.env["CODEX_THREAD_ID"] = "caller"
-            if rollover:
+            if rollover or launch_change:
                 result = rig.run(["draft-measurements", "--parent", "caller", "--generation", GENERATION])
                 self.assertEqual(result["code"], 0, result)
                 summary = json.loads(result["stdout"])
@@ -215,6 +222,7 @@ class DraftMeasurementFlow(unittest.TestCase):
     def test_probe_failure_and_generation_change_do_not_change_worker_results(self):
         self.run_flow(False, False, failure=True)
         self.run_flow(True, False, rollover=True)
+        self.run_flow(True, False, launch_change=True)
 
     def test_slow_probe_does_not_change_worker_result_or_retry(self):
         self.run_flow(False, False, timeout=True)

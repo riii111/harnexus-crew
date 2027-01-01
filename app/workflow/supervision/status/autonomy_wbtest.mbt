@@ -1,4 +1,26 @@
 ///|
+async test "task launch records retain every matching session for race checks" {
+  let root = @testkit.scratch("crew-launch-records")
+  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
+  let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
+  for (key, task) in [("one", "T"), ("two", "T"), ("other", "other")] {
+    let directory = @store.state_directory(env.state_root(), "launch", key)
+    let state : Json = {
+      "parentThreadId": "p",
+      "autonomyGeneration": "g",
+      "autonomyBound": true,
+      "threadId": Json::string(key),
+      "request": { "taskId": Json::string(task) },
+    }
+    @store.save_json("\{directory}/state.json", state, exclusive=false)
+    @store.save_json("\{directory}/history.json", [], exclusive=false)
+  }
+  let sessions = autonomy_state_in(env, "p", "g", _ => None)
+  let (_, expected) = report_launches(env, "p", "g", "T")
+  assert_eq(launch_records_for_task(sessions, "T"), expected)
+}
+
+///|
 async test "autonomy state filters parent and generation and excludes prompts" {
   let root = "\{@testkit.temp_base()}/crew-status-\{@store.new_uuid()}"
   let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })

@@ -155,7 +155,6 @@ async fn observe_draft_worker_in(
   if eligible.is_empty() {
     return
   }
-  let (_, raw) = @status.report_launches(env, parent, generation, task)
   for entry in eligible {
     guard entry is { "pr": String(url), .. } else { continue }
     let heads : Set[String] = Set([])
@@ -177,7 +176,7 @@ async fn observe_draft_worker_in(
     }
     observe_draft_pr(
       env, run, parent, generation, task, worker, url, head, start, registration,
-      sessions, raw, watches, launches,
+      sessions, watches, launches,
     )
   }
 }
@@ -195,7 +194,6 @@ async fn observe_draft_pr(
   start : Double,
   registration : Json,
   sessions : Json,
-  raw : Json,
   watches : Json,
   launches : Array[Json],
 ) -> Unit raise @failure.TaskFailed {
@@ -203,7 +201,6 @@ async fn observe_draft_pr(
   let directory = measurement_directory(env, parent, generation, task)
   let key = @store.sha256_hex(url.to_lower() + "\n" + head)
   let probe_path = "\{directory}/probe-\{key}.json"
-  let launch_snapshot = report_session_snapshot(sessions, raw, task)
   @store.with_lock(
     directory,
     "probe-\{key}",
@@ -211,6 +208,8 @@ async fn observe_draft_pr(
       if !(@store.read_json_or_null(probe_path) is Null) {
         return
       }
+      let raw = @status.launch_records_for_task(sessions, task)
+      let launch_snapshot = report_session_snapshot(sessions, raw, task)
       let probe : Json = {
         "parent": Json::string(parent),
         "generation": Json::string(generation),

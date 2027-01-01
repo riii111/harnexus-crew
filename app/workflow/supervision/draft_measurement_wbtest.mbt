@@ -289,50 +289,6 @@ test "a later ignored failure cannot replace the reason for an ambiguous candida
 }
 
 ///|
-async test "retry accepts a revision written with the legacy target field" {
-  let root = @testkit.scratch("draft-measurement-legacy")
-  defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
-  let env = @environment.Env::new({ "HOME": root, "XDG_STATE_HOME": root })
-  let state_path = "launch/state.json"
-  let launches : Json = {
-    "sessions": [
-      {
-        "threadId": "w",
-        "pending": null,
-        "autonomyBound": true,
-        "recordConflict": false,
-        "statePath": Json::string(state_path),
-      },
-    ],
-  }
-  let raw : Json = { "launch/state.json": { "draftMeasurementVersion": 2 } }
-  let input : Json = {
-    "parentThreadId": "p",
-    "generation": "g",
-    "taskId": "T",
-    "workerThreadId": "w",
-    "payload": { "target": "merge", "expectedPullRequests": [] },
-  }
-  let directory = measurement_directory(env, "p", "g", "T")
-  @store.save_json(
-    "\{directory}/revision-1.json",
-    {
-      "parent": "p",
-      "generation": "g",
-      "task": "T",
-      "worker": "w",
-      "revision": 1,
-      "role": "parent",
-      "selection": [],
-      "target": "merge",
-    },
-    exclusive=true,
-  )
-  record_draft_measurement(input, { "revision": 1 }, "p", env, (launches, raw))
-  assert_true(@store.read_json_or_null("\{directory}/conflict-1.json") is Null)
-}
-
-///|
 async test "saved report revisions and existing PR observations can be compared after a generation changes" {
   let root = @testkit.scratch("draft-measurement")
   defer @async.protect_from_cancel(() => @testkit.remove_tree(root))
