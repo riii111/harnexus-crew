@@ -11,6 +11,8 @@ import {
 // Values
 pub async fn bind_observer(String, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
+pub async fn draft_measurements(String, String, @environment.Env) -> @json.Json raise @failure.TaskFailed
+
 pub async fn monitor(@workflow.MonitorInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
 pub async fn report_patch(String, Bool, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed

@@ -38,6 +38,7 @@ fn usage_line(command : String) -> String {
       "review-status (--task TASK | --task-id ID) --worker THREAD --head SHA [--pr URL]"
     "reports" =>
       "reports [--parent THREAD --generation ID [--task-id ID [--draft-candidates]]]"
+    "draft-measurements" => "draft-measurements --parent THREAD --generation ID"
     "report-write" => "report-write --input JSON"
     "report-patch" => "report-patch --input JSON [--retry]"
     "review-record" =>

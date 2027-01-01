@@ -140,6 +140,12 @@ async fn launch_locked(
 
   let records = [("request", data), ("workspace", Json::object(target))]
 
+  if args.autonomy_generation is Some(_) &&
+    request.report
+    is Some({ "target": "draft_pr" | "merge", "expectedPullRequests": [], .. }) {
+    records.push(("draftMeasurementVersion", Json::number(1)))
+  }
+
   if request.draft_candidate is Some(_) {
     records.push(
       ("draftCandidateRequestedAt", Json::number(@env.now().to_double())),
@@ -222,6 +228,10 @@ fn open_launch_session(
 
       if pending.get("draftCandidateRequestedAt") is Some(at) {
         state["draftCandidateRequestedAt"] = at
+      }
+
+      if pending.get("draftMeasurementVersion") is Some(version) {
+        state["draftMeasurementVersion"] = version
       }
 
       if pending.get("autonomyGeneration") is Some(String(_)) {

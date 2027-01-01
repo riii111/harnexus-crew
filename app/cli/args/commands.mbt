@@ -5,6 +5,7 @@ pub enum Command {
   ReviewRecord(@workflow.ReviewRecordInput)
   ReviewStatus(String, Bool, String, String, String?)
   Reports(String?, String?, String?, Bool)
+  DraftMeasurements(String, String)
   ReportWrite(String)
   ReportPatch(String, Bool)
   State(@workflow.StateInput)
@@ -33,10 +34,10 @@ pub enum Parsed {
 /// The commands in the order the usage lists them.
 pub fn command_names() -> Array[String] {
   [
-    "launch", "review", "review-record", "review-status", "reports", "report-write",
-    "report-patch", "state", "resolve", "name", "watch", "monitor", "bind-observer",
-    "dispatch-state", "dispatch-purpose", "dispatch-check", "environment", "check",
-    "record-rework", "codex-cloud-worker",
+    "launch", "review", "review-record", "review-status", "reports", "draft-measurements",
+    "report-write", "report-patch", "state", "resolve", "name", "watch", "monitor",
+    "bind-observer", "dispatch-state", "dispatch-purpose", "dispatch-check", "environment",
+    "check", "record-rework", "codex-cloud-worker",
   ]
 }
 
@@ -112,6 +113,7 @@ fn specs_of(command : String) -> Map[String, OptionKind] {
         "draft-candidates": Flag,
       }
     "report-write" => { "input": Text }
+    "draft-measurements" => { "parent": Text, "generation": Text }
     "report-patch" => { "input": Text, "retry": Flag }
     "review-record" =>
       {
@@ -203,6 +205,11 @@ fn build_command(
       Reports(parent, generation, task, options.flag("draft-candidates"))
     }
     "report-write" => ReportWrite(require_text(options, "input"))
+    "draft-measurements" =>
+      DraftMeasurements(
+        require_text(options, "parent"),
+        require_text(options, "generation"),
+      )
     "report-patch" =>
       ReportPatch(require_text(options, "input"), options.flag("retry"))
     "review-record" =>

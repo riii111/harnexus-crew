@@ -51,6 +51,8 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
         which~,
         candidates~,
       )
+    DraftMeasurements(parent, generation) =>
+      @supervision.draft_measurements(parent, generation, env)
     ReportWrite(path) => @supervision.report_write(path, env, which~)
     ReportPatch(input, retry) =>
       @supervision.report_patch(input, retry, env, which~)
