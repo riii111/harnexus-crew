@@ -283,7 +283,7 @@ fn report_patch_retry_allowed(
   }
   let required = [
     "progress", "blocker", "nextActor", "claimed", "complete", "questions", "pullRequests",
-    "heads", "researchResult", "implementation",
+    "heads", "researchResult", "implementation", "workerFinished",
   ]
   required.all(key => @jsonio.field(old, key) == @jsonio.field(current, key)) &&
   changes

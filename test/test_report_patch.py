@@ -154,6 +154,25 @@ esac
         self.assertNotEqual(second["code"], 0, second)
         self.assertEqual(len(writes), 1)
 
+    def test_progress_retry_stops_if_worker_finishes_during_conflict(self):
+        def run(rig, record, patch):
+            work = Path(rig.sandbox.cwd)
+            record["workerPayload"]["nextActor"] = "coordinator"
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            (work / "mode").write_text("conflict")
+            first = rig.run(["report-patch", "--input", "patch.json"])
+            record["workerPayload"]["workerFinished"] = True
+            (work / "list.json").write_text(json.dumps({"records": [record]}))
+            patch["eventId"] = "e2"
+            rig.write_work("patch.json", json.dumps(patch))
+            (work / "mode").write_text("success")
+            second = rig.run(["report-patch", "--input", "patch.json", "--retry"])
+            return first, second, (work / "writes").read_text().splitlines()
+        first, second, writes = self.exercise(run)
+        self.assertEqual(json.loads(first["stdout"])["status"], "conflict")
+        self.assertNotEqual(second["code"], 0, second)
+        self.assertEqual(len(writes), 1)
+
     def test_changed_assignment_stops_unknown_recovery(self):
         def run(rig, record, patch):
             work = Path(rig.sandbox.cwd)
