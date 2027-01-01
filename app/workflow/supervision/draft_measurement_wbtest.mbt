@@ -326,8 +326,21 @@ async test "saved report revisions and existing PR observations can be compared 
       "payload": payload,
     }
   }
-  record_draft_measurement(input(1, parent), { "revision": 1 }, "p", env)
-  record_draft_measurement(input(2, worker), { "revision": 2 }, "w", env)
+  let launch_data = @status.report_launches(env, "p", "g", "T")
+  record_draft_measurement(
+    input(1, parent),
+    { "revision": 1 },
+    "p",
+    env,
+    launch_data,
+  )
+  record_draft_measurement(
+    input(2, worker),
+    { "revision": 2 },
+    "w",
+    env,
+    launch_data,
+  )
   let review_dir = @store.state_directory(env.state_root(), "review", "fixture")
   let review : Json = {
     "parentThreadId": "p",
@@ -397,6 +410,7 @@ async test "saved report revisions and existing PR observations can be compared 
     { "revision": 3 },
     "p",
     env,
+    launch_data,
   )
   let aggregate = draft_measurements("p", "g", env)
   assert_true(
