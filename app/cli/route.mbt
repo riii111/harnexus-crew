@@ -32,10 +32,13 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
         @supervision.report_write_for_launch(input, env, which~)
       })
     }
-    Review(args) =>
-      @delegation.review(args, env, which~, cloud=args => {
+    Review(args) => {
+      let result = @delegation.review(args, env, which~, cloud=args => {
         @cloud.review(args, env)
       })
+      @supervision.observe_draft_worker(env, which~)
+      result
+    }
     ReviewStatus(task, raw_id, worker, head, pr) =>
       @supervision.review_status(
         { task, raw_id, worker, head, pr, },
@@ -58,11 +61,23 @@ async fn run_command(command : @args.Command, env : @environment.Env) -> Json {
       @supervision.report_patch(input, retry, env, which~)
     ReviewRecord(args) => @delegation.record_review_finding(args, env, which~)
     Resolve(args) => @delegation.resolve(args, env, which~)
-    Name(args) => @delegation.name(args, env, which~)
+    Name(args) => {
+      let result = @delegation.name(args, env, which~)
+      if @jsonio.field(result, "watched") is String(_) {
+        @supervision.observe_draft_worker(env, which~)
+      }
+      result
+    }
     Monitor(args) => @supervision.monitor(args, env, which~)
     BindObserver(generation) =>
       @supervision.bind_observer(generation, env, which~)
-    Watch(args) => @watch.watch(args, env, which~)
+    Watch(args) => {
+      let result = @watch.watch(args, env, which~)
+      if args is Link(_) && @jsonio.field(result, "watched") is String(_) {
+        @supervision.observe_draft_worker(env, which~)
+      }
+      result
+    }
     Check => {
       @delegation.check_model_settings(env)
       @prompt.check_templates(env)

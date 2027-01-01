@@ -278,7 +278,6 @@ async test "equivalent records are stable and a changed record changes the repor
 ///|
 async test "a generation change during collection fails closed" {
   let mut calls = 0
-  let mut captured = 0
   let result = Some(
     work_reports_in(
       Some("p"),
@@ -300,14 +299,12 @@ async test "a generation change during collection fails closed" {
       },
       () => Json::empty_object(),
       _ => @failure.fail("unexpected review"),
-      capture=_ => captured += 1,
     ),
   ) catch {
     _ => None
   }
 
   assert_true(result is None)
-  assert_eq(captured, 0)
 }
 
 ///|

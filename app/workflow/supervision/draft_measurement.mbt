@@ -47,7 +47,7 @@ fn record_draft_measurement(
     } &&
     w == worker &&
     @jsonio.field(@jsonio.field(raw, state_path), "draftMeasurementVersion") ==
-    Json::number(1) else {
+    Json::number(2) else {
     return
   }
   let directory = measurement_directory(env, parent, generation, task)
@@ -124,6 +124,11 @@ pub async fn draft_measurements(
   let mut write_samples = 0.0
   let mut write_ms = 0.0
   let mut observations = 0.0
+  let mut api_attempts = 0.0
+  let mut probe_ms = 0.0
+  let mut observation_ms = 0.0
+  let mut observation_samples = 0.0
+  let mut incomplete_probes = 0.0
   for launch in launches {
     guard launch
       is {
@@ -135,7 +140,7 @@ pub async fn draft_measurements(
       continue
     }
     let record = @jsonio.field(raw, path)
-    if @jsonio.field(record, "draftMeasurementVersion") != Json::number(1) {
+    if @jsonio.field(record, "draftMeasurementVersion") != Json::number(2) {
       continue
     }
     if seen.contains(task) {
@@ -146,6 +151,7 @@ pub async fn draft_measurements(
     let names = @store.list_directory_if_exists(directory).unwrap_or([]) catch {
       _ => @failure.fail("measurement records unavailable")
     }
+    names.sort()
     let events : Array[Json] = []
     let candidates : Array[Json] = []
     let mut conflict = false
@@ -156,6 +162,7 @@ pub async fn draft_measurements(
       }
       if !(name.has_prefix("revision-") ||
         name.has_prefix("candidate-") ||
+        name.has_prefix("probe-") ||
         name.has_prefix("cost-")) ||
         !name.has_suffix(".json") {
         continue
@@ -174,6 +181,23 @@ pub async fn draft_measurements(
         if @jsonio.field(value, "elapsedMs") is Number(ms, ..) && ms >= 0 {
           write_samples += 1
           write_ms += ms
+        }
+      } else if name.has_prefix("probe-") {
+        api_attempts += 1
+        if @jsonio.field(value, "elapsedMs") is Number(ms, ..) && ms >= 0 {
+          probe_ms += ms
+        }
+        if @jsonio.field(value, "observationMs") is Number(ms, ..) && ms >= 0 {
+          observation_ms += ms
+          observation_samples += 1
+        }
+        let candidate_name = "candidate-" + name["probe-".length():].to_owned()
+        if !names.contains(candidate_name) {
+          incomplete_probes += 1
+          candidates.push({
+            "status": "unconfirmed",
+            "reason": "probe_incomplete",
+          })
         }
       } else {
         candidates.push(value)
@@ -228,12 +252,9 @@ pub async fn draft_measurements(
       .to_double(),
     )
   }
-  let mut api_calls = 0.0
   let reasons : Map[String, Json] = Map([])
+  let candidate_reasons : Map[String, Json] = Map([])
   for item in tasks {
-    if @jsonio.field(item, "apiCalls") is Number(n, ..) {
-      api_calls += n
-    }
     if @jsonio.field(item, "reason") is String(reason) && !reason.is_empty() {
       let count = match reasons.get(reason) {
         Some(Number(n, ..)) => n
@@ -241,40 +262,13 @@ pub async fn draft_measurements(
       }
       reasons[reason] = Json::number(count + 1)
     }
-  }
-  let scan_dir = @store.state_directory(
-    env.state_root(),
-    "draft-measurement-scans",
-    "\{parent}\n\{generation}",
-  )
-  let scan_names = @store.list_directory_if_exists(scan_dir).unwrap_or([]) catch {
-    _ => @failure.fail("measurement costs unavailable")
-  }
-  let mut scan_samples = 0.0
-  let mut scan_ms = 0.0
-  let mut scan_reports = 0.0
-  for name in scan_names {
-    if !name.has_prefix("sample-") || !name.has_suffix(".json") {
-      continue
-    }
-    let sample = @store.read_json_or_null("\{scan_dir}/\{name}") catch {
-      _ => Json::null()
-    }
-    if sample
-      is {
-        "parent": String(p),
-        "generation": String(g),
-        "elapsedMs": Number(ms, ..),
-        "reports": Number(n, ..),
-        ..
-      } &&
-      p == parent &&
-      g == generation &&
-      ms >= 0 &&
-      n >= 0 {
-      scan_samples += 1
-      scan_ms += ms
-      scan_reports += n
+    if @jsonio.field(item, "candidateReason") is String(reason) &&
+      !reason.is_empty() {
+      let count = match candidate_reasons.get(reason) {
+        Some(Number(n, ..)) => n
+        _ => 0.0
+      }
+      candidate_reasons[reason] = Json::number(count + 1)
     }
   }
   {
@@ -285,13 +279,15 @@ pub async fn draft_measurements(
     "candidateCounts": Json::object(candidate_counts),
     "selectionCounts": Json::object(selection_counts),
     "reasons": Json::object(reasons),
+    "candidateReasons": Json::object(candidate_reasons),
     "cost": {
-      "additionalApiCalls": Json::number(api_calls),
+      "apiAttempts": Json::number(api_attempts),
+      "probeMs": Json::number(probe_ms),
+      "observationMs": Json::number(observation_ms),
+      "observationSamples": Json::number(observation_samples),
+      "incompleteProbes": Json::number(incomplete_probes),
       "writeSamples": Json::number(write_samples),
       "writeSampleMs": Json::number(write_ms),
-      "scanSamples": Json::number(scan_samples),
-      "scanSampleMs": Json::number(scan_ms),
-      "scannedReports": Json::number(scan_reports),
       "storedObservations": Json::number(observations),
     },
   }
@@ -369,11 +365,8 @@ fn measurement_result(
   }
   let urls : Set[String] = Set([])
   let mut candidate_invalid = false
-  let mut api_calls = 0.0
+  let mut candidate_failure = "candidate_unavailable"
   for candidate in candidates {
-    if @jsonio.field(candidate, "apiCalls") is Number(n, ..) {
-      api_calls += n
-    }
     if candidate
       is {
         "url": String(url),
@@ -384,12 +377,16 @@ fn measurement_result(
         | False,
         ..
       } &&
-      at > 0 &&
+      at >= 0 &&
       at <= 2147483647 &&
       at.to_int().to_double() == at {
       urls.add(url.to_lower())
     } else {
       candidate_invalid = true
+      if @jsonio.field(candidate, "reason") is String(reason) &&
+        !reason.is_empty() {
+        candidate_failure = reason
+      }
     }
   }
   let comparison = if conflict || selection_invalid {
@@ -452,7 +449,7 @@ fn measurement_result(
   } else if selected is None {
     "selection_not_observed"
   } else if candidate_invalid {
-    "candidate_unavailable"
+    candidate_failure
   } else if urls.is_empty() {
     "candidate_not_observed"
   } else if urls.length() != 1 {
@@ -484,156 +481,15 @@ fn measurement_result(
     "reason": Json::string(reason),
     "timing": Json::string(timing),
     "candidateStatus": Json::string(candidate_status),
-    "selectionStatus": Json::string(selection_status),
-    "apiCalls": Json::number(api_calls),
-  }
-}
-
-///|
-fn record_draft_observations(env : @environment.Env, data : Json) -> Unit {
-  let started = @env.now().to_double()
-  guard data
-    is {
-      "parent": String(parent),
-      "generation": String(generation),
-      "sessions": { "sessions": Array(items), .. },
-      "raw": raw,
-      "reports": Array(reports),
-      "observations": Object(observations),
-      "tasks": Array(tasks),
-      ..
-    } else {
-    return
-  }
-  let sampled : Array[Json] = []
-  for report in reports {
-    guard report
-      is {
-        "taskId": String(task),
-        "workerThreadId": String(worker),
-        "revision": Number(revision, ..),
-        "parentPayload": parent_payload,
-        "workerPayload": worker_payload,
-        ..
+    "candidateReason": Json::string(
+      if candidate_invalid {
+        candidate_failure
+      } else if urls.is_empty() {
+        "candidate_not_observed"
       } else {
-      continue
-    }
-    let launches = items.filter(s => {
-      s
-      is {
-        "kind": "launch",
-        "taskId": String(t),
-        "threadId": String(w),
-        "pending": Null,
-        "autonomyBound": True,
-        "recordConflict": False,
-        ..
-      } &&
-      t == task &&
-      w == worker
-    })
-    guard launches is [{ "statePath": String(path), .. }] &&
-      @jsonio.field(@jsonio.field(raw, path), "draftMeasurementVersion") ==
-      Json::number(1) else {
-      continue
-    }
-    sampled.push({
-      "task": Json::string(task),
-      "revision": Json::number(revision),
-    })
-    guard worker_payload
-      is { "pullRequests": [String(url)], "heads": Object(heads), .. } &&
-      heads.get(url) is Some(String(head)) &&
-      commit_id(Json::string(head)) else {
-      continue
-    }
-    if !candidate_review_problem(items, task, worker, url, head).is_empty() {
-      continue
-    }
-    let observation = observations.get(url.to_lower()).unwrap_or(Json::null())
-    guard @jsonio.field(observation, "pr")
-      is { "head": String(actual), "state": "OPEN", "draft": True, .. } &&
-      actual == head else {
-      continue
-    }
-    let matched = tasks.any(t => {
-      @jsonio.field(@jsonio.field(t, "identity"), "taskId") ==
-      Json::string(task) &&
-      @jsonio.field(t, "draftCandidates")
-      is { "status": "unique", "candidates": Array(c), .. } &&
-      c.any(x => {
-        x is { "status": "candidate", "url": String(pr), .. } &&
-        pr.to_lower() == url.to_lower()
-      })
-    })
-    let requested = @jsonio.field(
-        @jsonio.field(@jsonio.field(raw, path), "request"),
-        "draftCandidate",
-      )
-      is Object(_)
-    let permission = if matched {
-      "verified"
-    } else if requested {
-      "unverified"
-    } else {
-      "absent"
-    }
-    let directory = measurement_directory(env, parent, generation, task)
-    let key = @store.sha256_hex(
-      url.to_lower() +
-      "\n" +
-      head +
-      "\n" +
-      permission +
-      "\n" +
-      revision.to_int().to_string(),
-    )
-    let candidate : Json = {
-      "parent": Json::string(parent),
-      "generation": Json::string(generation),
-      "task": Json::string(task),
-      "worker": Json::string(worker),
-      "revision": Json::number(revision),
-      "url": Json::string(url.to_lower()),
-      "head": Json::string(head),
-      "status": "observed",
-      "orderProven": Json::boolean(
-        @jsonio.field(parent_payload, "expectedPullRequests") is [],
-      ),
-      "permission": Json::string(permission),
-      "apiCalls": 0,
-    }
-    @store.save_json(
-      "\{directory}/candidate-\{key}.json",
-      candidate,
-      exclusive=true,
-    ) catch {
-      _ => ()
-    }
-  }
-  if !sampled.is_empty() {
-    let elapsed = @env.now().to_double() - started
-    sampled.sort_by((a, b) => {
-      String::lexical_compare(a.stringify(), b.stringify())
-    })
-    let sample = Json::array(sampled)
-    let directory = @store.state_directory(
-      env.state_root(),
-      "draft-measurement-scans",
-      "\{parent}\n\{generation}",
-    )
-    let key = @store.sha256_hex(sample.stringify())
-    @store.save_json(
-      "\{directory}/sample-\{key}.json",
-      {
-        "parent": Json::string(parent),
-        "generation": Json::string(generation),
-        "reports": Json::number(sampled.length().to_double()),
-        "elapsedMs": Json::number(if elapsed >= 0 { elapsed } else { 0 }),
+        ""
       },
-      exclusive=true,
-    ) catch {
-      _ => ()
-    }
+    ),
+    "selectionStatus": Json::string(selection_status),
   }
 }

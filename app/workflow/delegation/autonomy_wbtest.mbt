@@ -1346,7 +1346,7 @@ async test "an autonomous draft permission keeps its original request time on re
     ignore(launch_in(parent, args))
     let first = @store.read_records(rig.launch_dir()).loaded
     assert_true(@jsonio.field(first, "draftCandidateRequestedAt") is Number(_))
-    assert_eq(@jsonio.field(first, "draftMeasurementVersion"), Json::number(1))
+    assert_eq(@jsonio.field(first, "draftMeasurementVersion"), Json::number(2))
     ignore(launch_in(parent, args))
     let again = @store.read_records(rig.launch_dir()).loaded
     assert_eq(
@@ -1368,7 +1368,7 @@ async test "new draft measurement does not require candidate permission" {
       launch_in(rig.context([]), launch_args(path, extra=autonomy_options)),
     )
     let state = @store.read_records(rig.launch_dir()).loaded
-    assert_eq(@jsonio.field(state, "draftMeasurementVersion"), Json::number(1))
+    assert_eq(@jsonio.field(state, "draftMeasurementVersion"), Json::number(2))
     assert_true(@jsonio.field(state, "draftCandidateRequestedAt") is Null)
   })
 }

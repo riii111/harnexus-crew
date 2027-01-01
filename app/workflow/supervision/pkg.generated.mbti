@@ -15,6 +15,8 @@ pub async fn draft_measurements(String, String, @environment.Env) -> @json.Json 
 
 pub async fn monitor(@workflow.MonitorInput, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
+pub async fn observe_draft_worker(@environment.Env, which~ : (String) -> String?) -> Unit
+
 pub async fn report_patch(String, Bool, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed
 
 pub async fn report_write(String, @environment.Env, which~ : (String) -> String?) -> @json.Json raise @failure.TaskFailed

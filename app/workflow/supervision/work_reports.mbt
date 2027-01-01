@@ -34,7 +34,6 @@ pub async fn work_reports(
         Some(records)
       }
     },
-    capture=data => record_draft_observations(env, data),
   )
 }
 
@@ -52,7 +51,6 @@ async fn work_reports_in(
     _,
     _,
   ) => None,
-  capture~ : (Json) -> Unit = _ => (),
 ) -> Json raise @failure.TaskFailed {
   guard parent is Some(parent) && generation is Some(generation) else {
     let registrations = run(["harnexus", "autonomy", "list"], None)
@@ -618,16 +616,6 @@ async fn work_reports_in(
       @failure.fail("PR watches changed during collection")
     }
   }
-
-  capture({
-    "parent": Json::string(parent),
-    "generation": Json::string(generation),
-    "sessions": state,
-    "raw": raw,
-    "reports": Json::array(stored_by_task.values().collect()),
-    "observations": Json::object(pr_observations),
-    "tasks": Json::array(tasks),
-  })
 
   {
     "version": 1,

@@ -15,6 +15,7 @@ import {
   "riii111/harnexus-crew/app/workflow/supervision",
   "riii111/harnexus-crew/app/workflow/supervision/watch",
   "riii111/harnexus-crew/share/failure",
+  "riii111/harnexus-crew/share/jsonio",
   "riii111/harnexus-crew/share/run",
 }
 

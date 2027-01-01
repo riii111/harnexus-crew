@@ -25,6 +25,43 @@ fn measure_candidate(
 }
 
 ///|
+test "draft facts require a stable generation and creation after launch" {
+  let url = "https://github.com/a/b/pull/1"
+  let head = "1234567890123456789012345678901234567890"
+  let valid : Json = {
+    "url": Json::string(url),
+    "state": "OPEN",
+    "isDraft": true,
+    "createdAt": "2024-01-01T00:00:02Z",
+    "headRefOid": Json::string(head),
+  }
+  assert_eq(
+    draft_observation_problem(valid, url, head, 1704067200000.0, true),
+    "",
+  )
+  assert_eq(
+    draft_observation_problem(valid, url, head, 1704067200000.0, false),
+    "sources_changed",
+  )
+  assert_eq(
+    draft_observation_problem(valid, url, head, 1704067202000.0, true),
+    "creation_time_precision",
+  )
+  assert_eq(
+    draft_observation_problem(valid, url, head, 1704067203000.0, true),
+    "created_before_launch",
+  )
+  assert_eq(
+    draft_observation_problem(valid, url, "other", 1704067200000.0, true),
+    "pr_changed_or_not_draft",
+  )
+  assert_eq(
+    draft_observation_problem(null, url, head, 1704067200000.0, true),
+    "pr_details_unavailable",
+  )
+}
+
+///|
 test "candidate comparison and timing are independent" {
   let url = "https://github.com/a/b/pull/1"
   let initial = measure_event(1, "parent", [])
@@ -47,6 +84,16 @@ test "candidate comparison and timing are independent" {
   )
   assert_true(
     authorized is { "comparison": "match", "timing": "preauthorizedBefore", .. },
+  )
+  let before_registration = measurement_result(
+    "T",
+    [initial, worker, selection],
+    [measure_candidate(0, url, "verified")],
+    false,
+  )
+  assert_true(
+    before_registration
+    is { "comparison": "match", "timing": "preauthorizedBefore", .. },
   )
   let unverified = measurement_result(
     "T",
@@ -115,6 +162,20 @@ test "missing revisions, absent observations and duplicate evidence are explicit
     measurement_result("T", [initial, selection], [], false)
     is { "comparison": "unconfirmed", "reason": "candidate_not_observed", .. },
   )
+  assert_true(
+    measurement_result(
+      "T",
+      [initial, selection],
+      [{ "status": "unconfirmed", "reason": "pr_details_unavailable" }],
+      false,
+    )
+    is {
+      "comparison": "unconfirmed",
+      "candidateStatus": "unavailable",
+      "candidateReason": "pr_details_unavailable",
+      ..
+    },
+  )
   let repeated = measurement_result(
     "T",
     [initial, measure_event(2, "worker", null), selection],
@@ -150,7 +211,8 @@ async test "saved report revisions and existing PR observations can be compared 
     "autonomyGeneration": "g",
     "autonomyBound": true,
     "threadId": "w",
-    "draftMeasurementVersion": 1,
+    "draftMeasurementVersion": 2,
+    "draftMeasurementStartedAt": 1704067200000,
     "request": {
       "taskId": "T",
       "report": { "target": "merge", "expectedPullRequests": [] },
@@ -176,51 +238,70 @@ async test "saved report revisions and existing PR observations can be compared 
   }
   record_draft_measurement(input(1, parent), { "revision": 1 }, "p", env)
   record_draft_measurement(input(2, worker), { "revision": 2 }, "w", env)
-  let shown_launch : Json = {
-    "kind": "launch",
-    "taskId": "T",
-    "threadId": "w",
-    "statePath": Json::string(path),
-    "pending": null,
-    "autonomyBound": true,
-    "recordConflict": false,
-  }
+  let review_dir = @store.state_directory(env.state_root(), "review", "fixture")
   let review : Json = {
-    "kind": "review",
-    "taskId": "T",
-    "workerThreadId": "w",
-    "head": Json::string(head),
-    "prUrl": Json::string(url),
-    "pending": null,
+    "parentThreadId": "p",
+    "autonomyGeneration": "g",
     "autonomyBound": true,
-    "recordConflict": false,
+    "reviewer": "r",
+    "candidate": {
+      "taskId": "T",
+      "workerChatId": "w",
+      "head": Json::string(head),
+      "prUrl": Json::string(url),
+    },
   }
-  let raw : Map[String, Json] = Map([(path, launch)])
-  let observations : Map[String, Json] = Map([
-    (
-      url,
-      { "pr": { "head": Json::string(head), "state": "OPEN", "draft": true } },
-    ),
-  ])
-  let data : Json = {
-    "parent": "p",
-    "generation": "g",
-    "sessions": { "sessions": [shown_launch, review] },
-    "raw": Json::object(raw),
-    "reports": [
-      {
-        "taskId": "T",
-        "workerThreadId": "w",
-        "revision": 2,
-        "parentPayload": parent,
-        "workerPayload": worker,
-      },
-    ],
-    "observations": Json::object(observations),
-    "tasks": [],
+  let mut api_calls = 0
+  let run : Query = (argv, _) => {
+    match argv {
+      ["harnexus", "autonomy", "status", "p"] =>
+        {
+          "threadId": "p",
+          "generation": "g",
+          "active": true,
+          "repositories": ["a/b"],
+        }
+      ["harnexus-crew", "watch", "--status"] =>
+        {
+          "prs": [
+            {
+              "pr": Json::string(url),
+              "worker": "w",
+              "status": "watching",
+              "handingOver": false,
+            },
+          ],
+        }
+      ["harnexus", "autonomy", "report-list"] =>
+        {
+          "records": [
+            {
+              "taskId": "T",
+              "workerThreadId": "w",
+              "revision": 2,
+              "parentPayload": parent,
+            },
+          ],
+        }
+      ["gh", "pr", "view", ..] => {
+        api_calls += 1
+        {
+          "url": Json::string(url),
+          "state": "OPEN",
+          "isDraft": true,
+          "createdAt": "2024-01-01T00:00:02Z",
+          "headRefOid": Json::string(head),
+        }
+      }
+      _ => @failure.fail("unexpected measurement query")
+    }
   }
-  record_draft_observations(env, data)
-  record_draft_observations(env, data)
+  observe_draft_worker_in(env, "w", run)
+  assert_eq(api_calls, 0)
+  @store.save_json("\{review_dir}/state.json", review, exclusive=false)
+  observe_draft_worker_in(env, "w", run)
+  observe_draft_worker_in(env, "w", run)
+  assert_eq(api_calls, 1)
   record_draft_measurement(
     input(3, { "target": "merge", "expectedPullRequests": [Json::string(url)] }),
     { "revision": 3 },
@@ -232,7 +313,7 @@ async test "saved report revisions and existing PR observations can be compared 
     aggregate
     is {
       "counts": { "match": 1, "noPermissionBefore": 1, .. },
-      "cost": { "storedObservations": 1, "additionalApiCalls": 0, .. },
+      "cost": { "storedObservations": 1, "apiAttempts": 1, .. },
       ..
     },
   )
