@@ -116,7 +116,8 @@ pub async fn draft_measurements(
     @failure.fail("launch records unavailable")
   }
   let launches = items.filter(s => {
-    @jsonio.field(s, "kind") == Json::string("launch")
+    @jsonio.field(s, "kind") == Json::string("launch") &&
+    @jsonio.field(s, "autonomyBound") is True
   })
   let tasks : Array[Json] = []
   let seen : Set[String] = Set([])
@@ -546,43 +547,7 @@ fn record_draft_observations(env : @environment.Env, data : Json) -> Unit {
       commit_id(Json::string(head)) else {
       continue
     }
-    let reviews = items.filter(s => {
-      s
-      is {
-        "kind": "review",
-        "taskId": String(t),
-        "workerThreadId": String(w),
-        "head": String(h),
-        "pending": Null,
-        "autonomyBound": True,
-        "recordConflict": False,
-        ..
-      } &&
-      t == task &&
-      w == worker &&
-      h == head &&
-      (
-        @jsonio.field(s, "prUrl") is Null ||
-        (
-          @jsonio.field(s, "prUrl") is String(pr) &&
-          pr.to_lower() == url.to_lower()
-        )
-      )
-    })
-    let conflict = items.any(s => {
-      s
-      is {
-        "kind": "review",
-        "taskId": String(t),
-        "workerThreadId": String(w),
-        "prUrl": String(pr),
-        ..
-      } &&
-      t == task &&
-      w != worker &&
-      pr.to_lower() == url.to_lower()
-    })
-    if reviews.is_empty() || conflict {
+    if !candidate_review_problem(items, task, worker, url, head).is_empty() {
       continue
     }
     let observation = observations.get(url.to_lower()).unwrap_or(Json::null())

@@ -270,6 +270,22 @@ async test "candidate reads PR facts once and rejects conflicting review identit
       ..
     },
   )
+  let unknown_worker : Json = {
+    "kind": "review",
+    "taskId": "T",
+    "workerThreadId": null,
+    "prUrl": Json::string(candidate_url),
+  }
+  assert_eq(
+    candidate_review_problem(
+      [candidate_review(), unknown_worker],
+      "T",
+      "w",
+      candidate_url,
+      candidate_sha,
+    ),
+    "review_worker_mismatch",
+  )
 }
 
 ///|

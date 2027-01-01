@@ -238,6 +238,45 @@ async test "saved report revisions and existing PR observations can be compared 
   )
   let next = draft_measurements("p", "other", env)
   assert_true(next is { "tasks": [], .. })
+  for
+    (name, bound) in [
+      ("false", Json::boolean(false)),
+      ("unknown", Json::null()),
+    ] {
+    let unbound = @store.state_directory(env.state_root(), "launch", name)
+    guard launch is Object(original) else { abort("fixture") }
+    let copy = original.copy()
+    copy["autonomyBound"] = bound
+    copy["threadId"] = Json::string(name)
+    @store.save_json(
+      "\{unbound}/state.json",
+      Json::object(copy),
+      exclusive=false,
+    )
+    let current = draft_measurements("p", "g", env)
+    assert_true(
+      current
+      is {
+        "tasks": [{ "comparison": "match", .. }],
+        "counts": { "match": 1, .. },
+        ..
+      },
+    )
+    copy["autonomyGeneration"] = "other"
+    @store.save_json(
+      "\{unbound}/state.json",
+      Json::object(copy),
+      exclusive=false,
+    )
+    let only_unbound = draft_measurements("p", "other", env)
+    assert_true(only_unbound is { "tasks": [], .. })
+    copy["autonomyGeneration"] = "g"
+    @store.save_json(
+      "\{unbound}/state.json",
+      Json::object(copy),
+      exclusive=false,
+    )
+  }
   let duplicate = @store.state_directory(
     env.state_root(),
     "launch",
